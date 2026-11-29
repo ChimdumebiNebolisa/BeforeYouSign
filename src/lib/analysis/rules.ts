@@ -123,6 +123,7 @@ export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
     /\breserved\s+parking(?:\s+stall)?\s+fee\b[^.\n]{0,140}\$[\d,]+(?:\.\d{2})?(?:\s*(?:per|\/)\s*(?:month|mo|vehicle))?\b/gi,
     /\bpet[-\s]+rent\b[^.\n]{0,140}\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,120}/gi,
     /\bholdover\b[^.\n]{0,160}\brent\b[^.\n]{0,160}(?:\$[\d,]+(?:\.\d{2})?|\d+(?:\.\d+)?\s*%)[^.\n]{0,120}/gi,
+    /\bholdover\b[^.\n]{0,180}\b(?:(?:double|twice|two\s+times)\s+(?:the\s+)?(?:monthly\s+)?rent|rent\b[^.\n]{0,80}\b(?:double|twice|two\s+times)\s+(?:the\s+)?(?:monthly\s+)?rent)\b[^.\n]{0,120}/gi,
     /\blate\s+charge\b[^.\n]{0,160}(?:\$[\d,]+(?:\.\d{2})?|\d+(?:\.\d+)?\s*%)[^.\n]{0,120}/gi,
     /\blate[-\s]+payment\s+(?:fee|charge|penalty|assessment)\b[^.\n]{0,160}(?:\$[\d,]+(?:\.\d{2})?|\d+(?:\.\d+)?\s*%)[^.\n]{0,120}/gi,
     new RegExp(`\\blate(?:[-\\s]+payment)?[-\\s]+(?:fees?|charges?|penalties|assessments?)\\b[^.\\n]{0,160}\\b${SPELLED_NUMBER_PATTERN}(?:\\s*\\(\\s*\\d{1,3}\\s*\\))?\\s+percent\\b[^.\\n]{0,120}`, "gi"),
