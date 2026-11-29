@@ -348,6 +348,18 @@ describe("findFeeSnippets", () => {
     expect(findRentSnippets(pages)).toEqual([]);
   });
 
+  it("finds holdover rent expressed as a multiple of monthly rent", () => {
+    const hits = findFeeSnippets([
+      {
+        page: 1,
+        text: "If Tenant remains after the lease expires, Tenant must pay holdover rent equal to twice the monthly rent for each month or part thereof.",
+      },
+    ]);
+
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.quote).toContain("holdover rent equal to twice the monthly rent");
+  });
+
   it("does not treat an unrelated per-day penalty as a rent fee", () => {
     expect(
       findFeeSnippets([
