@@ -348,6 +348,19 @@ describe("findFeeSnippets", () => {
     expect(findRentSnippets(pages)).toEqual([]);
   });
 
+  it("finds remaining rent accelerated after a tenant default", () => {
+    const text = "If Tenant defaults under this Lease, Landlord may declare all rent for the remainder of the term immediately due and payable.";
+    const hits = findFeeSnippets([{ page: 1, text }]);
+
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.quote).toContain("all rent for the remainder of the term immediately due and payable");
+    expect(
+      findFeeSnippets([
+        { page: 1, text: "Monthly rent remains due throughout the remainder of the lease term." },
+      ]),
+    ).toEqual([]);
+  });
+
   it("does not treat an unrelated per-day penalty as a rent fee", () => {
     expect(
       findFeeSnippets([
