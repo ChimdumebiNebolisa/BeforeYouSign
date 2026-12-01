@@ -267,6 +267,12 @@ export function findMaintenanceSnippets(pages: ExtractedTextPage[]): RentSnippet
           /\breturn\b[^.]{0,120}\bclean(?:liness)?\b/i.test(quote) &&
           /\b(?:ordinary|normal)\s+wear\s+and\s+tear\s+(?:is\s+)?excepted\b/i.test(quote);
         if (protectedReturnCondition) continue;
+        const insuranceOnlyMaintenance =
+          /\binsurance\b/i.test(quote) &&
+          !/\b(?:maintenance|repair|clean|cleanliness|replace|change|filters?|pest\s+control|extermination|landscap\w*)\b/i.test(
+            quote,
+          );
+        if (insuranceOnlyMaintenance) continue;
         matches.push({ page: page.page, quote });
       }
     }
