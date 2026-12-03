@@ -106,6 +106,8 @@ export function findDepositSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
 export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\bearly\s+(?:termination|move-?out)\b[^.\n]{0,180}\$[\d,]+(?:\.\d{2})?\b/gi,
+    /\b(?:tenant|resident)\b[^.\n]{0,140}\b(?:pay|reimburse|responsible\s+for|liable\s+for)\b[^.\n]{0,120}\b(?:landlord'?s?\s+)?(?:reasonable\s+)?(?:attorneys?'?\s+fees?|legal\s+fees?|court\s+costs?)\b[^.\n]{0,120}/gi,
+    /\b(?:reasonable\s+)?(?:attorneys?'?\s+fees?|legal\s+fees?|court\s+costs?)\b[^.\n]{0,120}\b(?:paid|payable|charged)\s+by\s+(?:the\s+)?(?:tenant|resident)\b[^.\n]{0,100}/gi,
     /\bearly\s+(?:termination|move-?out)\b[^.\n]{0,120}\b(?:fee|penalty|liquidated\s+damages)\b[^.\n]{0,100}\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s*\(\s*\d{1,2}\s*\))?|\d{1,2})\s+months?'?\s+rent\b[^.\n]{0,80}/gi,
     /\bearly\s+(?:termination|move-?out)\b[^.\n]{0,180}\bliquidated\s+damages\b[^.\n]{0,120}/gi,
     /\bbreak(?:ing)?\s+(?:the\s+)?lease\b[^.\n]{0,180}\$[\d,]+(?:\.\d{2})?\b/gi,
