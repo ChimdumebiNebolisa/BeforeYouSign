@@ -287,6 +287,21 @@ describe("findFeeSnippets", () => {
     expect(hits[0]?.quote).toContain("amenity fee of $35 per month");
   });
 
+  it("finds lockout charges with the amount before or after the label", () => {
+    const hits = findFeeSnippets([
+      {
+        page: 1,
+        text: "A $75 lockout charge applies when management must let Tenant into the unit. A lock-out fee of $60 applies after hours.",
+      },
+    ]);
+
+    expect(hits).toHaveLength(2);
+    expect(hits.map((hit) => hit.quote)).toEqual(expect.arrayContaining([
+      "$75 lockout charge applies when management must let Tenant into the unit",
+      "lock-out fee of $60 applies after hours",
+    ]));
+  });
+
   it("finds a recurring service charge stated separately from base rent", () => {
     expect(
       findFeeSnippets([
