@@ -375,11 +375,16 @@ export function findUnclearLeasePhrases(pages: ExtractedTextPage[]): RentSnippet
       while ((match = pattern.exec(text)) !== null) {
         const quote = match[0].replace(/\s+/g, " ").trim();
         if (quote.length < 8) continue;
-        const mayApplyWithExplicitCap =
-          /\bfees?\s+may\s+apply\b/i.test(quote) &&
+        const followingSentence = text.slice(match.index + match[0].length, match.index + match[0].length + 160);
+        const hasFeeCap =
           /\b(?:up to|not\s+(?:to\s+)?exceed|maximum(?:\s+of)?|capped\s+at)\b[^.\n]{0,40}(?:\$[\d,]+(?:\.\d{2})?|\d+(?:\.\d+)?\s*%)/i.test(
             quote,
+          ) ||
+          /^\s*\.\s*(?:such|these)\s+fees?\b[^.\n]{0,80}\b(?:up\s+to|not\s+(?:to\s+)?exceed|maximum(?:\s+of)?|capped\s+at)\b[^.\n]{0,40}(?:\$[\d,]+(?:\.\d{2})?|\d+(?:\.\d+)?\s*%)/i.test(
+            followingSentence,
           );
+        const mayApplyWithExplicitCap =
+          /\bfees?\s+may\s+apply\b/i.test(quote) && hasFeeCap;
         if (mayApplyWithExplicitCap) continue;
         matches.push({ page: page.page, quote });
       }
