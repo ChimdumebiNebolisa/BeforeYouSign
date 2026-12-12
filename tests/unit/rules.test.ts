@@ -593,6 +593,22 @@ describe("findMaintenanceSnippets", () => {
     ]);
   });
 
+  it("finds tenant duties to remove snow and ice from walkways", () => {
+    expect(
+      findMaintenanceSnippets([
+        {
+          page: 1,
+          text: "Tenant shall remove snow and ice from the entry walkway within 24 hours after snowfall.",
+        },
+      ]),
+    ).toEqual([
+      {
+        page: 1,
+        quote: "Tenant shall remove snow and ice from the entry walkway within 24 hours after snowfall",
+      },
+    ]);
+  });
+
   it("finds pest-control responsibilities assigned to the tenant", () => {
     const hits = findMaintenanceSnippets([
       {
