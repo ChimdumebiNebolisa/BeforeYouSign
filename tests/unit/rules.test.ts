@@ -287,6 +287,22 @@ describe("findFeeSnippets", () => {
     expect(hits[0]?.quote).toContain("amenity fee of $35 per month");
   });
 
+  it("finds a monthly pest-control fee", () => {
+    expect(
+      findFeeSnippets([
+        {
+          page: 1,
+          text: "Resident shall pay a monthly pest-control fee of $18.00.",
+        },
+      ]),
+    ).toEqual([
+      {
+        page: 1,
+        quote: "monthly pest-control fee of $18.00",
+      },
+    ]);
+  });
+
   it("finds a recurring service charge stated separately from base rent", () => {
     expect(
       findFeeSnippets([

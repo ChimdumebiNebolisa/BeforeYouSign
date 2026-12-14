@@ -121,6 +121,7 @@ export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
     /\bamenity\s+fee\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,80}/gi,
     /\bpackage(?:\s+acceptance)?\s+fee\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?(?:\s*(?:per|\/)\s*package)?\b/gi,
     /\breserved\s+parking(?:\s+stall)?\s+fee\b[^.\n]{0,140}\$[\d,]+(?:\.\d{2})?(?:\s*(?:per|\/)\s*(?:month|mo|vehicle))?\b/gi,
+    /\b(?:monthly\s+)?pest[-\s]+control\s+fees?\b[^.\n]{0,100}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\bpet[-\s]+rent\b[^.\n]{0,140}\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,120}/gi,
     /\bholdover\b[^.\n]{0,160}\brent\b[^.\n]{0,160}(?:\$[\d,]+(?:\.\d{2})?|\d+(?:\.\d+)?\s*%)[^.\n]{0,120}/gi,
     /\blate\s+charge\b[^.\n]{0,160}(?:\$[\d,]+(?:\.\d{2})?|\d+(?:\.\d+)?\s*%)[^.\n]{0,120}/gi,
@@ -151,6 +152,12 @@ export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
       pattern.lastIndex = 0;
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(text)) !== null) {
+        const genericPestControlFee =
+          /\bfees?\s+of\s+\$/.test(match[0]) &&
+          /\bpest[-\s]+control\b/i.test(text.slice(Math.max(0, match.index - 80), match.index));
+        if (genericPestControlFee) {
+          continue;
+        }
         const quote = match[0].replace(/\s+/g, " ").trim();
         if (quote.length < 12) continue;
         matches.push({ page: page.page, quote });
