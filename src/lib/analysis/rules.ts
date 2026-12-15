@@ -179,7 +179,7 @@ export function findNoticeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
     /\bnotice\s+period\b[^.\n]{0,160}/gi,
     /\b(?:terminate|termination)\b[^.\n]{0,120}\b\d{1,3}\s*days?'?\s+(?:written\s+)?notice\b/gi,
     new RegExp(
-      `\\b${SPELLED_NUMBER_PATTERN}[-\\s]+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\b[^.\\n]{0,120}`,
+      `\\b${SPELLED_NUMBER_PATTERN}[-\\s]+(?:days?|hours?)['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\b[^.\\n]{0,120}`,
       "gi",
     ),
   ];
