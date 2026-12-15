@@ -499,6 +499,16 @@ describe("findNoticeSnippets", () => {
     expect(hits[0]?.quote).toContain("24 hours' advance notice");
   });
 
+  it("finds entry notice stated in spelled-out hours", () => {
+    expect(
+      findNoticeSnippets([
+        { page: 1, text: "Landlord will provide twenty-four hours' written notice before entering." },
+      ]),
+    ).toEqual([
+      { page: 1, quote: "twenty-four hours' written notice before entering" },
+    ]);
+  });
+
   it("finds written notification deadlines phrased with notify rather than notice", () => {
     const hits = findNoticeSnippets([
       {
