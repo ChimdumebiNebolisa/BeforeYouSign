@@ -104,6 +104,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   const [stateCode, setStateCode] = useState<StateCode>("TX");
   const [stateConfirmed, setStateConfirmed] = useState(false);
   const [allowAi, setAllowAi] = useState(false);
+  const [aiChoiceLocked, setAiChoiceLocked] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const activeAnalysisControllerRef = useRef<AbortController | null>(null);
   const analysisRequestIdRef = useRef(0);
@@ -135,6 +136,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
       setStateCode("TX");
       setStateConfirmed(false);
       setAllowAi(false);
+      setAiChoiceLocked(false);
       setStatusMessage(null);
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
@@ -193,6 +195,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
     setLeaseTextPanelExpanded(true);
     setStateConfirmed(false);
     setAllowAi(false);
+    setAiChoiceLocked(false);
     setStatusMessage(null);
   };
 
@@ -227,6 +230,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
     analysisRequestIdRef.current = requestId;
     const analysisStartedAt = window.performance.now();
     try {
+      setAiChoiceLocked(true);
       setIsSubmitting(true);
       setErrorMessage(null);
       setUploadReceipt(null);
@@ -361,7 +365,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
               className="hidden h-11 shrink-0 rounded-xl sm:inline-flex"
               onClick={reviewAnotherLease}
             >
-              Review another lease
+              Start a new review
             </Button>
           </header>
 
@@ -507,7 +511,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
               className="h-11 w-full rounded-xl sm:hidden"
               onClick={reviewAnotherLease}
             >
-              Review another lease
+              Start a new review
             </Button>
           </div>
         </section>
@@ -551,17 +555,28 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
             <p id="lease-processing-notice">{PRIVACY_CONTINUE_LINE}</p>
             {aiAvailable ? (
               <>
-                <label className="flex min-h-11 items-center gap-3 font-semibold text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={allowAi}
-                    onChange={(event) => setAllowAi(event.target.checked)}
-                    aria-describedby="lease-ai-processing-notice"
-                    className="h-5 w-5 shrink-0 accent-primary"
-                  />
-                  Use AI to select lease excerpts
-                </label>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="lease-ai-switch-label"
+                  aria-checked={allowAi}
+                  aria-describedby="lease-ai-processing-notice lease-ai-review-scope"
+                  disabled={aiChoiceLocked}
+                  onClick={() => setAllowAi(!allowAi)}
+                  className="group flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span id="lease-ai-switch-label">Use AI to highlight relevant lease excerpts</span>
+                  <span aria-hidden="true" className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                    {allowAi ? "On" : "Off"}
+                    <span className="relative h-6 w-11 rounded-full border border-foreground/50 bg-muted after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-foreground group-aria-checked:border-primary group-aria-checked:bg-primary group-aria-checked:after:translate-x-5 group-aria-checked:after:bg-primary-foreground" />
+                  </span>
+                </button>
                 <p id="lease-ai-processing-notice">{AI_PROCESSING_NOTICE}</p>
+                <p id="lease-ai-review-scope" className="text-xs">
+                  {intake.kind === "upload"
+                    ? "To change this setting after analysis starts, start a new review and upload your lease again."
+                    : "To change this setting after analysis starts, start a new review."}
+                </p>
               </>
             ) : null}
           </div>

@@ -10,7 +10,7 @@ export const UPLOAD_LIMITS_NOTE =
   "PDF uploads are limited to 4 MB, 100 pages, and 120,000 extracted characters. Pasted text is limited to 120,000 characters.";
 
 export const PRIVACY_CONTINUE_LINE =
-  "BeforeYouSign processes your lease for this review. AI-assisted review is optional.";
+  "BeforeYouSign processes your lease for this review.";
 
 export const AI_PROCESSING_NOTICE =
   "If you choose AI review, BeforeYouSign sends extracted lease text to OpenAI. OpenAI may retain API content for up to 30 days for abuse monitoring.";
