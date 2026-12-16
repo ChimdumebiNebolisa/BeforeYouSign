@@ -1,15 +1,11 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import postgres from "postgres";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/analyze/route";
 import { acquireSharedAdmission, reserveAiReview } from "@/lib/analysis/shared-admission";
 
-const exec = promisify(execFile);
-const container = process.env.BYS_TEST_REDIS_CONTAINER;
-const budgetKey = "{bys-analysis}:ai-budget";
-let prefix: string;
+const url = process.env.BYS_TEST_ADMISSION_DATABASE_URL;
 
 function request(client: number, payload = "invalid JSON") {
   return new Request("http://localhost/api/analyze", {
@@ -19,48 +15,54 @@ function request(client: number, payload = "invalid JSON") {
   });
 }
 
-async function redis(...args: string[]) {
-  if (!container || !/^[0-9A-Za-z][0-9A-Za-z_.-]+$/.test(container)) throw new Error("Test Redis container is required");
-  const { stdout } = await exec("docker", ["exec", container, "redis-cli", "--json", ...args], { timeout: 15_000 });
-  return JSON.parse(stdout);
-}
-
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
 });
 
-it("fails closed before parsing on a public Vercel deployment without Redis", async () => {
+it("fails closed before parsing on a public Vercel deployment without Postgres", async () => {
   vi.stubEnv("VERCEL_ENV", "production");
-  vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+  vi.stubEnv("BYS_ADMISSION_DATABASE_URL", "");
   const response = await POST(request(1));
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({ error: { code: "analysis_unavailable" } });
 });
 
-describe.skipIf(!container)("shared admission with Redis", () => {
-  beforeEach(() => {
-    prefix = `test-${randomUUID()}:`;
-    vi.stubEnv("VERCEL", "1");
-    vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://synthetic.upstash.io");
-    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "synthetic");
-    vi.stubEnv("BYS_ADMISSION_HMAC_KEY", "synthetic");
-    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
-      const [command, script, count, ...rest] = JSON.parse(String(init?.body)) as string[];
-      const n = Number(count);
-      const keys = rest.slice(0, n).map((key) => prefix + key);
-      return Response.json({ result: await redis(command!, script!, String(n), ...keys, ...rest.slice(n)) });
-    }));
+describe.skipIf(!url)("shared admission with Postgres", () => {
+  let control: ReturnType<typeof postgres>;
+  let secondWorker: typeof acquireSharedAdmission;
+
+  beforeAll(async () => {
+    const target = new URL(url!);
+    if (!["localhost", "127.0.0.1"].includes(target.hostname) || target.pathname !== "/bys_admission_test") {
+      throw new Error("Use a disposable local bys_admission_test database");
+    }
+    control = postgres(url!);
+    await control.file("db/analysis-admission.sql");
+    vi.resetModules();
+    secondWorker = (await import("@/lib/analysis/shared-admission")).acquireSharedAdmission;
   });
 
-  it("grants one lease per client and four leases globally across simultaneous calls", async () => {
-    const onlyOne = await Promise.all([1, 2].map(() => acquireSharedAdmission(request(1), randomUUID())));
+  beforeEach(async () => {
+    await control`TRUNCATE bys_admission.attempt, bys_admission.ai_budget`;
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("BYS_ADMISSION_DATABASE_URL", url!);
+    vi.stubEnv("BYS_ADMISSION_HMAC_KEY", "synthetic");
+  });
+
+  afterAll(async () => {
+    await control?.end();
+  });
+
+  it("grants one lease per client and four globally across two database connections", async () => {
+    const onlyOne = await Promise.all([acquireSharedAdmission, secondWorker].map((worker) =>
+      worker(request(1), randomUUID()),
+    ));
     expect(onlyOne.filter((entry) => "release" in entry)).toHaveLength(1);
     for (const entry of onlyOne) if ("release" in entry) await entry.release();
 
     const entries = await Promise.all(Array.from({ length: 6 }, (_, index) =>
-      acquireSharedAdmission(request(index + 2), randomUUID()),
+      (index % 2 ? secondWorker : acquireSharedAdmission)(request(index + 2), randomUUID()),
     ));
     expect(entries.filter((entry) => "release" in entry)).toHaveLength(4);
     for (const entry of entries) {
@@ -71,32 +73,68 @@ describe.skipIf(!container)("shared admission with Redis", () => {
     const afterRelease = await acquireSharedAdmission(request(2), randomUUID());
     expect(afterRelease).toHaveProperty("release");
     if ("release" in afterRelease) await afterRelease.release();
-  }, 20_000);
+  });
+
+  it("recovers expired leases without allowing a late release to clear a newer lease", async () => {
+    const id = randomUUID();
+    const original = await acquireSharedAdmission(request(1), id);
+    expect(original).toHaveProperty("release");
+    await control`UPDATE bys_admission.attempt SET active_until = clock_timestamp() - interval '1 second' WHERE id = ${id}`;
+    const replacement = await secondWorker(request(1), randomUUID());
+    expect(replacement).toHaveProperty("release");
+    if ("release" in original) await original.release();
+    const blocked = await acquireSharedAdmission(request(1), randomUUID());
+    expect(blocked).toMatchObject({ problem: { code: "rate_limited" } });
+  });
 
   it("enforces the final global attempt atomically and returns a retry time", async () => {
-    const scores = Array.from({ length: 29 }, (_, index) => [String(Date.now()), `prior-${index}`]).flat();
-    const attemptsKey = prefix + "{bys-analysis}:attempts";
-    await redis("ZADD", attemptsKey, ...scores);
-    await redis("EXPIRE", attemptsKey, "3600");
+    await control`
+      INSERT INTO bys_admission.attempt (id, client, requested_at)
+      SELECT gen_random_uuid(), 'prior', clock_timestamp() FROM generate_series(1, 29)
+    `;
     const responses = await Promise.all([1, 2].map((client) => POST(request(client))));
     expect(responses.map((response) => response.status).sort()).toEqual([400, 429]);
     const limited = responses.find((response) => response.status === 429);
     expect(Number(limited?.headers.get("Retry-After"))).toBeGreaterThan(0);
-  }, 20_000);
+  });
+
+  it("uses a distinct ten-minute client window within the hourly global window", async () => {
+    for (let count = 0; count < 5; count += 1) {
+      expect((await POST(request(1))).status).toBe(400);
+    }
+    expect((await POST(request(1))).status).toBe(429);
+    expect((await POST(request(2))).status).toBe(400);
+    await control`UPDATE bys_admission.attempt SET requested_at = clock_timestamp() - interval '11 minutes'`;
+    expect((await POST(request(1))).status).toBe(400);
+    const [attempts] = await control`SELECT count(*)::integer AS total FROM bys_admission.attempt`;
+    expect(attempts!.total).toBe(7);
+  });
+
+  it("fails closed before parsing when the database admission lock times out", async () => {
+    await control.begin(async (held) => {
+      await held`SELECT pg_advisory_xact_lock(1405948721)`;
+      const response = await POST(request(1));
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ error: { code: "analysis_unavailable" } });
+    });
+  });
 
   it("fails closed for a missing ledger, reserves the last increment once, and rolls over once", async () => {
     expect(await reserveAiReview()).toBe(false);
-    const now = new Date();
-    const month = now.toISOString().slice(0, 7);
-    const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
-    const key = prefix + budgetKey;
-    await redis("HSET", key, "enabled", "1", "month", month, "reservedMicrodollars", "23980000");
-    await redis("EXPIRE", key, "600");
-    expect((await Promise.all([reserveAiReview(), reserveAiReview()])).sort()).toEqual([false, true]);
-    await redis("HSET", key, "month", lastMonth);
-    expect(await Promise.all([reserveAiReview(), reserveAiReview()])).toEqual([true, true]);
-    expect(await redis("HGET", key, "reservedMicrodollars")).toBe("40000");
-    await redis("HSET", key, "enabled", "0");
+    await control`
+      INSERT INTO bys_admission.ai_budget (enabled, month, reserved_microdollars)
+      VALUES (true, date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC')::date, 23980000)
+    `;
+    const reserveFromSecondConnection = async () => {
+      const [data] = await control`SELECT bys_admission.reserve_ai(20000, 24000000) AS reserved`;
+      return data!.reserved;
+    };
+    expect((await Promise.all([reserveAiReview(), reserveFromSecondConnection()])).sort()).toEqual([false, true]);
+    await control`UPDATE bys_admission.ai_budget SET month = (month - interval '1 month')::date`;
+    expect(await Promise.all([reserveAiReview(), reserveFromSecondConnection()])).toEqual([true, true]);
+    const [budget] = await control`SELECT reserved_microdollars FROM bys_admission.ai_budget`;
+    expect(budget!.reserved_microdollars).toBe(40000);
+    await control`UPDATE bys_admission.ai_budget SET enabled = false`;
     expect(await reserveAiReview()).toBe(false);
-  }, 20_000);
+  });
 });

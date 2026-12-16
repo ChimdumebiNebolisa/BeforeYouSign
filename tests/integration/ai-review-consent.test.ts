@@ -2,6 +2,13 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/analyze/route";
+import { reserveAiReview } from "@/lib/analysis/shared-admission";
+
+vi.mock(import("@/lib/analysis/shared-admission"), async (importOriginal) => ({
+  ...await importOriginal(),
+  acquireSharedAdmission: async () => ({ release: async () => {} }),
+  reserveAiReview: vi.fn(),
+}));
 
 const clause = "The landlord shall reimburse the tenant for approved plumbing repairs.";
 const endpoint = "http://localhost/api/analyze";
@@ -24,8 +31,7 @@ it("sends a lease only after explicit consent and a successful shared reservatio
   vi.stubEnv("BYS_SHARED_ADMISSION", "1");
   vi.stubEnv("BYS_AI_ENABLED", "1");
   vi.stubEnv("OPENAI_API_KEY", "synthetic");
-  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://synthetic.upstash.io");
-  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "synthetic");
+  vi.stubEnv("BYS_ADMISSION_DATABASE_URL", "postgres://synthetic.invalid/admission");
   vi.stubEnv("BYS_ADMISSION_HMAC_KEY", "synthetic");
 
   const provider = vi.fn((body: string) => {
@@ -33,13 +39,10 @@ it("sends a lease only after explicit consent and a successful shared reservatio
     const catalog = JSON.parse(payload.input.split("EVIDENCE_CATALOG:\n")[1]!) as { id: string }[];
     return Response.json({ output_text: JSON.stringify({ evidenceIds: [catalog[0]!.id] }) });
   });
-  let canReserve = true;
+  vi.mocked(reserveAiReview).mockResolvedValue(true);
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === "https://api.openai.com/v1/responses") return provider(String(init?.body));
-    expect(url).toBe("https://synthetic.upstash.io");
-    const [, , , key] = JSON.parse(String(init?.body)) as string[];
-    if (key === "{bys-analysis}:ai-budget") return Response.json({ result: canReserve ? 1 : 0 });
-    return Response.json({ result: 0 });
+    expect(url).toBe("https://api.openai.com/v1/responses");
+    return provider(String(init?.body));
   }));
 
   for (const allowAi of [undefined, false]) {
@@ -52,7 +55,7 @@ it("sends a lease only after explicit consent and a successful shared reservatio
   expect(await optedIn.json()).toMatchObject({ ok: true, mode: "model_grounded", aiEvidence: [{ quote: clause }] });
   expect(provider).toHaveBeenCalledTimes(1);
 
-  canReserve = false;
+  vi.mocked(reserveAiReview).mockResolvedValue(false);
   const exhausted = await POST(paste(true));
   expect(await exhausted.json()).toMatchObject({ ok: true, mode: "rules_only", aiStatus: "capacity" });
 
@@ -63,7 +66,7 @@ it("sends a lease only after explicit consent and a successful shared reservatio
   form.set("file", new Blob([new Uint8Array(await pdf.save())], { type: "application/pdf" }), "synthetic.pdf");
   form.set("stateCode", "CO");
   form.set("allowAi", "true");
-  canReserve = true;
+  vi.mocked(reserveAiReview).mockResolvedValue(true);
   const upload = await POST(new Request(endpoint, { method: "POST", body: form }));
   expect(await upload.json()).toMatchObject({ ok: true, mode: "model_grounded", aiEvidence: [{ quote: clause }] });
 

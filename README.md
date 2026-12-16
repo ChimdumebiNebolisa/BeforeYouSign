@@ -32,7 +32,7 @@ See the [historical pattern-extraction audit](docs/POLICYINSIGHT_EXTRACTION_AUDI
 
 **Supporting code:** `pdf-parse` for server-side PDF text extraction, `pdf-lib` for browser preview, curated Texas reference metadata, Vitest, and Playwright QA scripts.
 
-Production uses Redis for admission and spend counters. Lease and report contents stay out of Redis. The app sends the evidence catalog to the OpenAI Responses API with `store: false` after consent and an approved reservation.
+Production uses Postgres for admission and spend counters. Lease and report contents stay out of Postgres. The app sends the evidence catalog to the OpenAI Responses API with `store: false` after consent and an approved reservation.
 
 ## Setup
 
@@ -115,7 +115,7 @@ tests/: Unit, integration, end-to-end, and lease/report fixtures.
 scripts/: Production-server smoke and browser-QA runners.
 ```
 
-The request is synchronous. The report and extracted text live in client state after the response. Redis stores shared admission and spend counters. Texas references are curated static metadata and are not scraped at runtime.
+The request is synchronous. The report and extracted text live in client state after the response. Postgres stores shared admission and spend counters. Texas references are curated static metadata and are not scraped at runtime.
 
 ### End-to-end flow
 
@@ -231,5 +231,5 @@ The browser QA scripts use Playwright and write ignored screenshots under `test-
 - **Input limits apply** — PDF files are capped at 4 MiB and 100 pages; extracted or pasted text is capped at 120,000 characters. JSON request bodies are capped at 512 KiB.
 - **State scope is limited** — Texas has curated statewide renter references; other states receive general lease review, and city rules are not checked.
 - **Evidence highlighting** uses extracted-text offsets and quote matching; minor mismatches between source text and normalized quotes can prevent a highlight.
-- **Shared production admission** — Redis enforces five attempts per client per ten minutes, 30 per hour globally, four concurrent reviews globally, and one concurrent review per client. AI uses a separate monthly reservation ledger.
+- **Shared production admission** — Postgres enforces five attempts per client per ten minutes, 30 per hour globally, four concurrent reviews globally, and one concurrent review per client. AI uses a separate monthly reservation ledger.
 - **Live AI evaluation is opt-in** — `npm run evaluate:model` makes 15 synthetic selection calls and one token-count request. The release gate requires zero unsupported published excerpts and at least 80% recall.

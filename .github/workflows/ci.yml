@@ -24,8 +24,16 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     services:
-      redis:
-        image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+      postgres:
+        image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+        env:
+          POSTGRES_DB: bys_admission_test
+          POSTGRES_PASSWORD: synthetic
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bys_admission_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
 
     steps:
       - name: Check out repository
@@ -51,10 +59,12 @@ jobs:
 
       - name: Unit and integration tests
         env:
-          BYS_TEST_REDIS_CONTAINER: ${{ job.services.redis.id }}
+          BYS_TEST_ADMISSION_DATABASE_URL: "postgres://postgres:synthetic@127.0.0.1:${{ job.services.postgres.ports[5432] }}/bys_admission_test"
         run: npm test
 
       - name: Coverage (critical modules)
+        env:
+          BYS_TEST_ADMISSION_DATABASE_URL: "postgres://postgres:synthetic@127.0.0.1:${{ job.services.postgres.ports[5432] }}/bys_admission_test"
         run: npm run test:coverage
 
       - name: Deterministic evaluation
