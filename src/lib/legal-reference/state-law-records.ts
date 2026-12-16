@@ -58,6 +58,22 @@ function virginia(section: string, article: number, part = ""): StateLawSource {
   };
 }
 
+function oregon(section: string, part = ""): StateLawSource {
+  return {
+    citation: `Oregon Revised Statutes § 90.${section}${part}`,
+    url: "https://www.oregonlegislature.gov/bills_laws/ors/ors090.html",
+  };
+}
+
+function kentucky(section: string, statuteId: string): StateLawSource {
+  return {
+    citation: `Kentucky Revised Statutes § 383.${section}`,
+    url: `https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=${statuteId}`,
+  };
+}
+
+const kentuckyLocalAdoption = kentucky("500", "35717");
+
 export const STATE_LAW_RECORDS: readonly StateLawRecord[] = [
   {
     id: "tx-deposit-return", state: "TX", topic: "security_deposits", status: "rule", ...verification,
@@ -708,5 +724,72 @@ export const STATE_LAW_RECORDS: readonly StateLawRecord[] = [
     check: { kind: "entry_notice", hours: 24 },
     summary: "South Carolina generally requires at least 24 hours' notice before landlord entry at reasonable times. The statute gives separate conditions for certain types of entry.",
     question: "What is the purpose of entry and which portion of the statute would control the notice?",
+  },
+  {
+    id: "or-deposit-return", state: "OR", topic: "security_deposits", status: "rule", ...verification,
+    sources: [oregon("300", "(12)–(15)")], check: { kind: "question" },
+    summary: "Oregon generally requires the landlord to account for deductions and return the remaining deposit within 31 days once the tenancy ends and the tenant returns possession. Some tenancies and statutory termination paths have different rules.",
+    question: "When would the tenancy end and possession return to the landlord under this clause?",
+  },
+  {
+    id: "or-late-fee-timing", state: "OR", topic: "late_fees", status: "rule", ...verification,
+    sources: [oregon("260", "(1)–(2)")], check: { kind: "question" },
+    summary: "Oregon permits a late charge when rent remains unpaid by the fourth day of the rental period and the written agreement states the required timing, type, and amount. The statute sets different limits for different charge types.",
+    question: "Which day of the rental period triggers the charge, and is it a flat, daily, or five-day charge?",
+  },
+  {
+    id: "or-repair-habitability", state: "OR", topic: "repairs", status: "rule", ...verification,
+    sources: [{ citation: "Oregon Revised Statutes § 90.320, as amended by 2026 Oregon Laws ch. 23 § 6", url: "https://olis.oregonlegislature.gov/liz/2026R1/Downloads/MeasureDocument/SB1523/Enrolled#page=8" }],
+    check: { kind: "repair_waiver" },
+    summary: "Oregon generally requires the landlord to maintain a habitable dwelling. An agreement assigning specified repairs to the tenant requires a written agreement and other conditions, including disclosed terms and adequate consideration.",
+    question: "Does this clause assign specific work on stated terms or shift the general duty to keep the dwelling habitable?",
+  },
+  {
+    id: "or-entry-notice", state: "OR", topic: "landlord_entry", status: "rule", ...verification,
+    sources: [oregon("322", "(1)")], check: { kind: "question" },
+    summary: "Oregon ordinarily requires 24 hours' actual notice and entry at a reasonable time. Emergencies, written repair requests, and agreements about specific entries can change the rules.",
+    question: "What purpose and notice apply, and does one of the exceptions cover the planned entry?",
+  },
+  {
+    id: "or-lockout-conditions", state: "OR", topic: "lockouts", status: "rule", ...verification,
+    sources: [oregon("375"), oregon("435"), oregon("440")], check: { kind: "question" },
+    summary: "Oregon limits how a landlord can take possession. The statute provides remedies for unlawful exclusion and has distinct provisions for abandonment, surrender, and certain group recovery homes.",
+    question: "What process would the landlord use to recover possession and is the property subject to a statutory exception?",
+  },
+  {
+    id: "or-utility-shutoff", state: "OR", topic: "utility_shutoffs", status: "rule", ...verification,
+    sources: [oregon("435"), oregon("375")], check: { kind: "utility_shutoff", requiresEvictionPurpose: true },
+    summary: "Oregon generally prohibits a landlord from recovering a dwelling by deliberately interrupting essential services. The statute also provides remedies for willful deprivation of essential services.",
+    question: "Would the landlord interrupt an essential service to make you leave, and what reason does the clause give?",
+  },
+  {
+    id: "ky-deposit-local-adoption", state: "KY", topic: "security_deposits", status: "scope_limit", ...verification,
+    sources: [kentuckyLocalAdoption, kentucky("580", "35733")],
+    summary: "Kentucky authorizes local adoption of its Uniform Residential Landlord and Tenant Act. The Act's separate-account and inspection rules for security deposits depend on local coverage.",
+    question: "Has the local government adopted the Act, and where would the landlord hold the deposit?",
+  },
+  {
+    id: "ky-repairs-local-adoption", state: "KY", topic: "repairs", status: "scope_limit", ...verification,
+    sources: [kentuckyLocalAdoption, kentucky("595", "35736")],
+    summary: "The Act's habitability and repair-assignment rules depend on local adoption. The Act sets different conditions for assigning work in single-family and other dwellings.",
+    question: "Has the local government adopted the Act, and which repairs does the lease assign to you?",
+  },
+  {
+    id: "ky-entry-local-adoption", state: "KY", topic: "landlord_entry", status: "scope_limit", ...verification,
+    sources: [kentuckyLocalAdoption, kentucky("615", "35740")],
+    summary: "The Act ordinarily requires two days' notice and entry at reasonable times, subject to exceptions. That provision depends on local adoption.",
+    question: "Has the local government adopted the Act, and what advance notice would the landlord give for ordinary access?",
+  },
+  {
+    id: "ky-lockout-local-adoption", state: "KY", topic: "lockouts", status: "scope_limit", ...verification,
+    sources: [kentuckyLocalAdoption, kentucky("655", "35748"), kentucky("690", "35755")],
+    summary: "The Act limits how landlords may recover a dwelling and provides remedies for unlawful exclusion where it has been adopted locally.",
+    question: "Has the local government adopted the Act, and what process does the lease require before access is denied?",
+  },
+  {
+    id: "ky-shutoff-local-adoption", state: "KY", topic: "utility_shutoffs", status: "scope_limit", ...verification,
+    sources: [kentuckyLocalAdoption, kentucky("655", "35748"), kentucky("690", "35755")],
+    summary: "Where adopted locally, the Act bars certain deliberate interruptions of essential utilities and provides remedies for affected tenants.",
+    question: "Has the local government adopted the Act, and why would the landlord interrupt the service?",
   },
 ];

@@ -49,6 +49,17 @@ describe("state-law review", () => {
     expect(scanStateLaw("AZ", emergency, now)[0]?.outcome).toBe("question_to_verify");
   });
 
+  it("keeps Kentucky's local-adoption limits distinct from Oregon's statewide comparisons", () => {
+    const pages = page("Landlord may shut off electricity to evict the tenant.");
+    expect(scanStateLaw("OR", pages, now)[0]).toMatchObject({
+      ruleId: "or-utility-shutoff", outcome: "potential_mismatch",
+    });
+    expect(scanStateLaw("KY", pages, now)[0]).toMatchObject({
+      ruleId: "ky-shutoff-local-adoption", outcome: "question_to_verify",
+    });
+    expect(getStateLawCoverage("KY", now).find(({ topic }) => topic === "utility_shutoffs")?.status).toBe("scope_limited");
+  });
+
   it("removes expired source findings and keeps unavailable topics explicit", () => {
     const later = Date.UTC(2027, 6, 1);
     const pages = page("Landlord will charge a late fee after 1 full day after rent is due.");
