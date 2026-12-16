@@ -119,6 +119,7 @@ export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
     /\bmarketing\s+fee\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\b(?:monthly\s+)?service\s+charge\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?(?:\s*(?:per|\/)\s*(?:month|mo))?\b/gi,
     /\bamenity\s+fee\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,80}/gi,
+    /\b(?:monthly\s+)?(?:trash|garbage)\s+(?:collection|service|valet)\s+fee\b[^.\n]{0,100}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\bpackage(?:\s+acceptance)?\s+fee\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?(?:\s*(?:per|\/)\s*package)?\b/gi,
     /\breserved\s+parking(?:\s+stall)?\s+fee\b[^.\n]{0,140}\$[\d,]+(?:\.\d{2})?(?:\s*(?:per|\/)\s*(?:month|mo|vehicle))?\b/gi,
     /\bpet[-\s]+rent\b[^.\n]{0,140}\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,120}/gi,
