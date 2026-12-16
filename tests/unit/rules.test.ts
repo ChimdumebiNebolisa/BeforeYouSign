@@ -287,6 +287,16 @@ describe("findFeeSnippets", () => {
     expect(hits[0]?.quote).toContain("amenity fee of $35 per month");
   });
 
+  it("finds a recurring trash-collection fee", () => {
+    expect(
+      findFeeSnippets([
+        { page: 1, text: "Resident shall pay a monthly trash collection fee of $25." },
+      ]),
+    ).toEqual([
+      { page: 1, quote: "monthly trash collection fee of $25" },
+    ]);
+  });
+
   it("finds a recurring service charge stated separately from base rent", () => {
     expect(
       findFeeSnippets([
