@@ -3,7 +3,7 @@
 import { UploadLeaseCta } from "@/components/beforeyousign/upload-lease-cta";
 import { PasteTextDialog } from "@/components/beforeyousign/paste-text-dialog";
 import { SampleLeaseCta } from "@/components/beforeyousign/sample-lease-cta";
-import { STATE_OPTIONS, type StateCode } from "@/lib/jurisdiction/states";
+import { parseStateCode, STATE_OPTIONS, type StateCode } from "@/lib/jurisdiction/states";
 import { PRIVACY_CONTINUE_LINE, UPLOAD_LIMITS_NOTE } from "@/lib/public-copy";
 import { useRef } from "react";
 
@@ -22,9 +22,33 @@ type LandingIntakeCardProps = {
   pasteOpenRequestVersion?: number;
   activeTab: IntakeTab;
   onTabChange: (tab: IntakeTab) => void;
-  stateCode: StateCode;
-  onStateChange: (stateCode: StateCode) => void;
+  stateCode: StateCode | null;
+  onStateChange: (stateCode: StateCode | null) => void;
 };
+
+export function RentalStateSelect({ id, stateCode, onStateChange, disabled }: {
+  id: string;
+  stateCode: StateCode | null;
+  onStateChange: (stateCode: StateCode | null) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-xs font-semibold text-foreground">Rental property state</label>
+      <select
+        id={id}
+        value={stateCode ?? ""}
+        onChange={(event) => onStateChange(parseStateCode(event.target.value))}
+        disabled={disabled}
+        required
+        className="h-9 w-full rounded-lg border border-control-border bg-card px-3 text-sm text-foreground shadow-sm"
+      >
+        <option value="" disabled>Choose a state</option>
+        {STATE_OPTIONS.map((state) => <option key={state.code} value={state.code}>{state.name}</option>)}
+      </select>
+    </div>
+  );
+}
 
 export function LandingIntakeCard({
   onStartUpload,
@@ -57,27 +81,7 @@ export function LandingIntakeCard({
         <p className="text-xs text-muted-foreground">Upload a PDF, paste text, or run the sample lease.</p>
       </div>
 
-      <div className="space-y-1.5">
-        <label htmlFor="lease-state" className="text-xs font-semibold text-foreground">
-          Rental property state
-        </label>
-        <select
-          id="lease-state"
-          value={stateCode}
-          onChange={(event) => onStateChange(event.target.value as StateCode)}
-          className="h-9 w-full rounded-lg border border-control-border bg-card px-3 text-sm text-foreground shadow-sm"
-        >
-          {STATE_OPTIONS.map((state) => (
-            <option key={state.code} value={state.code}>
-              {state.name}
-            </option>
-          ))}
-        </select>
-        <p className="text-[11px] leading-snug text-muted-foreground">
-          State-specific renter guidance is currently available for Texas. Other states receive general lease review
-          only.
-        </p>
-      </div>
+      <RentalStateSelect id="lease-state" stateCode={stateCode} onStateChange={onStateChange} />
 
       <div className="flex rounded-lg bg-muted p-1" role="tablist" aria-label="Lease intake options">
         {TABS.map((tab) => (

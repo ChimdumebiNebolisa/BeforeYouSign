@@ -2,6 +2,7 @@ import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { RuleBasedFinding } from "@/lib/analysis/rules";
 import type { DeterministicLeaseRisk } from "@/lib/analysis/scoring";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
+import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
 import type { GroundedEvidenceRef } from "@/lib/evidence/types";
 import type { EvidenceIndex } from "@/lib/evidence/index";
 import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
@@ -61,6 +62,8 @@ export type DeterministicAnalysis = {
   ruleBasedFindings: RuleBasedFinding[];
   unclearLeasePhrases: { page: number; quote: string }[];
   texasRenterFindings: TexasRenterFinding[];
+  stateLawFindings: StateLawFinding[];
+  stateLawCoverage: StateLawTopicCoverage[];
   deterministicRisk: DeterministicLeaseRisk;
   fullLeaseText: string;
 };
@@ -91,6 +94,8 @@ export type AnalysisSuccessResponse = {
   ruleBasedFindings: RuleBasedFinding[];
   unclearLeasePhrases: DeterministicAnalysis["unclearLeasePhrases"];
   texasRenterFindings: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
+  stateLawCoverage?: StateLawTopicCoverage[];
   deterministicRiskScore: number;
   deterministicRiskBand: DeterministicLeaseRisk["band"];
   deterministicRiskReasons: string[];
@@ -128,6 +133,7 @@ export type AnalysisEngineResult = {
   aiStatus?: AiReviewStatus;
   evidenceIndex?: EvidenceIndex;
   texasRenterFindings?: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
 };
 
 export type AnalysisEngine = (input: {

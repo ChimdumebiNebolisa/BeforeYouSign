@@ -2,7 +2,6 @@ import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
 import {
   getTexasRenterTopicRecord,
   getTexasReferenceFreshness,
-  isTexasContextEnabled,
   type TexasReferenceFreshness,
   type TexasRenterTopic,
   type TexasSourceType,
@@ -161,7 +160,7 @@ function collectMatchesForPage(page: ExtractedTextPage, rule: TopicRule): RawMat
   return out;
 }
 
-export function scanTexasRenterTopics(pages: ExtractedTextPage[]): TexasRenterFinding[] {
+export function scanTexasRenterTopics(pages: ExtractedTextPage[], now = Date.now()): TexasRenterFinding[] {
   const rawMatches: RawMatch[] = [];
 
   for (const rule of TOPIC_RULES) {
@@ -190,14 +189,8 @@ export function scanTexasRenterTopics(pages: ExtractedTextPage[]): TexasRenterFi
     if (overlaps) continue;
 
     const record = getTexasRenterTopicRecord(match.topic);
-    const contextAvailable = isTexasContextEnabled(record);
-    const sourceFreshness = getTexasReferenceFreshness(record);
-    const sourceFreshnessWarning =
-      sourceFreshness === "current"
-        ? undefined
-        : sourceFreshness === "stale"
-          ? `This source was last reviewed on ${record.reviewedAt} and may need to be checked for updates.`
-          : "The source review date could not be verified. Check the linked source before relying on it.";
+    const sourceFreshness = getTexasReferenceFreshness(record, now);
+    const contextAvailable = sourceFreshness === "current";
     const id = `texas-${match.topic}-${match.page}-${findings.length + 1}`;
 
     findings.push({
@@ -221,7 +214,6 @@ export function scanTexasRenterTopics(pages: ExtractedTextPage[]): TexasRenterFi
             plainEnglishSummary: record.plainEnglishSummary,
             sourceReviewedAt: record.reviewedAt,
             sourceFreshness,
-            ...(sourceFreshnessWarning ? { sourceFreshnessWarning } : {}),
           }
         : {}),
       contextAvailable,

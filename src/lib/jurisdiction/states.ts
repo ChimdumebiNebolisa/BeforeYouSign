@@ -76,6 +76,7 @@ export function getStateName(code: StateCode): string {
 }
 
 export function getStateGuidanceStatus(code: StateCode): StateGuidanceStatus {
+  // Compatibility for reports saved in a browser before state-law coverage was added.
   return findState(code).stateGuidance;
 }
 

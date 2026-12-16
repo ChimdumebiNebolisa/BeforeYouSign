@@ -1,6 +1,8 @@
 import type { DocumentExtraction } from "@/lib/analysis/pipeline/types";
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
+import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
+import { stateLawMarkdown } from "@/lib/legal-reference/state-law-markdown";
 import { extractionWarning, FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
 import { displayFindingProvenance } from "@/lib/display-labels";
 import { getStateGuidanceStatus, getStateName, type StateCode, type StateGuidanceStatus } from "@/lib/jurisdiction/states";
@@ -16,6 +18,8 @@ export function buildChecklistMarkdown(input: {
   report: BeforeYouSignReport;
   extraction?: DocumentExtraction;
   texasRenterFindings: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
+  stateLawCoverage?: StateLawTopicCoverage[];
   fileName?: string;
   stateCode?: StateCode;
   stateGuidance?: StateGuidanceStatus;
@@ -24,6 +28,8 @@ export function buildChecklistMarkdown(input: {
     report,
     extraction,
     texasRenterFindings,
+    stateLawFindings = [],
+    stateLawCoverage,
     fileName,
     stateCode = "TX",
     stateGuidance = getStateGuidanceStatus(stateCode),
@@ -85,7 +91,9 @@ export function buildChecklistMarkdown(input: {
   }
   lines.push("");
 
-  if (stateGuidance === "supported") {
+  if (stateLawCoverage) {
+    lines.push(...stateLawMarkdown(getStateName(stateCode), stateLawFindings, stateLawCoverage));
+  } else if (stateGuidance === "supported") {
     lines.push(`## ${getStateName(stateCode)} renter check`, "");
     if (texasRenterFindings.length) {
       texasRenterFindings.forEach((f) => {

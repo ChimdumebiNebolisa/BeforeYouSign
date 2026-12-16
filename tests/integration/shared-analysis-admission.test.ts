@@ -119,14 +119,18 @@ describe.skipIf(!url)("shared admission with Postgres", () => {
     });
   });
 
-  it("fails closed for a missing ledger, reserves the last increment once, and rolls over once", async () => {
+  it.each([
+    ["production", 23_000_000],
+    ["preview", 1_000_000],
+  ] as const)("enforces the %s AI budget atomically and rolls over once", async (environment, limit) => {
+    vi.stubEnv("VERCEL_ENV", environment);
     expect(await reserveAiReview()).toBe(false);
     await control`
       INSERT INTO bys_admission.ai_budget (enabled, month, reserved_microdollars)
-      VALUES (true, date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC')::date, 23980000)
+      VALUES (true, date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC')::date, ${limit - 20_000})
     `;
     const reserveFromSecondConnection = async () => {
-      const [data] = await control`SELECT bys_admission.reserve_ai(20000, 24000000) AS reserved`;
+      const [data] = await control`SELECT bys_admission.reserve_ai(20000, ${limit}) AS reserved`;
       return data!.reserved;
     };
     expect((await Promise.all([reserveAiReview(), reserveFromSecondConnection()])).sort()).toEqual([false, true]);

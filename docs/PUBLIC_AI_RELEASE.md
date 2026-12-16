@@ -6,7 +6,7 @@ Public review requires no account. A renter opts in before the app sends extract
 
 1. Create separate Neon Free projects for staging and production. Run [the admission schema](../db/analysis-admission.sql) in each project. Set `BYS_ADMISSION_DATABASE_URL` to that project's direct Postgres connection URL. Set a stable, separately generated `BYS_ADMISSION_HMAC_KEY` for each environment. Scope staging variables to its Preview Git branch and production variables to Production.
 2. Enable `BYS_SHARED_ADMISSION=1` on protected staging. Vercel production always requires shared Postgres admission. Confirm Vercel supplies `x-vercel-forwarded-for`. Requests without a trusted address share a client bucket.
-3. Create separate OpenAI projects and restricted keys for staging and production. Permit standard-tier `gpt-6-luna` and set `OPENAI_API_KEY` in the corresponding environment. Turn on the production project's enforced $25 monthly limit and set alerts at 50%, 80%, and 100%. Keep `BYS_AI_ENABLED=0` during setup.
+3. Verify which OpenAI project owns the existing shared key. Verify an enforced $25 calendar-month limit that applies to the key. Prefer the key-level limit if its project has other workloads. Verify permission for standard-tier `gpt-6-luna` Responses and the input-token count used in staging. Set the same `OPENAI_API_KEY` as a server secret in protected Preview and Production. Keep Production `BYS_AI_ENABLED=0` until all release checks pass.
 4. Apply a Vercel WAF fixed-window rule for `POST /api/analyze`, keyed by source IP, with 10 requests per minute and a 429 response. Keep preview deployments protected.
 5. Require the GitHub Actions `ci` and `legal-freshness` jobs in Vercel Deployment Checks. Use manual promotion until those checks control production aliasing.
 
@@ -20,15 +20,15 @@ The schema creates a paused budget for the current UTC month. Reapplying it pres
 SELECT enabled, month, reserved_microdollars FROM bys_admission.ai_budget;
 ```
 
-Each submitted provider request reserves $0.02 from a $24 UTC monthly application limit. The launch limit is 1,200 reserved attempts. The request body is capped at 64 KiB and the model output at 1,024 tokens. The live staging evaluation checks input-token headroom. The separate provider ceiling supplies a second control because enforcement can lag. Denied reservations and provider failures return the rule-based review.
+Each provider request reserves $0.02. The UTC monthly application limits are $23 in Production and $1 for staging and its live evaluation. Together these allow 1,200 reservations. Keep the 64 KiB serialized request limit and 1,024 output-token limit. At the evaluation ceiling of 128,000 input tokens, OpenAI's default 30-minute cache-write rate of $0.125 per million and standard output rate of $0.50 per million imply $0.016512 per request before any regional surcharge, or $0.0181632 with a 10% surcharge. Confirm current [model rates](https://developers.openai.com/api/docs/models/gpt-6-luna) and the live token bound when enabling production. The provider cap applies to all traffic using that key and can lag. Denied reservations and provider failures return the rule-based review.
 
 Preserve the ledger across deployments and key rotation. Review the approved rates before changing model or tier. Track quota denials, selection outcomes, latency, and provider usage. Keep raw IP addresses and lease data out of operations logs and Postgres.
 
 ## Verify and promote
 
-- Require a clean Node 24 install, production audit, lint, type checking, coverage, deterministic evaluation, production build, browser QA, and a current Texas source review. Follow [the source review checklist](../LEGAL_SOURCE_REVIEW.md).
+- Require a clean Node 24 install, production audit, lint, type checking, coverage, deterministic evaluation, production build, browser QA, and 300 current state-topic entries. Follow [the source verification checklist](../LEGAL_SOURCE_REVIEW.md).
 - Verify limits in staging with concurrent requests across two workers. Check month rollover, timeout, lease recovery, provider failure, and Postgres unavailability. Verify extraction warnings in the UI and both downloads.
-- Run `npm run evaluate:model` with a dedicated staging `BYS_EVAL_OPENAI_API_KEY`. Use the synthetic fixtures to verify zero unsupported published excerpts and at least 80% recall. Record the intake, disclosure, extraction warning, and downloads with Narrator and Edge and with NVDA and Chrome.
+- Run `npm run evaluate:model` using the shared `OPENAI_API_KEY` and `BYS_EVAL_ADMISSION_DATABASE_URL` for the staging database. The evaluation charges its reservations to that staging ledger. Use the synthetic fixtures to verify zero unsupported published excerpts and at least 80% recall. Record the intake, disclosure, extraction warning, and downloads with Narrator and Edge and with NVDA and Chrome in an interactive test session.
 - Deploy the patched version with AI disabled. Record the production deployment ID as a rollback target and verify a signed-out rule-based review.
 - Deploy with `BYS_AI_ENABLED=1` after sign-off. Enable the existing ledger with `UPDATE bys_admission.ai_budget SET enabled = true WHERE singleton;`. Verify a signed-out synthetic review with opt-in, an exact excerpt, one reservation, and a corresponding provider call.
 

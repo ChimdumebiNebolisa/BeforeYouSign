@@ -2,6 +2,8 @@ import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { GroundedEvidenceRef } from "@/lib/evidence/types";
 import type { AnalysisMode, DocumentExtraction } from "@/lib/analysis/pipeline/types";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
+import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
+import { stateLawMarkdown } from "@/lib/legal-reference/state-law-markdown";
 import { extractionWarning, FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
 import { displayFindingProvenance, displayReviewPriority, displaySeverity } from "@/lib/display-labels";
 import { formatAnalysisModeLabel } from "@/lib/analysis-mode-labels";
@@ -44,6 +46,8 @@ export function buildReportMarkdown(input: {
   aiEvidence?: GroundedEvidenceRef[];
   extraction?: DocumentExtraction;
   texasRenterFindings: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
+  stateLawCoverage?: StateLawTopicCoverage[];
   fileName?: string;
   mode?: AnalysisMode;
   deterministicRiskBand?: "low" | "medium" | "high";
@@ -56,6 +60,8 @@ export function buildReportMarkdown(input: {
     aiEvidence,
     extraction,
     texasRenterFindings,
+    stateLawFindings = [],
+    stateLawCoverage,
     fileName,
     mode,
     deterministicRiskBand,
@@ -178,7 +184,9 @@ export function buildReportMarkdown(input: {
   }
   lines.push("");
 
-  if (stateGuidance === "supported") {
+  if (stateLawCoverage) {
+    lines.push(...stateLawMarkdown(getStateName(stateCode), stateLawFindings, stateLawCoverage));
+  } else if (stateGuidance === "supported") {
     lines.push(`## ${getStateName(stateCode)} renter check`, "");
     if (texasRenterFindings.length) {
       texasRenterFindings.forEach((f) => {

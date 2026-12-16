@@ -1,110 +1,46 @@
 #!/usr/bin/env node
-/**
- * Verifies Texas legal reference metadata (not legal interpretation).
- * Run: npm run verify:legal-metadata
- */
-
 import { readFileSync } from "node:fs";
-import path from "node:path";
+import { STATE_OPTIONS } from "../src/lib/jurisdiction/states.ts";
+import { STATE_LAW_TOPICS, parseStateLawDate } from "../src/lib/legal-reference/state-law-model.ts";
+import { STATE_LAW_RECORDS } from "../src/lib/legal-reference/state-law-records.ts";
 
-const referencesPath = path.join(
-  process.cwd(),
-  "src/lib/legal-reference/texas-renter-references.ts",
-);
-const source = readFileSync(referencesPath, "utf8");
+const states = new Set(STATE_OPTIONS.map(({ code }) => code));
+const topics = new Set(STATE_LAW_TOPICS.map(({ id }) => id));
+const ids = new Set();
+const problems = [];
 
-let failed = 0;
-
-function fail(msg) {
-  console.error(`FAIL: ${msg}`);
-  failed += 1;
-}
-
-function pass(msg) {
-  console.log(`PASS: ${msg}`);
-}
-
-const idMatches = [...source.matchAll(/id:\s*"([^"]+)"/g)].map((m) => m[1]);
-const uniqueIds = new Set(idMatches);
-if (uniqueIds.size !== idMatches.length) {
-  fail("Duplicate legal reference IDs detected");
-} else {
-  pass(`Unique IDs (${uniqueIds.size})`);
-}
-
-if (!/landlordEntry[\s\S]*?sourceUrl:\s*"https:\/\/sll\.texas\.gov\/faqs\/landlord-entry\/"/.test(source)) {
-  fail("landlordEntry must point to Texas State Law Library landlord entry FAQ");
-} else {
-  pass("landlordEntry source citation corrected");
-}
-
-if (/landlordEntry[\s\S]*?#92\.008(?!1)/.test(source)) {
-  fail("landlordEntry still points to §92.008 (interruption of utilities)");
-}
-
-const requiredFields = [
-  "jurisdiction",
-  "reviewedAt",
-  "effectiveThrough",
-  "sourceUrl",
-  "sourceTitle",
-  "sourceType",
-  "sourceSectionLabel",
-];
-for (const field of requiredFields) {
-  const count = [...source.matchAll(new RegExp(`\\b${field}:\\s*(?:"|null)`, "g"))].length;
-  if (count !== idMatches.length) {
-    fail(`Every legal reference must define ${field} (${count}/${idMatches.length})`);
+for (const record of STATE_LAW_RECORDS) {
+  const { id, state, topic, verifiedOn, effectiveOn, effectiveThrough } = record;
+  if (ids.has(id) || !id.startsWith(state.toLowerCase() + "-")) problems.push(`${id}: invalid or duplicate ID.`);
+  ids.add(id);
+  if (!states.has(state) || !topics.has(topic)) problems.push(`${id}: invalid state or topic.`);
+  if (!record.summary.trim() || !record.question.trim() || !record.verifiedBy.trim()) problems.push(`${id}: missing summary, question, or verifier.`);
+  if ([verifiedOn, effectiveOn, effectiveThrough].filter((value) => value !== undefined)
+    .some((value) => !Number.isFinite(parseStateLawDate(value)))) problems.push(`${id}: invalid date.`);
+  if (parseStateLawDate(verifiedOn) > Date.now() || (effectiveOn && effectiveThrough && effectiveOn > effectiveThrough)) {
+    problems.push(`${id}: inconsistent dates.`);
   }
-}
-
-const sourceUrls = [...source.matchAll(/sourceUrl:\s*"([^"]+)"/g)].map((m) => m[1]);
-if (
-  sourceUrls.length !== idMatches.length ||
-  sourceUrls.some((value) => {
+  if (!record.sources.length || record.sources.some((source) => {
     try {
-      const url = new URL(value);
-      return url.protocol !== "https:" || !url.hostname;
+      const url = new URL(source.url);
+      return !source.citation.trim() || url.protocol !== "https:" || Boolean(url.username || url.password) || /[<>\s]/.test(source.url);
     } catch {
       return true;
     }
-  })
-) {
-  fail("Every legal reference must define a valid HTTPS sourceUrl");
-} else {
-  pass(`Valid source URLs (${sourceUrls.length})`);
+  })) problems.push(`${id}: invalid official citation metadata.`);
+  if (record.status === "rule") {
+    const measure = { days: record.check.days, hours: record.check.hours, months: record.check.monthsRent, wait: record.check.fullDays, dollars: record.check.dollars, percent: record.check.rentPercent };
+    if (Object.values(measure).some((value) => value !== undefined && (!Number.isFinite(value) || value <= 0))) {
+      problems.push(`${id}: invalid comparison threshold.`);
+    }
+  }
 }
 
-const reviewedDates = [...source.matchAll(/reviewedAt:\s*"([^"]+)"/g)].map((m) => m[1]);
-if (reviewedDates.length !== idMatches.length || reviewedDates.some((value) => Number.isNaN(Date.parse(value)))) {
-  fail("Every legal reference must have a parseable reviewedAt date");
+const publicCopy = readFileSync(new URL("../src/lib/public-copy.ts", import.meta.url), "utf8");
+if (!publicCopy.includes("Educational information only. Not legal advice.")) problems.push("Missing public legal disclaimer.");
+if (problems.length) {
+  console.error(problems.join("\n"));
+  process.exitCode = 1;
 } else {
-  pass(`Parseable review dates (${reviewedDates.length})`);
-}
-
-const effectiveThroughValues = [...source.matchAll(/effectiveThrough:\s*(null|"([^"]+)")/g)].map((m) =>
-  m[1] === "null" ? null : m[2],
-);
-if (
-  effectiveThroughValues.length !== idMatches.length ||
-  effectiveThroughValues.some((value) => value !== null && Number.isNaN(Date.parse(value)))
-) {
-  fail("Every legal reference must have null or a parseable effectiveThrough date");
-} else {
-  pass(`Valid effective-through metadata (${effectiveThroughValues.length})`);
-}
-
-const publicCopy = readFileSync(path.join(process.cwd(), "src/lib/public-copy.ts"), "utf8");
-if (!/Educational information only\. Not legal advice\./.test(publicCopy)) {
-  fail("Public copy must retain the legal disclaimer");
-} else {
-  pass("Legal disclaimer present in public copy");
-}
-
-if (failed === 0) {
-  pass("Legal reference metadata checks passed");
-  process.exit(0);
-} else {
-  console.error(`\n${failed} verification failure(s)`);
-  process.exit(1);
+  console.info(`PASS: metadata for ${ids.size} state-law records and public legal disclaimer.`);
 }

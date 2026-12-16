@@ -91,7 +91,7 @@ For this project:
 2. **Submit analysis:** After the lease confirmation, the client sends **`POST /api/analyze`** — **multipart/form-data** (`file`, `stateCode`) for PDFs or **JSON** (`leaseText`, `fileName`, `stateCode`) for pasted/sample text.
 3. **Validate and admit:** `runAnalysisPipeline` checks the content type, state, request size, PDF signature, page/character limits, and in-flight analysis caps before processing.
 4. **Prepare the document:** PDFs are extracted per page through **`extractPdfTextPages`** and normalized; pasted/sample text is normalized and represented as one synthetic page. Extraction quality and a content-derived `documentId` are recorded.
-5. **Run deterministic analysis:** `runDeterministicAnalysis` calls the rule finders, computes the risk band and reasons, flags unclear phrases, and runs the Texas renter scan only when Texas is selected.
+5. **Run deterministic analysis:** `runDeterministicAnalysis` calls the general rule finders, computes review priority, and checks the selected state's available residential rules against lease excerpts.
 6. **Select excerpts:** `createOpenAiAnalyzer` builds the deterministic report and requests evidence IDs after consent and a spend reservation.
 7. **Verify excerpts:** the server resolves IDs from the sent catalog and verifies each quote against the exact page span. The deterministic report and risk score remain authoritative.
 8. **Render and export:** `assembleSuccessResponse` packages the selected mode and grounding counts. The client keeps the response in memory and renders **`LeaseReportView`**, **`LeaseTextViewer`**, and **`TechnicalDetailsPanel`**.
@@ -109,7 +109,7 @@ src/lib/analysis/: Rule finders, scoring, report schema/normalization, fallback 
 src/lib/evidence/: Page segmentation, evidence registry, response index, and source highlighting data.
 src/lib/pdf/: PDF extraction (`pdf-parse`), text normalization, and extraction-quality checks.
 src/lib/jurisdiction/: Supported states and state-guidance status.
-src/lib/legal-reference/: Curated Texas renter references and lease-topic scanner.
+src/lib/legal-reference/: State-law catalog, source freshness checks, and deterministic lease comparisons.
 public/sample-leases/: Text fixtures used by the sample-lease flow.
 tests/: Unit, integration, end-to-end, and lease/report fixtures.
 scripts/: Production-server smoke and browser-QA runners.
@@ -177,7 +177,7 @@ npm run typecheck
 npm test
 npm run test:coverage
 npm run evaluate
-npm run evaluate:model # opt-in, requires BYS_EVAL_OPENAI_API_KEY from staging
+npm run evaluate:model # requires the shared OPENAI_API_KEY and BYS_EVAL_ADMISSION_DATABASE_URL for staging
 npm run verify:legal-metadata
 npm run build
 ```

@@ -3,9 +3,11 @@ import { isIP } from "node:net";
 import postgres, { type Sql } from "postgres";
 
 import { ANALYSIS_LIMITS, createAnalysisProblem, type AnalysisProblem } from "@/lib/analysis/limits";
+import { stateLawReadyForPublicLaunch } from "@/lib/legal-reference/state-law-review";
 
 const LEASE_MS = 75_000;
-const MONTHLY_AI_RESERVATION_LIMIT = 24_000_000; // USD $24 in millionths of a dollar.
+const PRODUCTION_AI_RESERVATION_LIMIT = 23_000_000;
+const STAGING_AI_RESERVATION_LIMIT = 1_000_000;
 const AI_RESERVATION = 20_000; // USD $0.02 per bounded OpenAI request.
 
 let sql: Sql | undefined;
@@ -32,6 +34,7 @@ export function usesSharedAdmission(): boolean {
 
 export function aiReviewConfigured(): boolean {
   return usesSharedAdmission() && process.env.BYS_AI_ENABLED === "1" &&
+    (process.env.VERCEL_ENV !== "production" || stateLawReadyForPublicLaunch()) &&
     Boolean(process.env.OPENAI_API_KEY?.trim() && process.env.BYS_ADMISSION_DATABASE_URL?.trim() &&
       process.env.BYS_ADMISSION_HMAC_KEY);
 }
@@ -83,8 +86,11 @@ export async function acquireSharedAdmission(request: Request, id: string): Prom
 
 export async function reserveAiReview(): Promise<boolean> {
   try {
+    const limit = process.env.VERCEL_ENV === "production"
+      ? PRODUCTION_AI_RESERVATION_LIMIT
+      : STAGING_AI_RESERVATION_LIMIT;
     const [budget] = await admissionDatabase()<{ reserved: boolean }[]>`
-      SELECT bys_admission.reserve_ai(${AI_RESERVATION}, ${MONTHLY_AI_RESERVATION_LIMIT}) AS reserved
+      SELECT bys_admission.reserve_ai(${AI_RESERVATION}, ${limit}) AS reserved
     `;
     return budget?.reserved === true;
   } catch {

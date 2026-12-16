@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { selectModelEvidence } from "@/lib/analysis/ground-model-claims";
 import { parseModelEvidenceIds } from "@/lib/analysis/model-candidate-schema";
+import { reserveAiReview } from "@/lib/analysis/shared-admission";
 import {
   buildLeaseEvidenceRequest,
   MAX_OPENAI_REQUEST_BYTES,
@@ -20,10 +21,17 @@ const LIVE_FIXTURES = [
 const describeLiveModel = process.env.BYS_LIVE_MODEL_EVAL === "1" ? describe : describe.skip;
 
 describeLiveModel("live model evaluation", () => {
-  const apiKey = process.env.BYS_EVAL_OPENAI_API_KEY?.trim() ?? "";
+  const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
+
+  beforeAll(() => {
+    const stagingDatabase = process.env.BYS_EVAL_ADMISSION_DATABASE_URL?.trim();
+    expect(Boolean(stagingDatabase && process.env.VERCEL_ENV === "preview" &&
+      process.env.BYS_ADMISSION_DATABASE_URL === stagingDatabase), "Use npm run evaluate:model with the staging-only database URL").toBe(true);
+  });
 
   it("keeps bounded standard-tier input within the reservation headroom", async () => {
-    expect(apiKey, "A dedicated staging BYS_EVAL_OPENAI_API_KEY is required").toBeTruthy();
+    expect(apiKey, "The shared OPENAI_API_KEY is required").toBeTruthy();
+    expect(await reserveAiReview(), "A staging budget reservation is required").toBe(true);
     const evidenceCatalog = [{ id: "ev-synthetic", page: 1, text: "$,A1Ã©.".repeat(1_000) }];
     while (Buffer.byteLength(JSON.stringify(buildLeaseEvidenceRequest(evidenceCatalog))) < MAX_OPENAI_REQUEST_BYTES - 128) {
       evidenceCatalog[0]!.text += "$,A1Ã©.".repeat(8);
@@ -43,7 +51,7 @@ describeLiveModel("live model evaluation", () => {
   }, 25_000);
 
   it("publishes zero unsupported excerpts and recalls at least 80% of annotated clauses", async () => {
-    expect(apiKey, "A dedicated staging BYS_EVAL_OPENAI_API_KEY is required").toBeTruthy();
+    expect(apiKey, "The shared OPENAI_API_KEY is required").toBeTruthy();
     let recalled = 0;
     let unsupported = 0;
     for (let run = 0; run < 3; run += 1) {
@@ -51,7 +59,7 @@ describeLiveModel("live model evaluation", () => {
         const pages = [{ page: 1, text: "This document is a residential rental agreement.\n\n" + quote }];
         const registry = createEvidenceRegistry(`live-fixture-${index}`, pages);
         const evidenceCatalog = registry.chunks.map(({ id, page, text }) => ({ id, page, text }));
-        const result = await requestLeaseEvidence({ apiKey, evidenceCatalog });
+        const result = await requestLeaseEvidence({ apiKey, evidenceCatalog, reserve: reserveAiReview });
         expect(result.ok, `Provider failure for fixture ${index + 1}, run ${run + 1}`).toBe(true);
         if (!result.ok) continue;
         const ids = parseModelEvidenceIds(result.rawCandidate);

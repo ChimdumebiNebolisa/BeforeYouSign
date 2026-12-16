@@ -69,11 +69,22 @@ export function buildRuleOnlyAnalysisResult(
       document.pages,
       deterministic.texasRenterFindings,
     );
+    const stateLawFindings = deterministic.stateLawFindings.map((finding) => ({
+      ...finding,
+      evidenceId: registerSpanEvidence(registry, {
+        documentId: document.documentId,
+        page: finding.page,
+        startIndex: finding.startIndex,
+        endIndex: finding.endIndex,
+        text: finding.excerpt,
+      }).evidenceId,
+    }));
 
     return withEvidenceIndex(registry, {
       report,
       reportError: null,
       mode: "rules_only",
       texasRenterFindings,
+      stateLawFindings,
     });
 }

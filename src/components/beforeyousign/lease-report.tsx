@@ -22,6 +22,8 @@ import {
   TexasRenterCheckSection,
 } from "@/components/beforeyousign/lease-report-slides";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
+import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
+import { StateLawReportSection } from "@/components/beforeyousign/state-law-report-section";
 import { getStateGuidanceStatus, getStateName, type StateCode, type StateGuidanceStatus } from "@/lib/jurisdiction/states";
 
 type ReportSectionId =
@@ -43,6 +45,8 @@ type ReportSection = {
 export function LeaseReportView({
   report,
   texasRenterFindings = [],
+  stateLawFindings = [],
+  stateLawCoverage,
   aiEvidence,
   stateCode = "TX",
   stateGuidance = getStateGuidanceStatus(stateCode),
@@ -53,6 +57,8 @@ export function LeaseReportView({
   report: BeforeYouSignReport;
   aiEvidence?: GroundedEvidenceRef[];
   texasRenterFindings?: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
+  stateLawCoverage?: StateLawTopicCoverage[];
   stateCode?: StateCode;
   stateGuidance?: StateGuidanceStatus;
   onOpenEvidence: (target: EvidenceNavigationTarget) => void;
@@ -160,7 +166,13 @@ export function LeaseReportView({
     },
   ];
 
-  if (hasStateSpecificGuidance) {
+  if (stateLawCoverage) {
+    sections.push({
+      id: "state-check",
+      label: `${getStateName(stateCode)} renter check`,
+      content: <StateLawReportSection stateName={getStateName(stateCode)} findings={stateLawFindings} coverage={stateLawCoverage} onOpenEvidence={onOpenEvidence} />,
+    });
+  } else if (hasStateSpecificGuidance) {
     sections.push({
       id: "state-check",
       label: `${getStateName(stateCode)} renter check`,

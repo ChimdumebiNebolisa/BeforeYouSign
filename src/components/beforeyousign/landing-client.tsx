@@ -15,7 +15,7 @@ import {
 import { IntakeDocumentPreview } from "@/components/beforeyousign/intake-document-preview";
 import { TechnicalDetailsPanel } from "@/components/beforeyousign/technical-details-panel";
 import { LandingHero } from "@/components/beforeyousign/landing-hero";
-import { LandingIntakeCard } from "@/components/beforeyousign/landing-intake-card";
+import { LandingIntakeCard, RentalStateSelect } from "@/components/beforeyousign/landing-intake-card";
 import { LandingPreviewSection } from "@/components/beforeyousign/landing-preview-section";
 import { LandingHowItWorks } from "@/components/beforeyousign/landing-how-it-works";
 import { LandingLimitations } from "@/components/beforeyousign/landing-limitations";
@@ -79,6 +79,8 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
     ruleBasedFindings?: { category: string; page: number; quote: string }[];
     unclearLeasePhrases?: { page: number; quote: string }[];
     texasRenterFindings?: TexasRenterFinding[];
+    stateLawFindings?: AnalysisSuccessResponse["stateLawFindings"];
+    stateLawCoverage?: AnalysisSuccessResponse["stateLawCoverage"];
     deterministicRiskScore?: number;
     deterministicRiskBand?: "low" | "medium" | "high";
     deterministicRiskReasons?: string[];
@@ -92,7 +94,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
     requestId?: string;
     evidenceIndex?: EvidenceIndex;
     document?: AnalysisSuccessResponse["document"];
-    stateCode?: StateCode;
+    stateCode: StateCode;
     stateGuidance?: AnalysisSuccessResponse["stateGuidance"];
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -101,7 +103,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
   const [leaseTextPanelExpanded, setLeaseTextPanelExpanded] = useState(true);
   const [intakeTab, setIntakeTab] = useState<"upload" | "paste" | "sample">("upload");
-  const [stateCode, setStateCode] = useState<StateCode>("TX");
+  const [stateCode, setStateCode] = useState<StateCode | null>(null);
   const [stateConfirmed, setStateConfirmed] = useState(false);
   const [allowAi, setAllowAi] = useState(false);
   const [aiChoiceLocked, setAiChoiceLocked] = useState(false);
@@ -111,6 +113,12 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   const completionHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const errorHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const continueButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const changeState = (state: StateCode | null) => {
+    setStateCode(state);
+    setStateConfirmed(false);
+    setErrorMessage(null);
+  };
 
   const scrollToIntake = () => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -133,7 +141,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
       setLeaseTextPanelExpanded(true);
       setIntake(null);
       setIntakeTab("upload");
-      setStateCode("TX");
+      setStateCode(null);
       setStateConfirmed(false);
       setAllowAi(false);
       setAiChoiceLocked(false);
@@ -202,7 +210,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   const applyAnalysisResponse = useCallback((data: AnalysisSuccessResponse & {
     report?: unknown;
     reportError?: string | null;
-  }) => {
+  }, requestedState: StateCode) => {
     const report =
       data.report === undefined || data.report === null
         ? null
@@ -210,6 +218,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
 
     setUploadReceipt({
       ...data,
+      stateCode: data.stateCode ?? requestedState,
       report,
       reportError: typeof data.reportError === "string" ? data.reportError : null,
     });
@@ -219,6 +228,10 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
 
   const runLeaseAnalysis = useCallback(async () => {
     if (!intake) return;
+    if (!stateCode) {
+      setErrorMessage("Choose the state where the rental property is located.");
+      return;
+    }
     if (!stateConfirmed) {
       setErrorMessage(`Confirm that this is a residential lease for a property in ${getStateName(stateCode)}.`);
       return;
@@ -294,7 +307,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
         }
       }
       if (requestId !== analysisRequestIdRef.current) return;
-      applyAnalysisResponse(data);
+      applyAnalysisResponse(data, stateCode);
     } catch (e) {
       if (requestController.signal.aborted || requestId !== analysisRequestIdRef.current) return;
       setErrorMessage(e instanceof Error ? e.message : "Failed to run analysis on the server.");
@@ -320,7 +333,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   }
 
   if (intake && uploadReceipt) {
-    const completedStateCode = uploadReceipt.stateCode ?? stateCode;
+    const completedStateCode = uploadReceipt.stateCode;
     const coverageWarning = extractionWarning(uploadReceipt.document?.extraction);
     const aiStatus = uploadReceipt.aiStatus;
     const reviewSteps =
@@ -335,6 +348,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
       if (!window.confirm("Start another review? This in-memory report will be cleared.")) return;
       resetIntakeUi();
       setIntake(null);
+      setStateCode(null);
     };
 
     return (
@@ -351,6 +365,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
               <h1
                 ref={completionHeadingRef}
                 id="completed-review-heading"
+                aria-describedby={coverageWarning ? "extraction-warning" : undefined}
                 tabIndex={-1}
                 className="mt-1 w-fit rounded-sm font-[family-name:var(--font-headline)] text-3xl font-extrabold tracking-[-0.03em] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-4xl"
               >
@@ -387,7 +402,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
           </dl>
 
           {coverageWarning ? (
-            <p className="mt-4 rounded-lg border border-warning/35 bg-warning-surface px-4 py-3 text-sm leading-relaxed text-warning">
+            <p id="extraction-warning" className="mt-4 rounded-lg border border-warning/35 bg-warning-surface px-4 py-3 text-sm leading-relaxed text-warning">
               {coverageWarning}
             </p>
           ) : null}
@@ -414,6 +429,8 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
                   aiEvidence={uploadReceipt.aiEvidence}
                   report={uploadReceipt.report}
                   texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
+                  stateLawFindings={uploadReceipt.stateLawFindings}
+                  stateLawCoverage={uploadReceipt.stateLawCoverage}
                   stateCode={completedStateCode}
                   stateGuidance={uploadReceipt.stateGuidance}
                   selectedFindingId={selectedFindingId}
@@ -478,6 +495,8 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
                   aiEvidence={uploadReceipt.aiEvidence}
                   report={uploadReceipt.report}
                   texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
+                  stateLawFindings={uploadReceipt.stateLawFindings}
+                  stateLawCoverage={uploadReceipt.stateLawCoverage}
                   stateCode={completedStateCode}
                   stateGuidance={uploadReceipt.stateGuidance}
                   fileName={uploadReceipt.fileName}
@@ -489,6 +508,8 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
                   extraction={uploadReceipt.document?.extraction}
                   report={uploadReceipt.report}
                   texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
+                  stateLawFindings={uploadReceipt.stateLawFindings}
+                  stateLawCoverage={uploadReceipt.stateLawCoverage}
                   stateCode={completedStateCode}
                   stateGuidance={uploadReceipt.stateGuidance}
                   fileName={uploadReceipt.fileName}
@@ -501,7 +522,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
             <TechnicalDetailsPanel receipt={uploadReceipt} />
             <div className="rounded-lg border border-border/35 bg-secondary px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
               {(uploadReceipt.stateGuidance ?? getStateGuidanceStatus(completedStateCode)) === "supported"
-                ? `${getStateName(completedStateCode)} renter guidance is included using the supported statewide reference set. City rules are not checked.`
+                ? `See the ${getStateName(completedStateCode)} renter check for the statewide rules and coverage limits used in this report.`
                 : `State-specific renter guidance is not currently available for ${getStateName(completedStateCode)}. This report contains general lease review only.`}
             </div>
             <LocalLawBanner />
@@ -532,12 +553,15 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
 
           <IntakeDocumentPreview intake={intake} />
 
+          <RentalStateSelect id="confirm-lease-state" stateCode={stateCode} onStateChange={changeState} disabled={aiChoiceLocked} />
+
           <div className="rounded-xl border border-border/45 bg-secondary p-4">
             <div className="flex items-start gap-3">
               <input
                 id="state-lease-confirmation"
                 type="checkbox"
                 checked={stateConfirmed}
+                disabled={!stateCode}
                 onChange={(event) => {
                   setStateConfirmed(event.target.checked);
                   if (event.target.checked) setErrorMessage(null);
@@ -545,7 +569,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
                 className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
               />
               <label htmlFor="state-lease-confirmation" className="text-sm leading-relaxed text-muted-foreground">
-                I confirm this is a residential lease for a property in {getStateName(stateCode)}. State-specific
+                I confirm this is a residential lease for a property in {stateCode ? getStateName(stateCode) : "the selected state"}. State-specific
                 renter references are shown only when available for the selected state.
               </label>
             </div>
@@ -603,7 +627,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
               aria-describedby="lease-processing-notice"
               className="h-11 rounded-xl px-6 shadow-sm transition-none"
               onClick={() => void runLeaseAnalysis()}
-              disabled={isSubmitting || !stateConfirmed}
+              disabled={isSubmitting || !stateCode || !stateConfirmed}
             >
               Continue to analysis
             </Button>
@@ -659,6 +683,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
 
   const startSample = (text: string) => {
     resetIntakeUi();
+    if (!stateCode) setStateCode("TX");
     setIntake({ kind: "sample", text });
   };
 
@@ -685,11 +710,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
               activeTab={intakeTab}
               onTabChange={setIntakeTab}
               stateCode={stateCode}
-              onStateChange={(nextState) => {
-                setStateCode(nextState);
-                setStateConfirmed(false);
-                setErrorMessage(null);
-              }}
+              onStateChange={changeState}
             />
           </div>
         </div>

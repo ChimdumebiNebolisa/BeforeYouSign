@@ -60,7 +60,7 @@ export const LANDING_FAQ = [
   },
   {
     question: "What leases are supported?",
-    answer: "Choose from all 50 states. Texas currently has state-specific renter guidance; other states receive general lease review only.",
+    answer: "Choose the rental property's state for a residential lease review. The report lists which state-law topics have sources and where coverage is limited.",
   },
   {
     question: "Does it check city rules?",
