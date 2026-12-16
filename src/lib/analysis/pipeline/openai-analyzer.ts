@@ -1,50 +1,47 @@
-import { groundModelClaims } from "@/lib/analysis/ground-model-claims";
-import { parseModelLeaseCandidate } from "@/lib/analysis/model-candidate-schema";
-import { runOpenAiLeaseClaims } from "@/lib/analysis/openai-report";
-import { buildEvidenceIndex } from "@/lib/evidence/index";
-import { createEvidenceRegistry } from "@/lib/evidence/registry";
+import { selectModelEvidence } from "@/lib/analysis/ground-model-claims";
+import { ANALYSIS_LIMITS } from "@/lib/analysis/limits";
+import { parseModelEvidenceIds } from "@/lib/analysis/model-candidate-schema";
+import { requestLeaseEvidence } from "@/lib/analysis/openai-report";
 import { buildRuleOnlyAnalysisResult } from "@/lib/analysis/pipeline/rule-only-analyzer";
+import { aiReviewConfigured, reserveAiReview } from "@/lib/analysis/shared-admission";
 import type { AnalysisEngine } from "@/lib/analysis/pipeline/types";
+import { createEvidenceRegistry } from "@/lib/evidence/registry";
 
 export function createOpenAiAnalyzer(): AnalysisEngine {
-  return async ({ document, deterministic }) => {
+  return async ({ document, deterministic, allowAi, signal }) => {
     const registry = createEvidenceRegistry(document.documentId, document.pages);
+    const evidenceCatalog = registry.chunks
+      .slice(0, ANALYSIS_LIMITS.maxEvidenceChunks)
+      .map(({ id, page, text }) => ({ id, page, text }));
     const fallback = buildRuleOnlyAnalysisResult({ document, deterministic }, registry);
+    if (!allowAi) return fallback;
     const apiKey = process.env.OPENAI_API_KEY?.trim();
+    if (!apiKey || !aiReviewConfigured()) return { ...fallback, aiStatus: "unavailable" };
+    if (!evidenceCatalog.length) return { ...fallback, aiStatus: "no_excerpts" };
 
-    if (process.env.BYS_AI_ENABLED === "0" || !apiKey) {
-      return fallback;
-    }
-
-    const result = await runOpenAiLeaseClaims({
+    const result = await requestLeaseEvidence({
       apiKey,
-      evidenceCatalog: registry.chunks.map((chunk) => ({
-        id: chunk.id,
-        page: chunk.page,
-        text: chunk.text,
-      })),
-      ruleBasedFindings: deterministic.ruleBasedFindings,
-      deterministicRisk: deterministic.deterministicRisk,
-      texasRenterFindings: deterministic.texasRenterFindings,
+      evidenceCatalog,
+      reserve: reserveAiReview,
+      signal,
     });
-    if (!result.ok) return fallback;
+    if (!result.ok) return { ...fallback, aiStatus: result.failureStage };
 
-    const candidate = parseModelLeaseCandidate(result.rawCandidate);
-    if (!candidate) return fallback;
-
-    const grounded = groundModelClaims({
-      candidate,
+    const ids = parseModelEvidenceIds(result.rawCandidate);
+    if (!ids) return { ...fallback, aiStatus: "invalid_selection" };
+    const aiEvidence = selectModelEvidence({
+      ids,
+      catalogIds: new Set(evidenceCatalog.map(({ id }) => id)),
       registry,
-      baseReport: fallback.report!,
+      pages: document.pages,
     });
-
-    return {
-      ...fallback,
-      report: grounded.report,
-      mode: grounded.groundingSummary.groundedClaims > 0 ? "model_grounded" : "rules_only",
-      groundingSummary: grounded.groundingSummary,
-      groundingRejectionCounts: grounded.rejectionCounts,
-      evidenceIndex: buildEvidenceIndex(registry),
+    const groundingSummary = {
+      materialClaims: ids.length,
+      groundedClaims: aiEvidence.length,
+      droppedClaims: ids.length - aiEvidence.length,
     };
+
+    if (!aiEvidence.length) return { ...fallback, groundingSummary, aiStatus: "no_excerpts" };
+    return { ...fallback, aiEvidence, groundingSummary, mode: "model_grounded", aiStatus: "excerpts_selected" };
   };
 }

@@ -132,17 +132,17 @@ async function fulfillAnalysis(route: Route) {
   });
 }
 
-async function enterPastedLease(page: Page) {
+async function enterPastedLease(page: Page, sourceText = SOURCE_TEXT) {
   await page.goto("/");
   await page.getByRole("tab", { name: "Paste Text" }).click();
-  await page.getByLabel("Lease text to analyze").fill(SOURCE_TEXT);
+  await page.getByLabel("Lease text to analyze").fill(sourceText);
   await page.getByRole("button", { name: "Use pasted text" }).click();
   await expect(page.getByRole("heading", { name: "Confirm your lease" })).toBeVisible();
   await page.getByLabel(/I confirm this is a residential lease for a property in Texas/i).check();
 }
 
-async function openCompletedReview(page: Page) {
-  await enterPastedLease(page);
+async function openCompletedReview(page: Page, sourceText = SOURCE_TEXT) {
+  await enterPastedLease(page, sourceText);
   await page.getByRole("button", { name: "Continue to analysis" }).click();
   const heading = page.getByRole("heading", { name: "Your lease review" });
   await expect(heading).toBeVisible({ timeout: RESULT_READY_TIMEOUT_MS });
@@ -210,6 +210,44 @@ test.describe("audit remediation", () => {
 
     await page.getByRole("button", { name: /Back to Maintenance reporting duty/i }).click();
     await expect(fullLeaseButton).toBeFocused();
+  });
+
+  test("displays a complete AI-selected excerpt and navigates to its precise source", async ({ page }) => {
+    const quote = "The landlord must reimburse the tenant for approved plumbing repairs. " +
+      "The tenant must retain the receipt as described in the maintenance provisions. ".repeat(3) +
+      "Reimbursement excludes damage caused by the tenant.";
+    const text = `${SOURCE_TEXT}\n${quote}`;
+    const excerpt = {
+      evidenceId: "ai-excerpt",
+      page: 1,
+      quote,
+      startIndex: text.length - quote.length,
+      endIndex: text.length,
+      supportStatus: "grounded",
+    };
+    await page.unroute("**/api/analyze", fulfillAnalysis);
+    await page.route("**/api/analyze", (route) => {
+      const response = analysisResponse();
+      return route.fulfill({ json: {
+        ...response,
+        mode: "model_grounded",
+        aiStatus: "excerpts_selected",
+        aiEvidence: [excerpt],
+        extractedPages: [{ page: 1, text }],
+        evidenceIndex: { ...response.evidenceIndex, [excerpt.evidenceId]: excerpt },
+      } });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openCompletedReview(page, text);
+    await page.getByLabel("Report section", { exact: true }).selectOption("terms");
+    const excerpts = page.getByRole("heading", { name: "AI-selected lease excerpts" }).locator("..");
+    await excerpts.getByRole("button", { name: "Show evidence" }).click();
+    await expect(excerpts.locator("q")).toHaveText(quote);
+    await excerpts.getByRole("button", { name: "View in full lease" }).click();
+    const highlighted = await page.locator("mark[data-bys-quote-highlight]").allTextContents();
+    expect(highlighted.join(" ").replace(/\s+/g, " ").trim()).toBe(quote);
+    await page.getByRole("button", { name: /Back to AI-selected excerpt on page 1/i }).click();
+    await expect(excerpts.getByRole("button", { name: "View in full lease" })).toBeFocused();
   });
 
   test("keeps report-first geometry stable at audited widths", async ({ page }) => {

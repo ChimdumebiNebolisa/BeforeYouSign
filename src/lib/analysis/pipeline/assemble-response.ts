@@ -48,6 +48,8 @@ export function assembleSuccessResponse(input: {
     report: input.engine.report,
     reportError: input.engine.reportError,
     groundingSummary: input.engine.groundingSummary,
+    aiEvidence: input.engine.aiEvidence,
+    aiStatus: input.engine.aiStatus,
     evidenceIndex: input.engine.evidenceIndex,
   };
 }

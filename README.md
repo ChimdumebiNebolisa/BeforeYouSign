@@ -2,7 +2,7 @@
 
 ## What this is
 
-**BeforeYouSign** is a Next.js web app that helps renters review **residential lease** documents before signing. Users upload a PDF lease, paste plain text, or load sample lease fixtures. The server validates the request, extracts and normalizes lease text, runs **rule-based clause detection** and **deterministic review-priority scoring**, and can ask OpenAI for additional candidate claims. A candidate is shown only after deterministic source checks pass. Results stay in the browser for the current review and can be exported as Markdown.
+**BeforeYouSign** is a Next.js web app that helps renters review **residential lease** documents before signing. Users upload a PDF lease, paste plain text, or load sample lease fixtures. The server validates the request, extracts and normalizes lease text, runs **rule-based clause detection** and **deterministic review-priority scoring**, and can ask OpenAI to select additional lease excerpts after the renter opts in. The server displays exact excerpts from the current lease. Results stay in the browser for the current review and can be exported as Markdown.
 
 ## Problem it solves
 
@@ -14,7 +14,7 @@ Lease agreements are long and written in dense legal language. Renters often str
 - **Structured report UI**: named report sections for summary, terms to review, money and fees, deadlines, responsibilities, questions, state checks, next steps, and “not clearly stated” items when applicable.
 - **Evidence linking**: grounded findings show the exact quote, page, and source span; an explicit action opens and highlights that span in the **extracted text** viewer.
 - **Rule-based snippet extraction** (rent, deposit, fees, notice, renewal, maintenance, utilities, and vague phrases) plus a **deterministic review-priority band** with reasons.
-- **Hybrid analysis**: OpenAI proposes evidence-linked candidates while the server independently verifies the evidence ID, exact source span, category relevance, numbers/dates, semantic overlap, and polarity. Invalid claims are omitted.
+- **Hybrid analysis**: OpenAI selects evidence IDs. The server verifies the IDs and exact source spans before displaying the original wording.
 - **Deterministic fallback**: review-priority scoring and the complete rule-only report remain available when AI is disabled, unavailable, malformed, or unsupported by its citation.
 - **State-aware scope**: all 50 states can be selected; Texas has curated statewide renter references, while other states receive general lease review only.
 - **Analysis transparency** so users can see extraction quality, matched clauses, evidence coverage, and risk signals.
@@ -26,13 +26,13 @@ See the [historical pattern-extraction audit](docs/POLICYINSIGHT_EXTRACTION_AUDI
 
 **Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS v4, Lucide icons, and shadcn-style UI primitives (`src/components/ui/`). The supported product theme is light-only. `pdf-lib` is used for client-side PDF preview metadata.
 
-**Backend:** Node.js Next.js Route Handler — `POST /api/analyze` (`src/app/api/analyze/`) with request validation, upload limits, in-process concurrency guards, and structured error responses.
+**Backend:** Node.js Next.js Route Handler — `POST /api/analyze` (`src/app/api/analyze/`) with request validation, upload limits, shared production quotas, and structured error responses.
 
-**Analysis:** Synchronous deterministic lease scanning and risk scoring, optional OpenAI candidate extraction with `gpt-6-luna`, claim-level evidence validation, Texas topic scanning, and structured report assembly.
+**Analysis:** Synchronous deterministic lease scanning and risk scoring, optional OpenAI excerpt selection with `gpt-6-luna`, exact evidence validation, Texas topic scanning, and structured report assembly.
 
 **Supporting code:** `pdf-parse` for server-side PDF text extraction, `pdf-lib` for browser preview, curated Texas reference metadata, Vitest, and Playwright QA scripts.
 
-There is no database, account system, background job, or persisted report. When configured, the server sends the evidence catalog to the OpenAI Responses API with `store: false`.
+Production uses Redis for admission and spend counters. Lease and report contents stay out of Redis. The app sends the evidence catalog to the OpenAI Responses API with `store: false` after consent and an approved reservation.
 
 ## Setup
 
@@ -64,11 +64,12 @@ An API key is optional. Without one, the app returns the deterministic report. T
 BYS_TRUST_PROXY_HEADERS=0  # Set to 1 only when the deployment proxy overwrites client IP headers.
 BYS_ANALYSIS_EVENTS=1      # Set to 0 to disable metadata-only analysis event logs.
 OPENAI_API_KEY=             # Server-only OpenAI project key. Never expose it to the browser.
-BYS_AI_ENABLED=1            # Set to 0 to force the deterministic fallback.
+BYS_AI_ENABLED=0           # Set to 1 only after configuring shared admission and the AI budget.
 BYS_AI_TIMEOUT_MS=20000     # Provider timeout, capped by the app at 30 seconds.
+BYS_SHARED_ADMISSION=0      # Set to 1 on staging. Vercel production always uses shared admission.
 ```
 
-When proxy headers are not explicitly trusted, the app uses the global in-process concurrency cap. When they are trusted, it also applies a per-client cap. Analysis event logs contain metadata only; lease text is not logged. Keep `.env.local` untracked.
+Local development uses in-process limits. See the [public launch runbook](docs/PUBLIC_AI_RELEASE.md) for shared admission, spend limits, and promotion checks. Analysis event logs contain metadata only. Keep `.env.local` untracked.
 
 AI-assisted review sends extracted lease text to OpenAI. The API request sets `store: false`. OpenAI states that API data is not used to train models by default and that abuse-monitoring logs may retain content for up to 30 days; see [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data).
 
@@ -91,8 +92,8 @@ For this project:
 3. **Validate and admit:** `runAnalysisPipeline` checks the content type, state, request size, PDF signature, page/character limits, and in-flight analysis caps before processing.
 4. **Prepare the document:** PDFs are extracted per page through **`extractPdfTextPages`** and normalized; pasted/sample text is normalized and represented as one synthetic page. Extraction quality and a content-derived `documentId` are recorded.
 5. **Run deterministic analysis:** `runDeterministicAnalysis` calls the rule finders, computes the risk band and reasons, flags unclear phrases, and runs the Texas renter scan only when Texas is selected.
-6. **Generate candidates:** `createOpenAiAnalyzer` builds the deterministic fallback first, then optionally asks `gpt-6-luna` for structured, evidence-linked claim candidates.
-7. **Ground every model claim:** the server verifies the cited chunk, category, factual numbers/dates, semantic overlap, and polarity. Unsupported claims are omitted; deterministic risk remains authoritative.
+6. **Select excerpts:** `createOpenAiAnalyzer` builds the deterministic report and requests evidence IDs after consent and a spend reservation.
+7. **Verify excerpts:** the server resolves IDs from the sent catalog and verifies each quote against the exact page span. The deterministic report and risk score remain authoritative.
 8. **Render and export:** `assembleSuccessResponse` packages the selected mode and grounding counts. The client keeps the response in memory and renders **`LeaseReportView`**, **`LeaseTextViewer`**, and **`TechnicalDetailsPanel`**.
 
 ## Architecture
@@ -114,7 +115,7 @@ tests/: Unit, integration, end-to-end, and lease/report fixtures.
 scripts/: Production-server smoke and browser-QA runners.
 ```
 
-The request is synchronous. There is **no database or queue**; the report and extracted text live in client state after the response. Texas references are curated static metadata and are not scraped at runtime.
+The request is synchronous. The report and extracted text live in client state after the response. Redis stores shared admission and spend counters. Texas references are curated static metadata and are not scraped at runtime.
 
 ### End-to-end flow
 
@@ -135,8 +136,8 @@ flowchart LR
     Validate["validate-intake.ts<br/>content type • state • limits • slots"]
     Document["analyze-document.ts<br/>extract/build pages • quality • documentId"]
     Deterministic["deterministic.ts<br/>rule snippets • risk • Texas scan"]
-    Engine["openai-analyzer.ts<br/>candidate claims • deterministic fallback"]
-    Ground["ground-model-claims.ts<br/>source • category • facts • semantics"]
+    Engine["openai-analyzer.ts<br/>evidence IDs • deterministic report"]
+    Ground["ground-model-claims.ts<br/>catalog membership • exact span"]
     Response["assemble-response.ts<br/>structured JSON response"]
 
     Route --> Pipeline --> Validate --> Document --> Deterministic --> Engine --> Ground --> Response
@@ -160,7 +161,7 @@ flowchart LR
   Response -->|JSON| Results
 ```
 
-**Flow notes:** pasted/sample text is normalized during intake and skips PDF extraction. `pdf-lib` only supports browser-side preview metadata. `AnalysisMode` is `model_grounded` only when at least one model candidate passes every deterministic check; otherwise it is `rules_only`.
+**Flow notes:** pasted/sample text is normalized during intake and skips PDF extraction. `pdf-lib` only supports browser-side preview metadata. `AnalysisMode` is `model_grounded` when the server publishes at least one AI-selected excerpt. A report without published excerpts uses `rules_only`.
 
 ---
 
@@ -176,7 +177,7 @@ npm run typecheck
 npm test
 npm run test:coverage
 npm run evaluate
-npm run evaluate:model # opt-in; uses the configured OpenAI key
+npm run evaluate:model # opt-in, requires BYS_EVAL_OPENAI_API_KEY from staging
 npm run verify:legal-metadata
 npm run build
 ```
@@ -224,11 +225,11 @@ The browser QA scripts use Playwright and write ignored screenshots under `test-
 ## Known limitations
 
 - **No user accounts or persisted reports** — results live in browser memory and are lost when the page is closed or a new review is started.
-- **AI and rule limitations** — the model and regex rules can miss clauses. Conservative grounding intentionally drops claims that cannot be tied to a verified source chunk.
+- **AI and rule limitations** — the model and regex rules can miss clauses. Published AI excerpts preserve the wording and offsets of an extracted passage.
 - **Single synchronous HTTP request** — the route allows up to 60 seconds and the browser waits up to 55 seconds; very large or slow inputs may time out.
 - **PDF text extraction is not OCR** — scanned image-only PDFs may yield little or no extractable text.
 - **Input limits apply** — PDF files are capped at 4 MiB and 100 pages; extracted or pasted text is capped at 120,000 characters. JSON request bodies are capped at 512 KiB.
 - **State scope is limited** — Texas has curated statewide renter references; other states receive general lease review, and city rules are not checked.
 - **Evidence highlighting** uses extracted-text offsets and quote matching; minor mismatches between source text and normalized quotes can prevent a highlight.
-- **Demo traffic protection is in-process** — the app allows five attempts per trusted client per ten minutes, thirty attempts per instance per hour, four concurrent analyses globally, and one concurrent analysis per trusted client. These counters reset with the server instance and are not a substitute for shared edge/platform enforcement in a public multi-instance deployment.
-- **Live AI evaluation is opt-in** — `npm run evaluate:model` makes 15 synthetic model calls and requires zero unsupported accepted claims plus at least 80% annotated-claim recall. It is a controlled-demo release check, not an ordinary CI step.
+- **Shared production admission** — Redis enforces five attempts per client per ten minutes, 30 per hour globally, four concurrent reviews globally, and one concurrent review per client. AI uses a separate monthly reservation ledger.
+- **Live AI evaluation is opt-in** — `npm run evaluate:model` makes 15 synthetic selection calls and one token-count request. The release gate requires zero unsupported published excerpts and at least 80% recall.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { GroundedEvidenceRef } from "@/lib/evidence/types";
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { EvidenceNavigationTarget } from "@/lib/analysis/api-schema";
 import {
@@ -42,6 +43,7 @@ type ReportSection = {
 export function LeaseReportView({
   report,
   texasRenterFindings = [],
+  aiEvidence,
   stateCode = "TX",
   stateGuidance = getStateGuidanceStatus(stateCode),
   onOpenEvidence,
@@ -49,6 +51,7 @@ export function LeaseReportView({
   evidenceSourceLabel,
 }: {
   report: BeforeYouSignReport;
+  aiEvidence?: GroundedEvidenceRef[];
   texasRenterFindings?: TexasRenterFinding[];
   stateCode?: StateCode;
   stateGuidance?: StateGuidanceStatus;
@@ -97,6 +100,7 @@ export function LeaseReportView({
       label: "Terms to review",
       content: (
         <RedFlagsSection
+          aiEvidence={aiEvidence}
           report={report}
           expandedFlagEvidence={expandedFlagEvidence}
           setExpandedFlagEvidence={setExpandedFlagEvidence}

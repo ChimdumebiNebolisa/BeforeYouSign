@@ -90,8 +90,8 @@ export async function analyzeDocument(
 
   const quality = assessExtractionQuality(extractedPages);
 
-  const totalChars = extractedPages.reduce((sum, p) => sum + p.text.length, 0);
-  if (totalChars === 0) {
+  const { totalChars, coverageStatus } = quality;
+  if (coverageStatus === "unreadable") {
     return {
       ok: false,
       problem: createAnalysisProblem(

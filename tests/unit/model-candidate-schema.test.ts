@@ -1,31 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { parseModelLeaseCandidate } from "@/lib/analysis/model-candidate-schema";
+import { parseModelEvidenceIds } from "@/lib/analysis/model-candidate-schema";
 
-const validClaim = {
-  id: "late-fee",
-  kind: "money",
-  category: "fees",
-  label: "Late fee",
-  value: "$75",
-  severity: "moderate",
-  explanation: "A $75 late fee applies after the grace period.",
-  whyItMatters: "This can increase the amount due.",
-  evidenceId: "ev-document-1-0",
-};
-
-describe("parseModelLeaseCandidate", () => {
-  it("accepts the bounded claim schema", () => {
-    expect(parseModelLeaseCandidate({ claims: [validClaim] })).toEqual({ claims: [validClaim] });
+describe("parseModelEvidenceIds", () => {
+  it("accepts only an ID array, including an empty selection", () => {
+    expect(parseModelEvidenceIds({ evidenceIds: ["ev-1"] })).toEqual(["ev-1"]);
+    expect(parseModelEvidenceIds({ evidenceIds: [] })).toEqual([]);
   });
 
-  it("rejects provider drift and unsupported categories", () => {
-    expect(parseModelLeaseCandidate({ findings: [validClaim] })).toBeNull();
-    expect(parseModelLeaseCandidate({ claims: [{ ...validClaim, category: "other" }] })).toBeNull();
-    expect(parseModelLeaseCandidate({ claims: [{ ...validClaim, surprise: true }] })).toBeNull();
-  });
-
-  it("rejects unbounded output", () => {
-    expect(parseModelLeaseCandidate({ claims: Array.from({ length: 17 }, () => validClaim) })).toBeNull();
+  it("rejects claims, unexpected fields, malformed IDs, and oversized selections", () => {
+    expect(parseModelEvidenceIds({ claims: [{ evidenceId: "ev-1", explanation: "Tenant pays." }] })).toBeNull();
+    expect(parseModelEvidenceIds({ evidenceIds: ["ev-1"], explanation: "Tenant pays." })).toBeNull();
+    expect(parseModelEvidenceIds({ evidenceIds: ["unsafe.invalid"] })).toBeNull();
+    expect(parseModelEvidenceIds({ evidenceIds: [false] })).toBeNull();
+    expect(parseModelEvidenceIds({ evidenceIds: Array(17).fill("ev-1") })).toBeNull();
   });
 });

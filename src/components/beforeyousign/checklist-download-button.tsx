@@ -1,5 +1,6 @@
 "use client";
 
+import type { DocumentExtraction } from "@/lib/analysis/pipeline/types";
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import { buildChecklistMarkdown } from "@/lib/checklist-export";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
@@ -8,12 +9,14 @@ import { DownloadMarkdownButton } from "@/components/beforeyousign/download-mark
 
 export function ChecklistDownloadButton({
   report,
+  extraction,
   texasRenterFindings,
   fileName,
   stateCode = "TX",
   stateGuidance,
 }: {
   report: BeforeYouSignReport;
+  extraction?: DocumentExtraction;
   texasRenterFindings: TexasRenterFinding[];
   fileName?: string;
   stateCode?: StateCode;
@@ -23,7 +26,7 @@ export function ChecklistDownloadButton({
     <DownloadMarkdownButton
       label="Download question checklist"
       downloadFileName="beforeyousign-checklist.md"
-      buildMarkdown={() => buildChecklistMarkdown({ report, texasRenterFindings, fileName, stateCode, stateGuidance })}
+      buildMarkdown={() => buildChecklistMarkdown({ report, extraction, texasRenterFindings, fileName, stateCode, stateGuidance })}
     />
   );
 }

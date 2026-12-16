@@ -66,6 +66,35 @@ describe("buildReportMarkdown", () => {
     expect(md).toContain("Late fee detected");
   });
 
+  it("keeps complete AI excerpts literal and limits the checklist to rule-based material", () => {
+    const longQuote = "Read this clause:\n```\n<img src=https://example.invalid/pixel>\n\nThe landlord is responsible unless the tenant caused damage.";
+    const aiEvidence = [
+      { page: 1, quote: longQuote, evidenceId: "ev-ai-1", startIndex: 0, endIndex: longQuote.length, supportStatus: "grounded" as const },
+      { page: 2, quote: "Another excerpt.", evidenceId: "ev-ai-2", startIndex: 0, endIndex: 16, supportStatus: "grounded" as const },
+      { page: 3, quote: "Unsupported excerpt.", evidenceId: "ev-unsupported", supportStatus: "unsupported" as const },
+    ];
+    const input = { report: minimalReport, texasRenterFindings: [], aiEvidence };
+    const report = buildReportMarkdown(input);
+    expect(report).toContain("````\n" + longQuote + "\n````");
+    expect(report).toContain("```\nAnother excerpt.\n```");
+    expect(report).not.toContain("Unsupported excerpt.");
+    expect(buildChecklistMarkdown(input)).not.toContain("AI-selected lease excerpts");
+  });
+
+  it("carries source freshness into both Markdown files", () => {
+    const input = {
+      report: minimalReport,
+      texasRenterFindings: [texasFinding({
+        id: "tx-1", topic: "repairs", sourceReviewedAt: "2026-06-10",
+        sourceFreshnessWarning: "This source may need to be checked for updates.",
+      })],
+    };
+    for (const markdown of [buildReportMarkdown(input), buildChecklistMarkdown(input)]) {
+      expect(markdown).toContain("Source last reviewed: 2026-06-10");
+      expect(markdown).toContain("This source may need to be checked for updates.");
+    }
+  });
+
   it("labels rule-based mode correctly", () => {
     const md = buildReportMarkdown({
       report: minimalReport,

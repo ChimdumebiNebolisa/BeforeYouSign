@@ -5,10 +5,27 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: '37 14 * * 1'
+  workflow_dispatch:
 
 jobs:
-  ci:
+  legal-freshness:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm run verify:legal-freshness
+
+  ci:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 
     steps:
       - name: Check out repository
@@ -23,13 +40,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=moderate
+
       - name: Lint
         run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit tests
+      - name: Unit and integration tests
+        env:
+          BYS_TEST_REDIS_CONTAINER: ${{ job.services.redis.id }}
         run: npm test
 
       - name: Coverage (critical modules)
@@ -61,9 +83,6 @@ jobs:
 
       - name: Scan smoke test
         run: npm run smoke:scan
-
-      - name: Production dependency audit
-        run: npm audit --omit=dev --audit-level=moderate
 
       - name: Validate support scripts parse
         run: |

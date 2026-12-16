@@ -1,5 +1,7 @@
 # Use hybrid AI analysis with deterministic evidence grounding
 
+**Status:** Superseded by the [public AI release runbook](../PUBLIC_AI_RELEASE.md).
+
 **Status:** Accepted — 2026-10-03
 
 BeforeYouSign will use an AI model to produce candidate lease interpretations and a deterministic server-side evidence layer to decide which material claims may be presented as supported by the lease. A material claim may be shown as grounded only when its cited evidence ID, page, offsets, quote, and category or semantic relevance all validate against the extracted document; unsupported claims are dropped or clearly presented as general guidance, and the deterministic report remains the fallback when model analysis is unavailable or invalid.

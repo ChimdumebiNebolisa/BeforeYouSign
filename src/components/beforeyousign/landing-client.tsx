@@ -23,7 +23,7 @@ import { LandingFaq } from "@/components/beforeyousign/landing-faq";
 import { LandingFooter } from "@/components/beforeyousign/landing-footer";
 import { FixedReportDisclaimer, LocalLawBanner } from "@/components/beforeyousign/lease-report-slides";
 import type { EvidenceIndex } from "@/lib/evidence/index";
-import { OCR_WARNING } from "@/lib/public-copy";
+import { AI_PROCESSING_NOTICE, extractionWarning, PRIVACY_CONTINUE_LINE } from "@/lib/public-copy";
 import { getStateGuidanceStatus, getStateName, type StateCode } from "@/lib/jurisdiction/states";
 import { ReportDownloadButton } from "@/components/beforeyousign/report-download-button";
 import { ChecklistDownloadButton } from "@/components/beforeyousign/checklist-download-button";
@@ -61,7 +61,7 @@ async function fetchAnalysis(
   }
 }
 
-export function LandingClient() {
+export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   const [intake, setIntake] = useState<IntakeState | null>(null);
   const [pasteOpenNonce, setPasteOpenNonce] = useState(0);
   const [uploadReceipt, setUploadReceipt] = useState<{
@@ -86,6 +86,8 @@ export function LandingClient() {
     reportError?: string | null;
      analysisVersion?: number;
     mode?: AnalysisSuccessResponse["mode"];
+    aiEvidence?: AnalysisSuccessResponse["aiEvidence"];
+    aiStatus?: AnalysisSuccessResponse["aiStatus"];
     groundingSummary?: AnalysisSuccessResponse["groundingSummary"];
     requestId?: string;
     evidenceIndex?: EvidenceIndex;
@@ -101,6 +103,7 @@ export function LandingClient() {
   const [intakeTab, setIntakeTab] = useState<"upload" | "paste" | "sample">("upload");
   const [stateCode, setStateCode] = useState<StateCode>("TX");
   const [stateConfirmed, setStateConfirmed] = useState(false);
+  const [allowAi, setAllowAi] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const activeAnalysisControllerRef = useRef<AbortController | null>(null);
   const analysisRequestIdRef = useRef(0);
@@ -131,6 +134,7 @@ export function LandingClient() {
       setIntakeTab("upload");
       setStateCode("TX");
       setStateConfirmed(false);
+      setAllowAi(false);
       setStatusMessage(null);
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
@@ -163,6 +167,7 @@ export function LandingClient() {
   }, [statusMessage]);
 
   const formatAnalysisError = (raw: string, status: number): string => {
+    if (status === 429) return "The analysis service is busy. Please wait before trying again.";
     const trimmed = raw.trim();
     if (!trimmed) {
       return `Something went wrong (code ${status}). Try again or paste the lease text instead.`;
@@ -187,6 +192,7 @@ export function LandingClient() {
     setSelectedFindingId(null);
     setLeaseTextPanelExpanded(true);
     setStateConfirmed(false);
+    setAllowAi(false);
     setStatusMessage(null);
   };
 
@@ -233,6 +239,7 @@ export function LandingClient() {
         const formData = new FormData();
         formData.append("file", intake.file, intake.file.name);
         formData.append("stateCode", stateCode);
+        if (aiAvailable && allowAi) formData.append("allowAi", "true");
         res = await fetchAnalysis("/api/analyze", {
           method: "POST",
           body: formData,
@@ -245,6 +252,7 @@ export function LandingClient() {
             leaseText: intake.text,
             fileName: intake.kind === "sample" ? "sample-lease.txt" : "pasted-lease.txt",
             stateCode,
+            ...(aiAvailable && allowAi ? { allowAi: true } : {}),
           }),
         }, requestController.signal);
       }
@@ -292,7 +300,7 @@ export function LandingClient() {
         setIsSubmitting(false);
       }
     }
-  }, [intake, applyAnalysisResponse, stateCode, stateConfirmed]);
+  }, [intake, applyAnalysisResponse, stateCode, stateConfirmed, aiAvailable, allowAi]);
 
   const cancelAnalysis = useCallback(() => {
     activeAnalysisControllerRef.current?.abort();
@@ -309,17 +317,8 @@ export function LandingClient() {
 
   if (intake && uploadReceipt) {
     const completedStateCode = uploadReceipt.stateCode ?? stateCode;
-    const isPdf =
-      Boolean(uploadReceipt.contentType?.toLowerCase().includes("pdf")) || /\.pdf$/i.test(uploadReceipt.fileName);
-    const extractedCharCount =
-      uploadReceipt.document?.extraction.totalChars ??
-      uploadReceipt.extractedPages?.reduce((total, page) => total + page.text.length, 0) ??
-      0;
-    const coverageStatus = uploadReceipt.document?.extraction.coverageStatus;
-    const showLowExtractionNote =
-      (isPdf && extractedCharCount > 0 && extractedCharCount < 400) ||
-      coverageStatus === "partial" ||
-      coverageStatus === "unreadable";
+    const coverageWarning = extractionWarning(uploadReceipt.document?.extraction);
+    const aiStatus = uploadReceipt.aiStatus;
     const reviewSteps =
       uploadReceipt.report?.nextSteps.slice(0, 3).filter(Boolean) ?? [];
     const fallbackReviewSteps = [
@@ -383,9 +382,21 @@ export function LandingClient() {
             </div>
           </dl>
 
-          {showLowExtractionNote ? (
+          {coverageWarning ? (
             <p className="mt-4 rounded-lg border border-warning/35 bg-warning-surface px-4 py-3 text-sm leading-relaxed text-warning">
-              {OCR_WARNING}
+              {coverageWarning}
+            </p>
+          ) : null}
+
+          {aiStatus && aiStatus !== "excerpts_selected" ? (
+            <p className="mt-4 text-sm text-muted-foreground">
+              {aiStatus === "capacity"
+                ? "AI review is paused or has reached its limit. Your rule-based review is ready."
+                : aiStatus === "request_size"
+                  ? "This lease is too long for AI review. Your rule-based review is ready."
+                  : aiStatus === "no_excerpts"
+                    ? "AI did not add lease excerpts. Your rule-based review is ready."
+                    : "AI review is unavailable. Your rule-based review is ready."}
             </p>
           ) : null}
 
@@ -396,6 +407,7 @@ export function LandingClient() {
               ) : null}
               {uploadReceipt.report ? (
                 <LeaseReportView
+                  aiEvidence={uploadReceipt.aiEvidence}
                   report={uploadReceipt.report}
                   texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
                   stateCode={completedStateCode}
@@ -430,7 +442,7 @@ export function LandingClient() {
                       ? () => document.getElementById(viewerHighlight.returnFocusId)?.focus({ preventScroll: false })
                       : null
                   }
-                  extractedFromPdf={isPdf}
+                  extractedFromPdf={intake.kind === "upload"}
                 />
               </div>
             ) : null}
@@ -458,6 +470,8 @@ export function LandingClient() {
               </div>
               <div className="mt-6 flex flex-wrap gap-3 border-t border-border pt-5 lg:mt-0 lg:flex-col lg:border-t-0 lg:pt-0">
                 <ReportDownloadButton
+                  extraction={uploadReceipt.document?.extraction}
+                  aiEvidence={uploadReceipt.aiEvidence}
                   report={uploadReceipt.report}
                   texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
                   stateCode={completedStateCode}
@@ -468,6 +482,7 @@ export function LandingClient() {
                   deterministicRiskReasons={uploadReceipt.deterministicRiskReasons}
                 />
                 <ChecklistDownloadButton
+                  extraction={uploadReceipt.document?.extraction}
                   report={uploadReceipt.report}
                   texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
                   stateCode={completedStateCode}
@@ -532,6 +547,25 @@ export function LandingClient() {
             </div>
           </div>
 
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p id="lease-processing-notice">{PRIVACY_CONTINUE_LINE}</p>
+            {aiAvailable ? (
+              <>
+                <label className="flex min-h-11 items-center gap-3 font-semibold text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={allowAi}
+                    onChange={(event) => setAllowAi(event.target.checked)}
+                    aria-describedby="lease-ai-processing-notice"
+                    className="h-5 w-5 shrink-0 accent-primary"
+                  />
+                  Use AI to select lease excerpts
+                </label>
+                <p id="lease-ai-processing-notice">{AI_PROCESSING_NOTICE}</p>
+              </>
+            ) : null}
+          </div>
+
           {statusMessage ? (
             <p role="status" aria-live="polite" className="rounded-lg bg-success-surface px-4 py-3 text-sm font-medium text-success">
               {statusMessage}
@@ -551,6 +585,7 @@ export function LandingClient() {
             </Button>
             <Button
               ref={continueButtonRef}
+              aria-describedby="lease-processing-notice"
               className="h-11 rounded-xl px-6 shadow-sm transition-none"
               onClick={() => void runLeaseAnalysis()}
               disabled={isSubmitting || !stateConfirmed}

@@ -12,9 +12,9 @@ For every record in `src/lib/legal-reference/texas-renter-references.ts`:
 - Compare the source with `plainEnglishSummary` without expanding the application into legal advice.
 - Update `reviewedAt` to the review date; update `effectiveThrough` only when the source states one.
 - Record the reviewer and date in the review log below.
-- Run `npm run verify:legal-metadata` and the full test suite.
+- Run `npm run verify:legal-metadata`, `npm run verify:legal-freshness`, and the full test suite.
 
-Repeat this review before a public release whenever the application displays a source-freshness warning.
+Production promotion requires the `legal-freshness` GitHub Actions check. It also runs weekly against the default branch. Resolve stale enabled references with a qualified review, an approved replacement, or a disabled reference. Update review dates only after the reviewer completes the checklist.
 
 ## Review log
 

@@ -1,6 +1,7 @@
+import type { DocumentExtraction } from "@/lib/analysis/pipeline/types";
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
-import { FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
+import { extractionWarning, FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
 import { displayFindingProvenance } from "@/lib/display-labels";
 import { getStateGuidanceStatus, getStateName, type StateCode, type StateGuidanceStatus } from "@/lib/jurisdiction/states";
 
@@ -13,6 +14,7 @@ function formatEvidence(ev: { page: number; quote: string; evidenceId?: string }
 
 export function buildChecklistMarkdown(input: {
   report: BeforeYouSignReport;
+  extraction?: DocumentExtraction;
   texasRenterFindings: TexasRenterFinding[];
   fileName?: string;
   stateCode?: StateCode;
@@ -20,6 +22,7 @@ export function buildChecklistMarkdown(input: {
 }): string {
   const {
     report,
+    extraction,
     texasRenterFindings,
     fileName,
     stateCode = "TX",
@@ -35,6 +38,9 @@ export function buildChecklistMarkdown(input: {
   if (fileName) {
     lines.push(`Lease: ${fileName}`, "");
   }
+
+  const warning = extractionWarning(extraction);
+  if (warning) lines.push(`**Extraction limits:** ${warning}`, "");
 
   lines.push("## Questions to ask", "");
   if (report.questionsToAsk.length) {
@@ -87,6 +93,8 @@ export function buildChecklistMarkdown(input: {
         lines.push(`  - ${f.questionToAsk}`);
         lines.push(`  - Lease quote (p. ${f.page}): "${f.leaseQuote.replace(/\s+/g, " ").trim().slice(0, 120)}"`);
         if (f.sourceUrl) lines.push(`  - Source: ${f.sourceTitle ?? f.sourceUrl}`);
+        if (f.sourceReviewedAt) lines.push(`  - Source last reviewed: ${f.sourceReviewedAt}`);
+        if (f.sourceFreshnessWarning) lines.push(`  - ${f.sourceFreshnessWarning}`);
       });
     } else {
       lines.push(`- No ${getStateName(stateCode)} renter check topics were matched in this lease.`);
