@@ -26,19 +26,14 @@ async function runLeaseToReport(page) {
 }
 
 async function goToReportSection(page, sectionId, label) {
-  const select = page.getByLabel("Report section", { exact: true });
-  if (await select.isVisible().catch(() => false)) {
-    await select.selectOption(sectionId);
-  } else {
-    await page.getByRole("button", { name: new RegExp(label, "i") }).click();
-  }
+  await page.getByRole("tab", { name: new RegExp(label, "i") }).click();
   const reportSection = page.locator(`[data-active-report-panel='${sectionId}']`);
   await reportSection.waitFor({ state: "visible", timeout: 10000 });
   return reportSection;
 }
 
 async function goToTexasSection(page) {
-  return goToReportSection(page, "state-check", "Texas renter check");
+  return goToReportSection(page, "protections", "Renter Protections");
 }
 
 async function testTexasEvidenceHighlight(page) {
@@ -50,7 +45,8 @@ async function testTexasEvidenceHighlight(page) {
   await highlight.waitFor({ state: "visible", timeout: 8000 });
   note("Texas card highlights the exact lease excerpt", (await highlight.innerText()) === excerpt);
   await page.screenshot({ path: path.join(OUT, "02-texas-evidence.png"), fullPage: true });
-  await page.getByRole("button", { name: "Back to Security deposits" }).click();
+  await page.getByRole("button", { name: /Back to finding/i }).click();
+  await evidence.and(page.locator(":focus")).waitFor({ timeout: 3000 });
   note("Returning from evidence restores focus", await evidence.evaluate((button) => button === document.activeElement));
 }
 
@@ -76,13 +72,16 @@ async function run() {
     "Statewide coverage scope is visible",
     await reportSection.getByText("This review covers selected statewide rules for residential leases. Local rules may apply.").isVisible(),
   );
-  note("Checklist download button", await page.getByRole("button", { name: "Download question checklist" }).isVisible());
+  await page.getByRole("button", { name: "Export" }).click();
+  const checklist = page.getByRole("menuitem", { name: "Download question checklist" });
+  await checklist.waitFor({ state: "visible" });
+  note("Checklist download in Export", await checklist.isVisible());
+  await page.keyboard.press("Escape");
 
-  await goToReportSection(page, "summary", "Summary");
-  await page.waitForTimeout(400);
+  await goToReportSection(page, "overview", "Overview");
   const summaryBody = await page.locator("body").innerText();
   note("Review priority still present", /Review priority/i.test(summaryBody));
-  note("Terms to review still present", /Terms to review/i.test(summaryBody));
+  note("Lease Findings tab is visible", await page.getByRole("tab", { name: /Lease Findings/i }).isVisible());
   note("No numeric score", !/\(score\s|\bscore\s*:\s*\d/i.test(summaryBody));
 
   const banned = /risk score|red flag|\billegal\b|legal compliance|AI lawyer|hidden traps|High Risk|Texas law requires|enforceable/i;
@@ -93,6 +92,7 @@ async function run() {
 
   await testTexasEvidenceHighlight(page);
 
+  await goToReportSection(page, "overview", "Overview");
   await page.getByText("How this was analyzed").click();
   note("Technical details opens", await page.getByText("Pattern scan (informational)").isVisible());
 

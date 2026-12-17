@@ -46,9 +46,9 @@ test.describe("landing smoke", () => {
     await confirmation.check();
     await page.getByRole("button", { name: /Continue to analysis/i }).click();
 
-    await expect(page.getByText(/See the California renter check for the statewide rules/i)).toBeVisible({
-      timeout: 180_000,
-    });
+    await page.getByRole("tab", { name: /Renter Protections/i }).click();
+    await expect(page.getByRole("heading", { name: "California renter check" })).toBeVisible();
+    await expect(page.getByText("State-law coverage and limits")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Texas renter check" })).toHaveCount(0);
   });
 
@@ -73,15 +73,16 @@ test.describe("landing smoke", () => {
     await page.getByLabel("Rental property state").selectOption("CA");
     await page.getByLabel(/I confirm this is a residential lease for a property in California/i).check();
     await page.getByRole("button", { name: "Continue to analysis" }).click();
-    await page.getByLabel("Report section", { exact: true }).selectOption("state-check");
+    await page.getByRole("tab", { name: /Renter Protections/i }).click();
     await expect(page.getByRole("heading", { name: /Security deposits.*Potential mismatch/ })).toBeVisible();
     await expect(page.getByText(clause, { exact: true })).toBeVisible();
     const source = page.getByRole("link", { name: /California Civil Code § 1950\.5/ }).first();
     await expect(source).toHaveAttribute("href", /leginfo\.legislature\.ca\.gov/);
     for (const name of ["Download full report", "Download question checklist"]) {
+      await page.getByRole("button", { name: "Export" }).click();
       const [download] = await Promise.all([
         page.waitForEvent("download"),
-        page.getByRole("button", { name }).click(),
+        page.getByRole("menuitem", { name }).click(),
       ]);
       const markdown = await readFile((await download.path())!, "utf8");
       expect(markdown).toContain("Potential mismatch");
@@ -104,6 +105,12 @@ test.describe("landing smoke", () => {
 
     await expect(page.getByText("Local landlord-tenant law was not checked")).toBeVisible({ timeout: 180_000 });
     await expect(page.getByText("Review priority", { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download question checklist" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Key lease facts" })).toBeVisible();
+    const overview = page.getByRole("tabpanel");
+    for (const fact of ["Monthly rent", "$1,425", "Security deposit", "1st day of each month", "August 1, 2026", "July 31, 2027"]) {
+      await expect(overview).toContainText(fact);
+    }
+    await page.getByRole("button", { name: "Export" }).click();
+    await expect(page.getByRole("menuitem", { name: "Download question checklist" })).toBeVisible();
   });
 });

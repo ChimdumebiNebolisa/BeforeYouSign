@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
@@ -157,167 +159,377 @@ async function expectNoA11yViolations(page: Page) {
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
 }
 
+function finding(page: Page, title: string) {
+  return page.getByRole("article", { name: title, exact: true });
+}
+
+async function showFindings(page: Page) {
+  await page.getByRole("tab", { name: /Lease Findings/i }).click();
+  await expect(page.getByRole("tabpanel")).toHaveAttribute("data-active-report-panel", "findings");
+}
+
+async function expectPassage(page: Page, quote: string) {
+  const mark = page.locator("mark[data-bys-quote-highlight]");
+  await expect(mark).toHaveText(quote);
+  await expect(mark).toBeInViewport();
+}
+
+function interpretedResponse(partial = false) {
+  const base = analysisResponse();
+  const review = {
+    reviewed: partial ? 2 : 3, total: 3, incompletePages: partial ? [1] : [],
+    clauses: [
+      { priority: "routine", title: "Rent due", meaning: "Pay on the first.", impact: "Plan a payment.",
+        question: "", evidence: [base.evidenceIndex["page-1-rent"]] },
+      { priority: "high", title: "Written notices", meaning: "Report issues and give move-out notice.",
+        impact: "Keep records.", question: "Which address should I use?",
+        evidence: [base.evidenceIndex["page-1-maintenance"], base.evidenceIndex["page-1-notice"]] },
+    ],
+  };
+  return {
+    ...base, analysisVersion: 4, mode: partial ? "ai_partial" : "ai_interpreted",
+    aiStatus: partial ? "partial" : "interpreted",
+    report: { ...base.report, review, questionsToAsk: ["Which address should I use?", ...base.report.questionsToAsk] },
+  };
+}
+
 test.describe("audit remediation", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/analyze", fulfillAnalysis);
   });
 
-  test("uses named navigation, mounts one panel, and preserves section state", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+  test("keeps one active view, filters and checklist without rerunning analysis", async ({ page }) => {
+    let requests = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/analyze")) requests++;
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
     await openCompletedReview(page);
 
     await expect(page.locator("main")).toHaveCount(1);
-    await expect(page.getByRole("navigation", { name: "Report sections" })).toBeVisible();
+    const receipt = page.getByRole("heading", { name: "Your lease review" });
+    await expect(receipt).toBeInViewport();
+    await expect(receipt).toHaveAccessibleDescription("pasted-lease.txt");
+    await expect(page.locator("header").filter({ has: receipt })).toContainText("Texas · 1 page");
+    const nav = page.getByRole("tablist", { name: /.+/ });
+    await expect(nav.getByRole("tab")).toHaveCount(4);
+    const overview = nav.getByRole("tab", { name: /Overview/i });
+    const findings = nav.getByRole("tab", { name: /Lease Findings/i });
+    const questions = nav.getByRole("tab", { name: /Questions/i });
+    const protections = nav.getByRole("tab", { name: /Renter Protections/i });
+    await expect(overview).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel")).toContainText("$1,250");
+    await overview.press("End");
+    await expect(protections).toBeFocused();
+    await expect(protections).toBeInViewport();
+    await protections.press("Home");
+    await expect(overview).toBeFocused();
+    await overview.press("ArrowRight");
+    await expect(findings).toBeFocused();
+    await findings.press("Enter");
+    await expect(findings).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("[data-active-report-panel]")).toHaveCount(1);
-    await expect(page.getByRole("heading", { name: "Money and Fees" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: /Questions to ask/i }).click();
-    await expect(page.getByRole("heading", { name: "Questions to Ask Before Signing" })).toBeFocused();
-    await page.getByRole("button", { name: "Show 1 more" }).click();
+    const cards = page.locator("[data-finding-id]");
+    const guidance = finding(page, "Ask how guest limits are applied");
+    await expect(guidance).toContainText("No verified passage linked.");
+    await expect(guidance.getByRole("button", { name: /View in lease/i })).toHaveCount(0);
+    await page.getByRole("button", { name: /^Money\b/i }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("$1,250");
+    await page.getByRole("button", { name: /^Deadlines\b/i }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("30 days");
+    await page.getByRole("button", { name: /^Missing or unclear/i }).click();
+    await expect(page.getByRole("tabpanel")).toContainText("The guest policy is not clearly stated.");
+    const filter = page.getByRole("button", { name: /^Responsibilities\b/i });
+    await filter.click();
+    await expect(finding(page, "Maintenance reporting duty")).toBeVisible();
 
-    await page.getByRole("button", { name: /Money and fees/i }).click();
-    await expect(page.getByRole("heading", { name: "Money and Fees" })).toBeFocused();
-    await expect(page.getByRole("heading", { name: "Questions to Ask Before Signing" })).toHaveCount(0);
+    await questions.click();
+    const question = page.getByRole("checkbox", { name: /How should maintenance requests be submitted/ });
+    await question.check();
+    await expect(guidance).toHaveCount(0);
+    await questions.press("ArrowLeft");
+    await expect(findings).toBeFocused();
+    await findings.press("Enter");
+    await expect(filter).toHaveAttribute("aria-pressed", "true");
+    await questions.click();
+    await expect(question).toBeChecked();
 
-    await page.getByRole("button", { name: /Questions to ask/i }).click();
-    await expect(page.getByRole("button", { name: "Show fewer" })).toBeVisible();
+    const reset = page.getByRole("button", { name: /New review/i });
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await reset.click();
+    await expect(question).toBeChecked();
+    page.once("dialog", (dialog) => dialog.accept());
+    await reset.click();
+    await expect(page.getByLabel("Rental property state")).toHaveValue("");
+    await expect(page.getByRole("heading", { name: "Your lease review" })).toHaveCount(0);
+    expect(requests).toBe(1);
   });
 
-  test("keeps mobile evidence inline until full-source review is requested", async ({ page }) => {
+  test("copies an individual question and the checklist and returns focus from Export", async ({ page }) => {
+    await page.addInitScript(() => {
+      let copied = "";
+      Object.defineProperty(navigator, "clipboard", { value: {
+        writeText: async (text: string) => { copied = text; },
+        readText: async () => copied,
+      } });
+    });
+    await openCompletedReview(page);
+    await page.getByRole("tab", { name: /Questions/i }).click();
+    const [first, second] = analysisResponse().report.questionsToAsk;
+    await page.getByRole("button", { name: "Copy question 1", exact: true }).click();
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    await expect.poll(clipboard).toBe(first);
+    await page.getByRole("checkbox", { name: first }).check();
+    await page.getByRole("button", { name: "Copy checklist" }).click();
+    await expect.poll(clipboard).toContain("[ ] " + second);
+    expect(await clipboard()).toContain("[x] " + first);
+
+    const trigger = page.getByRole("button", { name: "Export" });
+    await trigger.press("Enter");
+    const report = page.getByRole("menuitem", { name: "Download full report" });
+    await expect(report).toBeFocused();
+    await report.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Download question checklist" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  });
+
+  test("offers selected plain text when the clipboard is blocked", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: {
+        writeText: async () => { throw new DOMException("Denied", "NotAllowedError"); },
+      } });
+    });
+    await openCompletedReview(page);
+    await page.getByRole("tab", { name: /Questions/i }).click();
+    await page.getByRole("button", { name: "Copy checklist" }).click();
+    const fallback = page.getByRole("textbox", { name: /Select and copy/i });
+    await expect(fallback).toBeFocused();
+    await expect(fallback).toHaveJSProperty("readOnly", true);
+    const text = await fallback.inputValue();
+    for (const question of analysisResponse().report.questionsToAsk) expect(text).toContain(question);
+    await expect(fallback).toHaveJSProperty("selectionStart", 0);
+    await expect(fallback).toHaveJSProperty("selectionEnd", text.length);
+  });
+
+  test("keeps mobile details in place and restores the trigger from the source sheet", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openCompletedReview(page);
-    await page.getByLabel("Report section", { exact: true }).selectOption("terms");
-    await expect(page.getByRole("heading", { name: "Terms to review" })).toBeFocused();
-
-    const showEvidenceButton = page.getByRole("button", { name: "Show evidence" });
-    await showEvidenceButton.scrollIntoViewIfNeeded();
+    const fullText = page.getByRole("button", { name: "View lease text" });
+    await fullText.click();
+    await expect(page.getByRole("region", { name: "Extracted lease text" })).toBeFocused();
+    await expect(page.locator("mark[data-bys-quote-highlight]")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(fullText).toBeFocused();
+    await showFindings(page);
+    const card = finding(page, "Maintenance reporting duty");
+    const details = card.locator("summary").filter({ hasText: /Details/i });
+    await details.scrollIntoViewIfNeeded();
     const documentYBefore = await page.evaluate(() => window.scrollY);
-    await showEvidenceButton.click();
-    await expect(page.locator("[data-finding-id='maintenance-clause'] q")).toContainText(MAINTENANCE_QUOTE);
+    await details.click();
+    await expect(card.locator("q").first()).toHaveText(MAINTENANCE_QUOTE);
     expect(await page.evaluate(() => window.scrollY)).toBe(documentYBefore);
-    await expect(page.locator("[data-lease-text-viewer] [aria-label='Extracted lease text']")).toHaveCount(0);
+    await expect(page.locator("[data-lease-text-viewer]")).not.toBeVisible();
+    await page.getByRole("tab", { name: /Overview/i }).click();
+    await showFindings(page);
+    await expect(card.locator("q").first()).toBeVisible();
 
-    await page.getByLabel("Report section", { exact: true }).selectOption("summary");
-    await page.getByLabel("Report section", { exact: true }).selectOption("terms");
-    await expect(page.getByRole("button", { name: "Hide evidence" })).toBeVisible();
-
-    const fullLeaseButton = page.getByRole("button", { name: "View in full lease" }).first();
-    await fullLeaseButton.click();
-    await expect(page.getByRole("heading", { name: "pasted-lease.txt" })).toBeFocused();
-    const highlightedText = await page.locator("mark[data-bys-quote-highlight]").allTextContents();
-    expect(highlightedText.join(" ").replace(/\s+/g, " ").trim()).toBe(MAINTENANCE_QUOTE);
-    await expect(page.getByText("Evidence highlighted on page 1.")).toHaveText("Evidence highlighted on page 1.");
+    const source = card.getByRole("button", { name: /View in lease/i });
+    await source.click();
+    const dialog = page.getByRole("dialog", { name: "Lease source" });
+    await expect(dialog).toBeVisible();
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await expect(dialog.locator("mark")).toBeFocused();
+    await expect(dialog.getByRole("status")).toHaveText("Evidence highlighted on page 1.");
     expect(await page.evaluate(() => window.scrollX)).toBe(0);
-
-    await page.getByRole("button", { name: /Back to Maintenance reporting duty/i }).click();
-    await expect(fullLeaseButton).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(source).toBeFocused();
+    await expect(source).toBeInViewport();
   });
 
-  test("displays a complete AI-selected excerpt and navigates to its precise source", async ({ page }) => {
+  test("opens a complete legacy AI excerpt at the cited occurrence, far down the page", async ({ page }) => {
     const quote = "The landlord must reimburse the tenant for approved plumbing repairs. " +
       "The tenant must retain the receipt as described in the maintenance provisions. ".repeat(3) +
       "Reimbursement excludes damage caused by the tenant.";
-    const text = `${SOURCE_TEXT}\n${quote}`;
+    const text = [SOURCE_TEXT, quote, "The property has shared spaces.\n".repeat(120), quote].join("\n");
     const excerpt = {
-      evidenceId: "ai-excerpt",
-      page: 1,
-      quote,
-      startIndex: text.length - quote.length,
-      endIndex: text.length,
-      supportStatus: "grounded",
+      evidenceId: "ai-excerpt", page: 1, quote, startIndex: text.lastIndexOf(quote),
+      endIndex: text.length, supportStatus: "grounded",
     };
-    await page.unroute("**/api/analyze", fulfillAnalysis);
-    await page.route("**/api/analyze", (route) => {
-      const response = analysisResponse();
-      return route.fulfill({ json: {
-        ...response,
-        mode: "model_grounded",
-        aiStatus: "excerpts_selected",
-        aiEvidence: [excerpt],
-        extractedPages: [{ page: 1, text }],
-        evidenceIndex: { ...response.evidenceIndex, [excerpt.evidenceId]: excerpt },
-      } });
-    });
+    const response = analysisResponse();
+    await page.route("**/api/analyze", (route) => route.fulfill({ json: {
+      ...response, mode: "model_grounded", aiStatus: "excerpts_selected", aiEvidence: [excerpt],
+      extractedPages: [{ page: 1, text }],
+      evidenceIndex: { ...response.evidenceIndex, [excerpt.evidenceId]: excerpt },
+    } }));
     await page.setViewportSize({ width: 390, height: 844 });
     await openCompletedReview(page, text);
-    await page.getByLabel("Report section", { exact: true }).selectOption("terms");
-    const excerpts = page.getByRole("heading", { name: "AI-selected lease excerpts" }).locator("..");
-    await excerpts.getByRole("button", { name: "Show evidence" }).click();
-    await expect(excerpts.locator("q")).toHaveText(quote);
-    await excerpts.getByRole("button", { name: "View in full lease" }).click();
-    const highlighted = await page.locator("mark[data-bys-quote-highlight]").allTextContents();
-    expect(highlighted.join(" ").replace(/\s+/g, " ").trim()).toBe(quote);
-    await page.getByRole("button", { name: /Back to AI-selected excerpt on page 1/i }).click();
-    await expect(excerpts.getByRole("button", { name: "View in full lease" })).toBeFocused();
+    await showFindings(page);
+    const card = finding(page, "AI-selected lease excerpt");
+    await card.locator("summary").filter({ hasText: /Details/i }).click();
+    await expect(card.locator("q")).toHaveText(quote);
+    const source = card.getByRole("button", { name: /View in lease/i });
+    await source.click();
+    await expectPassage(page, quote);
+    const viewer = page.getByLabel("Extracted lease text", { exact: true });
+    await expect.poll(() => viewer.evaluate((el) => el.scrollTop)).toBeGreaterThan(844);
+    await page.getByRole("button", { name: "Close source" }).click();
+    await expect(source).toBeFocused();
   });
 
-  test("ranks AI risks first and opens each exact source in the walkthrough", async ({ page }) => {
-    await page.unroute("**/api/analyze", fulfillAnalysis);
-    await page.route("**/api/analyze", (route) => {
-      const base = analysisResponse();
-      const review = { reviewed: 3, total: 3, incompletePages: [], clauses: [
-        { priority: "routine", title: "Rent due", meaning: "Pay on the first.", impact: "Plan a payment.",
-          question: "", evidence: [base.evidenceIndex["page-1-rent"]] },
-        { priority: "high", title: "Written notices", meaning: "Report issues and give move-out notice.",
-          impact: "Keep records.", question: "Which address should I use?",
-          evidence: [base.evidenceIndex["page-1-maintenance"], base.evidenceIndex["page-1-notice"]] },
-      ] };
-      return route.fulfill({ json: { ...base, analysisVersion: 4, mode: "ai_interpreted",
-        aiStatus: "interpreted", report: { ...base.report, review } } });
-    });
+  test("keeps lease facts alongside priority interpretations and verifies every passage", async ({ page }) => {
+    await page.route("**/api/analyze", (route) => route.fulfill({ json: interpretedResponse() }));
     await page.setViewportSize({ width: 390, height: 844 });
     await openCompletedReview(page);
-    await expect(page.getByRole("article").first()).toContainText("Written notices");
-    await page.getByRole("button", { name: "Explore all 2 interpretations" }).click();
-    await expect(page.locator("summary").first()).toContainText("Rent due");
-    await page.locator("summary").filter({ hasText: "Written notices" }).click();
-    for (const [index, quote] of [MAINTENANCE_QUOTE, NOTICE_QUOTE].entries()) {
-      const source = page.getByRole("button", { name: "View clause " + (index + 1), exact: false });
-      await source.click();
-      await expect(page.locator("mark[data-bys-quote-highlight]")).toHaveText(quote);
-      await page.getByRole("button", { name: /Back to Written notices/i }).click();
-      await expect(source).toBeFocused();
-    }
+    const overview = page.getByRole("tabpanel");
+    await expect(overview.getByRole("heading", { name: "Key lease facts" })).toBeVisible();
+    await expect(overview).toContainText("$1,250");
+    await expect(overview).toContainText("30 days");
+    await expect(overview.getByRole("article").first()).toContainText("Written notices");
+    await page.getByRole("button", { name: /Explore all findings/i }).click();
+    await expect(finding(page, "Rent due")).toHaveCount(1);
+    await page.getByRole("button", { name: /^Other\b/ }).click();
+    const card = finding(page, "Written notices");
+    await expect(card).toHaveCount(1);
+    const source = card.getByRole("button", { name: /View in lease/i });
+    await source.click();
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await page.getByRole("button", { name: "Next passage" }).click();
+    await expectPassage(page, NOTICE_QUOTE);
+    await page.getByRole("button", { name: "Previous passage" }).click();
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await page.getByRole("button", { name: /Back to finding/i }).click();
+    await expect(source).toBeFocused();
+    await page.getByRole("tab", { name: /Questions/i }).click();
+    const question = page.getByRole("checkbox", { name: "Which address should I use?" });
+    await expect(question).toHaveCount(1);
+    await question.check();
+    const questionSource = page.getByRole("button", { name: "View in lease: Question 1", exact: true });
+    await questionSource.click();
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await page.keyboard.press("Escape");
+    await expect(questionSource).toBeFocused();
     expect(await page.evaluate(() => window.scrollX)).toBe(0);
+    await page.getByRole("button", { name: "Export" }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("menuitem", { name: "Download question checklist" }).click(),
+    ]);
+    const checklist = await readFile(await download.path(), "utf8");
+    expect(checklist).toContain("[x] Which address should I use?");
+    expect(checklist).toContain("[ ] How should maintenance requests be submitted?");
+    expect(checklist).toContain("Page 1 — " + MAINTENANCE_QUOTE);
+    expect(checklist).toContain("Page 1 — " + NOTICE_QUOTE);
   });
 
-  test("keeps report-first geometry stable at audited widths", async ({ page }) => {
+  test("warns about partial interpretations without losing deterministic facts", async ({ page }) => {
+    await page.route("**/api/analyze", (route) => route.fulfill({ json: interpretedResponse(true) }));
+    await openCompletedReview(page);
+    await expect(page.getByText(/Partial AI review\./i)).toBeVisible();
+    await expect(page.getByText(/2 of 3 text passages reviewed/i)).toBeVisible();
+    await expect(page.getByRole("tabpanel")).toContainText("$1,250");
+    await expect(page.getByRole("tabpanel")).toContainText("Written notices");
+  });
+
+  test("keeps unverified citations out of priority concerns and source controls", async ({ page }) => {
+    const response = analysisResponse();
+    response.evidenceIndex["page-1-maintenance"] = evidence(NOTICE_QUOTE, "page-1-maintenance");
+    await page.route("**/api/analyze", (route) => route.fulfill({ json: response }));
+    await openCompletedReview(page);
+    await expect(page.getByRole("tabpanel")).not.toContainText("Maintenance reporting duty");
+    await showFindings(page);
+    const card = finding(page, "Maintenance reporting duty");
+    await expect(card).toContainText("Source unavailable");
+    await expect(card.getByRole("button", { name: /View in lease/i })).toHaveCount(0);
+    await expect(card.locator("q")).toHaveCount(0);
+  });
+
+  test("reflows for phones, tablets and short screens and fills the available desktop height", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    const viewportGroups = [
-      [
-        { width: 390, height: 844 },
-        { width: 640, height: 900 },
-        { width: 1023, height: 800 },
-        { width: 1024, height: 800 },
-      ],
-      [
-        { width: 1280, height: 800 },
-        { width: 1440, height: 900 },
-      ],
-    ];
-
-    for (const viewports of viewportGroups) {
-      await page.setViewportSize(viewports[0]!);
-      await openCompletedReview(page);
-
-      for (const viewport of viewports) {
-        await page.setViewportSize(viewport);
-        const report = page.locator("[data-active-report-panel]");
-        const viewer = page.locator("[data-lease-text-viewer]");
-        const [reportBox, viewerBox] = await Promise.all([report.boundingBox(), viewer.boundingBox()]);
-        expect(reportBox).not.toBeNull();
-        expect(viewerBox).not.toBeNull();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-
-        if (viewport.width < 1280) {
-          expect(viewerBox!.y).toBeGreaterThan(reportBox!.y + reportBox!.height);
-        } else {
-          expect(Math.abs(viewerBox!.height - viewport.height * 0.7)).toBeLessThanOrEqual(3);
-          expect(viewerBox!.x).toBeGreaterThan(reportBox!.x + reportBox!.width);
-          expect(reportBox!.width).toBeGreaterThanOrEqual(420);
-        }
+    await openCompletedReview(page);
+    const workspace = page.locator("[data-workspace-layout]");
+    const viewer = page.locator("[data-lease-text-viewer]");
+    for (const [width, height] of [
+      [320, 660], [390, 844], [640, 900], [820, 1180], [1023, 800], [1024, 800],
+      [1280, 400], [1280, 800], [1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      if (width <= 820 || height <= 400) {
+        await expect(workspace).toHaveAttribute("data-workspace-layout", "single");
+        await expect(page.getByRole("button", { name: "View lease text" })).toBeVisible();
+        await expect(viewer).not.toBeVisible();
+      } else if (width >= 1280) {
+        await expect(workspace).toHaveAttribute("data-workspace-layout", "split");
+        const analysis = await page.locator("[data-analysis-scroll]").boundingBox();
+        const source = await viewer.boundingBox();
+        expect(analysis!.width).toBeGreaterThanOrEqual(420);
+        expect(source!.x).toBeGreaterThanOrEqual(analysis!.x + analysis!.width - 1);
+        expect(analysis!.width / (analysis!.width + source!.width)).toBeCloseTo(0.6, 1);
+        expect(source!.y + source!.height).toBeGreaterThanOrEqual(height - 60);
+        expect(source!.y + source!.height).toBeLessThanOrEqual(height + 1);
       }
+      await expect(page.getByRole("tab")).toHaveCount(4);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+        .toBeLessThanOrEqual(0);
     }
+
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await expect(workspace).toHaveAttribute("data-workspace-layout", "single");
+    await expect(page.getByRole("heading", { name: "Key lease facts" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  test("resizes the desktop panes and restores analysis scroll without moving the page", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await openCompletedReview(page);
+    const separator = page.getByRole("separator", { name: "Resize review panes" });
+    await expect(separator).toBeVisible();
+    const pane = page.locator("[data-analysis-scroll]");
+    const width = () => pane.evaluate((el) => el.clientWidth);
+    const initial = await width();
+    await separator.press("ArrowRight");
+    await expect.poll(width).toBeGreaterThan(initial);
+    await separator.press("ArrowLeft");
+    await expect.poll(width).toBe(initial);
+    await separator.press("Home");
+    await expect(separator).toHaveAttribute("aria-valuenow", (await separator.getAttribute("aria-valuemin"))!);
+    await separator.press("End");
+    await expect(separator).toHaveAttribute("aria-valuenow", (await separator.getAttribute("aria-valuemax"))!);
+    const box = (await separator.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x / 2, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(width).toBeLessThan(initial - 40);
+
+    const fact = page.getByRole("button", { name: /Monthly rent, \$1,250\. View in lease/ });
+    await fact.press("Enter");
+    await expectPassage(page, RENT_QUOTE);
+    await expect(page.locator("mark[data-bys-quote-highlight]")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(fact).toBeFocused();
+    await showFindings(page);
+    await pane.evaluate((el) => { el.scrollTop = 150; });
+    const saved = await pane.evaluate((el) => el.scrollTop);
+    expect(saved).toBeGreaterThan(0);
+    await page.getByRole("tab", { name: /Questions/i }).click();
+    await showFindings(page);
+    await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBe(saved);
+    const source = finding(page, "Maintenance reporting duty").getByRole("button", { name: /View in lease/i });
+    await source.scrollIntoViewIfNeeded();
+    const before = await pane.evaluate((el) => el.scrollTop);
+    await source.click();
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await expect(page.locator("mark[data-bys-quote-highlight]")).toBeFocused();
+    expect(await pane.evaluate((el) => el.scrollTop)).toBe(before);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.getByRole("button", { name: /Back to finding/i }).click();
+    await expect(source).toBeFocused();
   });
 
   test("cancellation is silent, preserves intake, and ignores the stale response", async ({ page }) => {
@@ -419,9 +631,10 @@ test.describe("audit remediation", () => {
     await expectNoA11yViolations(page);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByLabel("Report section", { exact: true }).selectOption("terms");
-    await page.getByRole("button", { name: "Show evidence" }).click();
-    await page.getByRole("button", { name: "View in full lease" }).click();
+    await showFindings(page);
+    await expectNoA11yViolations(page);
+    await finding(page, "Maintenance reporting duty").getByRole("button", { name: /View in lease/i }).click();
+    await expectPassage(page, MAINTENANCE_QUOTE);
     await expectNoA11yViolations(page);
   });
 
@@ -448,9 +661,8 @@ test.describe("audit remediation", () => {
     releaseResponse();
     await expect(page.getByRole("heading", { name: "Your lease review" })).toBeVisible({ timeout: RESULT_READY_TIMEOUT_MS });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByLabel("Report section", { exact: true }).selectOption("terms");
-    await page.getByRole("button", { name: "Show evidence" }).click();
-    await page.getByRole("button", { name: "View in full lease" }).click();
+    await showFindings(page);
+    await finding(page, "Maintenance reporting duty").getByRole("button", { name: /View in lease/i }).click();
     expect(
       await page
         .locator("mark[data-bys-quote-highlight]")
@@ -464,18 +676,18 @@ test.describe("audit remediation", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openCompletedReview(page);
 
-    const shortControls = await page
-      .locator("[aria-labelledby='completed-review-heading']")
-      .locator("button:visible, select:visible, summary:visible")
-      .evaluateAll((controls) =>
-      controls
+    const controls = page.locator("[aria-labelledby='completed-review-heading']")
+      .locator("button:visible, select:visible, summary:visible");
+    for (const name of [/Overview/i, /Lease Findings/i, /Questions/i, /Renter Protections/i]) {
+      await page.getByRole("tab", { name }).click();
+      expect(await controls.count()).toBeGreaterThan(0);
+      const shortControls = await controls.evaluateAll((elements) => elements
         .map((control) => {
           const rect = control.getBoundingClientRect();
           return { label: control.textContent?.trim() || control.getAttribute("aria-label"), width: rect.width, height: rect.height };
         })
-        .filter((control) => control.width < 44 || control.height < 44),
-    );
-
-    expect(shortControls).toEqual([]);
+        .filter((control) => control.width < 44 || control.height < 44));
+      expect(shortControls).toEqual([]);
+    }
   });
 });

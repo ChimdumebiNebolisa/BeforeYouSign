@@ -177,9 +177,9 @@ async function run() {
 
   const reportBody = await page.locator("body").innerText();
   captureSnippet(reportBody, "report-desktop");
-  note("Named report outline renders", await page.getByRole("navigation", { name: "Report sections" }).isVisible());
+  note("Four report tabs with a named tablist", await page.getByRole("tablist", { name: /.+/ }).getByRole("tab").count() === 4);
   note('Report shows "Review priority"', await page.getByText("Review priority", { exact: true }).first().isVisible());
-  note('Report shows "Terms to review"', /Terms to review/i.test(reportBody));
+  note("Overview shows key lease facts", await page.getByRole("heading", { name: "Key lease facts" }).isVisible());
   note("No numeric score in report UI", !/\(score\s|\bscore\s*:\s*\d|\bscore\s+\d/i.test(reportBody));
   checkBanned(reportBody, "report desktop");
 
@@ -192,17 +192,12 @@ async function run() {
   await page.screenshot({ path: path.join(OUT, "04-technical-details.png"), fullPage: true });
 
   // Evidence highlight
-  await page.getByRole("button", { name: /Terms to review/i }).click();
-  const flagCard = page.locator("[data-finding-id]").filter({ has: page.getByRole("button", { name: "View in full lease" }) }).first();
-  if (await flagCard.count()) {
-    await flagCard.getByRole("button", { name: "View in full lease" }).click();
-    await page.waitForTimeout(800);
-    const markCount = await page.locator("mark").count();
-    note("Evidence click highlights lease text", markCount > 0, `mark elements: ${markCount}`);
-    await page.screenshot({ path: path.join(OUT, "05-evidence-highlight.png"), fullPage: true });
-  } else {
-    note("Evidence click highlights lease text", false, "no finding cards");
-  }
+  await page.getByRole("tab", { name: /Lease Findings/i }).click();
+  await page.locator("[data-finding-id]").getByRole("button", { name: /View in lease/i }).first().click();
+  const mark = page.locator("mark[data-bys-quote-highlight]").first();
+  await mark.waitFor({ state: "visible" });
+  note("Evidence click highlights lease text", Boolean((await mark.innerText()).trim()));
+  await page.screenshot({ path: path.join(OUT, "05-evidence-highlight.png") });
 
   // Paste flow
   await page.goto(BASE, { waitUntil: "networkidle" });
@@ -263,6 +258,16 @@ async function run() {
     await mpage.getByText("Review priority", { exact: true }).first().isVisible(),
   );
   checkBanned(mobileBody + (await mpage.locator("body").innerText()), "mobile");
+
+  await mpage.getByRole("tab", { name: /Lease Findings/i }).click();
+  await mpage.locator("[data-finding-id]").getByRole("button", { name: /View in lease/i }).first().click();
+  const sheet = mpage.getByRole("dialog", { name: "Lease source" });
+  await sheet.locator("mark[data-bys-quote-highlight]").first().waitFor({ state: "visible" });
+  await mpage.screenshot({ path: path.join(OUT, "11-source-mobile.png"), animations: "disabled" });
+  await sheet.getByRole("button", { name: "Close source" }).click();
+  await mpage.setViewportSize({ width: 820, height: 1180 });
+  await mpage.getByRole("tab", { name: /Overview/i }).click();
+  await mpage.screenshot({ path: path.join(OUT, "12-report-tablet.png") });
 
   await mobileBrowser.close();
 
