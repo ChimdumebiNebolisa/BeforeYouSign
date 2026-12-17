@@ -60,6 +60,15 @@ describe("AI interpretation and evidence", () => {
     expect(result.report?.review?.clauses.map(c => c.title)).toEqual(["Monthly rent", "Deposit"]);
   });
 
+  it("rechecks an otherwise cited passage when the draft omits a deadline", async () => {
+    const result = await run(["Allow ten days to cure, then give 30 days notice."],
+      ({ drafts, focused }) => drafts ? { accepted: [1], nonTerms: [] } : { clauses: [{
+        ...term, title: "Notice", meaning: focused ? "Allow ten days to cure, then give 30 days notice." : "Give 30 days notice.",
+      }] });
+    expect(result.report?.review?.clauses.some(c => c.meaning.includes("ten days"))).toBe(true);
+    expect(result.report?.review?.reviewed).toBe(1);
+  });
+
   it("ties an amended time limit to both pages without accepting unchecked drafts", async () => {
     const pages = ["Give 60 days notice.", "Amendment: give 30 days notice instead."];
     const proposed = { clauses: [{ ...term, meaning: "The amendment changes notice from 60 days to 30 days.", refs: [1, 2] }] };

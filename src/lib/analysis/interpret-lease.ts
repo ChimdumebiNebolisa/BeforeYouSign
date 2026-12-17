@@ -1,6 +1,6 @@
 import { selectModelEvidence } from "@/lib/analysis/ground-model-claims";
 import { parseCandidates, parseVerification, type Candidate } from "@/lib/analysis/model-candidate-schema";
-import type { EvidenceCatalogItem, ReviewTask } from "@/lib/analysis/model-prompt";
+import { materialTerms, type EvidenceCatalogItem, type ReviewTask } from "@/lib/analysis/model-prompt";
 import { requestLeaseEvidence } from "@/lib/analysis/openai-report";
 import type { AiReviewStatus, NormalizedDocument } from "@/lib/analysis/pipeline/types";
 import type { ClauseInterpretation, ClauseReview } from "@/lib/analysis/schema";
@@ -11,7 +11,7 @@ function batches(catalog: EvidenceCatalogItem[]) {
   let group: number[] = [];
   let chars = 0;
   for (const [i, item] of catalog.entries()) {
-    if (group.length && (group.length >= 36 || chars + item.text.length > 13_000)) {
+    if (group.length && (group.length >= 40 || chars + item.text.length > 15_000)) {
       groups.push(group);
       group = [];
       chars = 0;
@@ -49,6 +49,7 @@ export async function interpretLease(input: {
   const signal = input.signal ? AbortSignal.any([deadline, input.signal]) : deadline;
   const catalogIds = new Set(catalog.map((item) => item.id));
   const reviewed = new Set<number>();
+  const nonTerms = new Set<number>();
   const clauses: ClauseInterpretation[] = [];
   let failure: AiReviewStatus | undefined;
   let proposed = 0;
@@ -98,7 +99,11 @@ export async function interpretLease(input: {
       return;
     }
     for (const n of verdict.nonTerms) {
-      if (task.targets.includes(n) && !task.drafts.some((d) => d.refs.includes(n))) reviewed.add(n);
+      if (task.targets.includes(n) && !task.drafts.some((d) => d.refs.includes(n)) &&
+        !/\b(?:must|shall|tenant may|landlord may|notice|sublease|deposit)\b/i.test(catalog[n - 1]!.text)) {
+        nonTerms.add(n);
+        reviewed.add(n);
+      }
     }
     for (const index of new Set(verdict.accepted)) {
       const draft = task.drafts[index - 1];
@@ -112,7 +117,9 @@ export async function interpretLease(input: {
         if (section) ref.section = section[1] ?? section[2];
       }
       for (const n of refs) if (task.targets.includes(n)) reviewed.add(n);
-      clauses.push({ ...interpretation, evidence });
+      if (!clauses.some(c => c.meaning === draft.meaning && c.evidence[0]?.evidenceId === evidence[0]?.evidenceId)) {
+        clauses.push({ ...interpretation, evidence });
+      }
     }
   }
   const tasks: Check[] = [];
@@ -125,11 +132,26 @@ export async function interpretLease(input: {
   tasks.sort((a, b) => a.targets[0]! - b.targets[0]!);
   progress?.(3);
   await parallel(tasks, verify);
+  // A citation to one part of a passage does not account for its other deadlines.
+  function checkDetails() {
+    const normalize = (value: string) => value.toLowerCase().replace(/[-\s]+/g, " ").replace(/,/g, "").replace(/\.00\b/g, "");
+    for (const n of reviewed) {
+      if (nonTerms.has(n)) continue;
+      const source = catalog[n - 1]!;
+      const required = materialTerms(source.text);
+      if (!required.length) continue;
+      const statements = clauses.filter(c => c.evidence.some(e => e.evidenceId === source.id));
+      const covered = new Set(statements.flatMap(c => materialTerms(c.meaning + " " + c.impact)).map(normalize));
+      if (required.some(term => !covered.has(normalize(term)))) reviewed.delete(n);
+    }
+  }
+  checkDetails();
   // Only revisit unresolved passages once. Do not retry provider or budget failures.
   const gaps = tasks.flatMap(t => t.targets.filter(n => !reviewed.has(n)));
   if (!failure && gaps.length && !signal.aborted) {
     const retry = await draft(gaps.slice(0, 36), true);
     if (retry) await verify(retry);
+    checkDetails();
   }
   progress?.(4);
   const primary = (c: ClauseInterpretation) => c.evidence[0]!;
