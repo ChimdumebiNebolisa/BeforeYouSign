@@ -69,6 +69,16 @@ describe("AI interpretation and evidence", () => {
     expect(result.report?.review?.reviewed).toBe(1);
   });
 
+  it("preserves equivalent numeric deadlines but rejects a changed time unit", async () => {
+    const result = await run(["Give ten days to cure. Then send notice within 30 days."],
+      ({ drafts }) => drafts ? { accepted: [1, 2], nonTerms: [] } : { clauses: [
+        { ...term, title: "Notice", meaning: "A 10-day cure window precedes the 30-day notice." },
+        { ...term, title: "Incorrect", meaning: "A 10-month cure window applies." },
+      ] });
+    expect(result.report?.review?.clauses.map(c => c.title)).toEqual(["Notice"]);
+    expect(result.report?.review?.reviewed).toBe(1);
+  });
+
   it("ties an amended time limit to both pages without accepting unchecked drafts", async () => {
     const pages = ["Give 60 days notice.", "Amendment: give 30 days notice instead."];
     const proposed = { clauses: [{ ...term, meaning: "The amendment changes notice from 60 days to 30 days.", refs: [1, 2] }] };

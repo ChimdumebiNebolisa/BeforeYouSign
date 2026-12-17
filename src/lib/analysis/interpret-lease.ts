@@ -23,11 +23,27 @@ function batches(catalog: EvidenceCatalogItem[]) {
   return groups;
 }
 
+// Compare equivalent expressions ("ten days", "10-day") without losing units.
+const counts: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30,
+  forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+
+function normalizeFigures(text: string) {
+  return text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, "$1")
+    .replace(/\s+/g, " ").replace(/\$\s+/g, "$").replace(/(\d)\.00\b/g, "$1")
+    .replace(/\b([a-z]+)(?=[ -](?:(?:calendar|business)[ -])?(?:days?|hours?|months?|years?|weeks?|percent)\b)/g,
+      (word) => Object.hasOwn(counts, word) ? String(counts[word]) : word)
+    .replace(/(\d)\s*(?:percent\b|%)/g, "$1%")
+    .replace(/(\d)[ -](?:(calendar|business)[ -])?(day|hour|week|month|year)s?\b/g,
+      (_, n, kind, unit) => n + " " + (kind ? kind + " " : "") + unit);
+}
+
 // Reject invented figures even if the second review overlooked them.
 function supportedFigures(draft: Candidate, quotes: string[]) {
-  const normalize = (s: string) => s.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, "$1")
-    .replace(/\s+/g, " ").replace(/\$\s+/g, "$").replace(/(\d)\.00\b/g, "$1");
-  const figures = (s: string) => normalize(s).match(/\$?\d+(?:\.\d+)?(?:%|[- ](?:calendar |business )?(?:days?|hours?|months?|years?|weeks?)\b)?/g) ?? [];
+  const figures = (s: string) => normalizeFigures(s).match(/\$?\d+(?:\.\d+)?(?:%| (?:calendar |business )?(?:day|hour|month|year|week)\b)?/g) ?? [];
   const source = new Set(figures(quotes.join(" ")));
   const prose = [draft.title, draft.meaning, draft.impact, draft.question].join(" ");
   return figures(prose).every((n) => source.has(n) || (!/\D/.test(n) &&
@@ -134,15 +150,14 @@ export async function interpretLease(input: {
   await parallel(tasks, verify);
   // A citation to one part of a passage does not account for its other deadlines.
   function checkDetails() {
-    const normalize = (value: string) => value.toLowerCase().replace(/[-\s]+/g, " ").replace(/,/g, "").replace(/\.00\b/g, "");
     for (const n of reviewed) {
       if (nonTerms.has(n)) continue;
       const source = catalog[n - 1]!;
       const required = materialTerms(source.text);
       if (!required.length) continue;
       const statements = clauses.filter(c => c.evidence.some(e => e.evidenceId === source.id));
-      const covered = new Set(statements.flatMap(c => materialTerms(c.meaning + " " + c.impact)).map(normalize));
-      if (required.some(term => !covered.has(normalize(term)))) reviewed.delete(n);
+      const covered = new Set(statements.flatMap(c => materialTerms(c.meaning + " " + c.impact)).map(normalizeFigures));
+      if (required.some(term => !covered.has(normalizeFigures(term)))) reviewed.delete(n);
     }
   }
   checkDetails();
