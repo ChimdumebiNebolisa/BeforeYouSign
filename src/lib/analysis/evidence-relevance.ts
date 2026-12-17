@@ -11,7 +11,7 @@ const CATEGORY_SIGNALS: Record<Exclude<FindingCategory, "other">, RegExp> = {
   pets: /\b(?:pets?|animals?)\b/i,
   subletting: /\b(?:sublet|subletting|sublease|assignment|short[- ]?term rental|room rental)\b/i,
   termination: /\b(?:termination|terminate|early move[- ]?out|break(?:ing)? the lease|re[- ]?rent)\b/i,
-  entry: /\b(?:landlord|owner|management)\b[^.\n]{0,180}\b(?:enter|entry|access|inspection)\b|\b(?:entry|access)\b[^.\n]{0,120}\b(?:unit|premises)\b/i,
+  entry: /\b(?:landlord|owner|management)\b[^.\n]{0,180}\b(?:enter|entry|access|inspection)\b|\b(?:entry|access)\b[^.\n]{0,120}\b(?:unit|premises)\b|\bnotice of intent to enter\b/i,
 };
 
 /** A finding can claim lease support only when its quote contains a category-relevant signal. */

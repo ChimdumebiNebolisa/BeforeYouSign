@@ -16,6 +16,8 @@ function extractCurrencyValue(text: string): string | null {
 }
 
 function extractFeeValue(text: string): string | null {
+  const cap = text.match(/^[^$]*?\b((?:not to exceed|will not exceed|up to)\s+\$[\d,]+(?:\.\d{2})?\b)/i);
+  if (cap) return cap[1];
   const greaterOf = text.match(
     /\b(?:greater|lesser)\s+of\s+(?:\$[\d,]+(?:\.\d{2})?\s*,?\s*or\s+\d+(?:\.\d+)?\s*%\s+of\s+(?:the\s+)?(?:(?:current|monthly|past-due|unpaid)\s+){0,3}(?:rent|balance|amount\s+due)|\d+(?:\.\d+)?\s*%\s+of\s+(?:the\s+)?(?:(?:current|monthly|past-due|unpaid)\s+){0,3}(?:rent|balance|amount\s+due)\s*,?\s*or\s+\$[\d,]+(?:\.\d{2})?)\b/i,
   );
@@ -169,6 +171,7 @@ type FallbackClauseKind =
   | "cleaning-fee"
   | "package-fee"
   | "renewal-notice"
+  | "notice"
   | "maintenance"
   | "entry"
   | "subletting"
@@ -188,8 +191,8 @@ function classifyFallbackClause(
   if (category === "utilities") return "utilities";
   if (category === "renewal") return "renewal-notice";
   if (category === "notice") {
-    if (/\blandlord\b[^.\n]{0,140}\b(?:enter|entry|access)\b|\bentry\b/.test(q)) return "entry";
-    return "renewal-notice";
+    if (/\blandlord\b[^.\n]{0,140}\b(?:enter|entry|access)\b|\bentry\b|\bintent to enter\b/.test(q)) return "entry";
+    return /\b(?:renew\w*|month-to-month)\b/.test(q) ? "renewal-notice" : "notice";
   }
 
   switch (feeLabel) {
@@ -248,6 +251,8 @@ function findingCategoryForKind(
       return "utilities";
     case "renewal-notice":
       return sourceCategory === "renewal" ? "renewal" : "notice";
+    case "notice":
+      return "notice";
     default:
       return "fees";
   }
@@ -281,6 +286,8 @@ function fallbackFlagTitle(category: RuleBasedFinding["category"], quote: string
       return "Package fee may add extra costs";
     case "renewal-notice":
       return "Renewal terms may limit flexibility";
+    case "notice":
+      return "Check the notice deadline";
     case "maintenance":
       return "Maintenance responsibility may need clarification";
     case "entry":
@@ -326,6 +333,8 @@ function fallbackFlagExplanation(category: RuleBasedFinding["category"], quote: 
       return "This clause adds a charge tied to package handling.";
     case "renewal-notice":
       return "This clause controls renewal, move-out notice, or month-to-month timing.";
+    case "notice":
+      return "Check who must give notice, when it is due, and which exceptions apply.";
     case "maintenance":
       return "This clause assigns repair, upkeep, or reporting responsibilities.";
     case "entry":
@@ -371,6 +380,8 @@ function fallbackFlagWhyItMatters(category: RuleBasedFinding["category"], quote:
       return "Small recurring or per-use fees can add up over the lease term.";
     case "renewal-notice":
       return "Missing a notice deadline can trigger extra rent obligations.";
+    case "notice":
+      return "The notice period affects how much time you have to respond or make plans.";
     case "maintenance":
       return "Repair duties can create unexpected out-of-pocket costs.";
     case "entry":
@@ -527,7 +538,7 @@ export function buildRuleOnlyFallbackReport(input: {
   }
 
   const deadlinesAndNotice: { label: string; value: string; evidence?: GroundedEvidenceRef[] }[] = [];
-  for (const noticeFinding of byCategory.notice.slice(0, 2)) {
+  for (const noticeFinding of byCategory.notice.slice(0, 6)) {
     deadlinesAndNotice.push({
       label: noticeLabelFromQuote(noticeFinding.quote),
       value: extractDeadlineValue(noticeFinding.quote) ?? "Review notice clause",

@@ -1,7 +1,7 @@
 import type { BeforeYouSignReport, EvidenceRef } from "@/lib/analysis/schema";
 
 type LabeledRow = BeforeYouSignReport["moneyAndFees"][number];
-type DeadlineKind = "rent-increase" | "move-out" | "renewal" | "termination" | "notice" | "other";
+type DeadlineKind = "rent-increase" | "move-out" | "vacate" | "entry" | "showing" | "renewal" | "termination" | "notice" | "other";
 
 const GENERIC_MONEY_LABELS = new Set([
   "additional fee",
@@ -47,6 +47,9 @@ function dedupeEvidence(evidence: EvidenceRef[] | undefined): EvidenceRef[] | un
 export function classifyLeaseMoneyLabel(text: string): string | null {
   const q = normalizeTextKey(text);
 
+  if (/\bfee of \$[\d,]+(?:\.\d{2})? per day\b.*\brent (?:remains |is )?unpaid\b/.test(q)) {
+    return "Late fee";
+  }
   if (/\bsecurity deposit\b|\bdeposit\b[^.]{0,80}\$|\$[\d,]+(?:\.\d{2})?\b[^.]{0,80}\bdeposit\b/.test(q)) {
     return "Security deposit";
   }
@@ -127,10 +130,12 @@ function normalizeMoneyAndFees(rows: LabeledRow[]): LabeledRow[] {
 function deadlineKind(row: LabeledRow): DeadlineKind {
   const text = normalizeTextKey(`${row.label} ${row.value} ${evidenceText(row.evidence)}`);
 
-  if (/\brent increase\b|\bincrease rent\b|\brent may be adjusted\b/.test(text)) {
+  if (/\brent increase\b|\bincrease (?:in (?:the )?(?:tenant[’']?s )?)?rent\b|\brent may be adjusted\b/.test(text)) {
     return "rent-increase";
   }
-  if (/\bmove\s*out\b|\bmove-out\b|\bvacate\b/.test(text)) {
+  if (/\bnotice to vacate\b/.test(text)) return "vacate";
+  if (/\bintent to enter\b/.test(text)) return /\b(?:show|showing)\b/.test(text) ? "showing" : "entry";
+  if (/\bmove\s*out\b|\bmove-out\b|\bmoving (?:out|from the unit)\b|\bvacate\b/.test(text)) {
     return "move-out";
   }
   if (/\brenew\b|\bnon-renew\b|\bend of the initial term\b|\bmonth-to-month\b/.test(text)) {
@@ -152,6 +157,12 @@ function normalizedDeadlineLabel(row: LabeledRow): string {
       return "Rent increase notice";
     case "move-out":
       return "Move-out notice";
+    case "vacate":
+      return "Notice to vacate";
+    case "entry":
+      return "Entry notice";
+    case "showing":
+      return "Showing notice";
     case "renewal":
       return "Renewal notice";
     case "termination":
@@ -195,6 +206,7 @@ function deadlineDedupeKey(row: LabeledRow): string {
   const isRenewalWithoutConcreteWindow =
     kind === "renewal" && !dayWindow && /month-?to-?month/i.test(`${row.value} ${evidenceText(row.evidence)}`);
 
+  if (kind === "notice" && quoteKey) return kind + "::quote::" + quoteKey;
   if (dayWindow) {
     return `${kind}::days::${normalizeTextKey(dayWindow)}`;
   }
