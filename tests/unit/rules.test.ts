@@ -104,6 +104,19 @@ describe("findDepositSnippets", () => {
     expect(hits.some((h) => /security deposit/i.test(h.quote))).toBe(true);
   });
 
+  it("finds deposit interest handling when no deposit amount is repeated", () => {
+    const hits = findDepositSnippets([
+      {
+        page: 1,
+        text: "The security deposit will be held in an interest-bearing account, and accrued interest is credited to Tenant annually.",
+      },
+    ]);
+
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.quote).toContain("security deposit");
+    expect(hits[0]?.quote).toContain("interest-bearing account");
+  });
+
   it("finds a deposit set as one month's rent", () => {
     const hits = findDepositSnippets([
       {
