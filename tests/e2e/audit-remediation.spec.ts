@@ -134,6 +134,7 @@ async function fulfillAnalysis(route: Route) {
 
 async function enterPastedLease(page: Page, sourceText = SOURCE_TEXT) {
   await page.goto("/");
+  await page.getByLabel("Rental property state").selectOption("TX");
   await page.getByRole("tab", { name: "Paste Text" }).click();
   await page.getByLabel("Lease text to analyze").fill(sourceText);
   await page.getByRole("button", { name: "Use pasted text" }).click();
@@ -372,6 +373,7 @@ test.describe("audit remediation", () => {
 
     await page.goto("/");
     await expectNoA11yViolations(page);
+    await page.getByLabel("Rental property state").selectOption("TX");
     await page.getByRole("tab", { name: "Paste Text" }).click();
     await page.getByLabel("Lease text to analyze").fill(SOURCE_TEXT);
     await page.getByRole("button", { name: "Use pasted text" }).click();
