@@ -12,6 +12,7 @@ export function stateLawMarkdown(
   stateName: string,
   findings: readonly StateLawFinding[],
   coverage: readonly StateLawTopicCoverage[],
+  verified?: (finding: StateLawFinding) => boolean,
 ): string[] {
   const lines = [`## ${stateName} renter check`, ""];
   if (!findings.length) lines.push("- No state-law findings for the extracted lease text.");
@@ -21,7 +22,9 @@ export function stateLawMarkdown(
       `- **${stateLawTopicLabel(finding.topic)} · ${outcome}**`,
       `  - ${escapeText(finding.summary)}`,
       `  - ${escapeText(finding.question)}`,
-      `  - Lease excerpt (p. ${finding.page}): “${escapeText(finding.excerpt)}”`,
+      verified && !verified(finding)
+        ? "  - Exact passage unavailable."
+        : `  - Lease excerpt (p. ${finding.page}): “${escapeText(finding.excerpt)}”`,
       `  - Official sources: ${finding.sources.map(link).join(", ")}`,
       `  - Sources checked ${finding.verifiedOn}`,
     );

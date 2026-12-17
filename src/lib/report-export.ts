@@ -1,30 +1,30 @@
-import type { BeforeYouSignReport } from "@/lib/analysis/schema";
+import type { BeforeYouSignReport, EvidenceRef, LeaseFact } from "@/lib/analysis/schema";
 import { rankedClauses } from "@/lib/analysis/schema";
-import type { GroundedEvidenceRef } from "@/lib/evidence/types";
-import type { AnalysisMode, DocumentExtraction } from "@/lib/analysis/pipeline/types";
+import type { AnalysisSuccessResponse, DocumentExtraction } from "@/lib/analysis/pipeline/types";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
-import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
+import type { StateLawFinding } from "@/lib/legal-reference/state-law-model";
 import { stateLawMarkdown } from "@/lib/legal-reference/state-law-markdown";
-import { extractionWarning, FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
+import { FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
 import { displayFindingProvenance, displayReviewPriority, displaySeverity } from "@/lib/display-labels";
 import { formatAnalysisModeLabel } from "@/lib/analysis-mode-labels";
-import { isClickableGroundedEvidence } from "@/lib/analysis/evidence-click";
-import { getStateGuidanceStatus, getStateName, type StateCode, type StateGuidanceStatus } from "@/lib/jurisdiction/states";
+import { isClickableGroundedEvidence, type ClickableGroundedEvidence } from "@/lib/analysis/evidence-click";
+import { resolveVerifiedEvidence } from "@/lib/evidence/resolve-verified-evidence";
+import { getStateGuidanceStatus, getStateName } from "@/lib/jurisdiction/states";
+import { buildReview, factValue, stateEvidence, type ReviewQuestion } from "@/lib/review";
+import { reviewWarnings } from "@/lib/review-warnings";
+
+export type ReviewExportInput = {
+  report: BeforeYouSignReport;
+  questions?: ReviewQuestion[];
+  extraction?: DocumentExtraction;
+  texasRenterFindings: TexasRenterFinding[];
+} & Partial<Pick<AnalysisSuccessResponse, "aiEvidence" | "extractedPages" | "evidenceIndex" |
+  "stateLawFindings" | "stateLawCoverage" | "fileName" | "mode" | "aiStatus" | "reportError" |
+  "deterministicRiskBand" | "deterministicRiskReasons" | "stateCode" | "stateGuidance">>;
 
 function safeText(value: string | null | undefined): string {
   if (value == null) return "";
   return String(value);
-}
-
-function formatEvidence(ev: { page: number; quote: string; evidenceId: string }): string {
-  const page = `p. ${ev.page}`;
-  const id = ` [${ev.evidenceId}]`;
-  const quote = safeText(ev.quote).replace(/\s+/g, " ").trim().slice(0, 160);
-  return `${page}${id}: "${quote}"`;
-}
-
-function formatModeLabel(mode: AnalysisMode | undefined): string {
-  return formatAnalysisModeLabel(mode);
 }
 
 export function escapeMd(value: string): string {
@@ -42,34 +42,94 @@ export function sanitizeExportFilename(fileName: string): string {
   return base.length > 0 ? `${base}-report.md` : "beforeyousign-report.md";
 }
 
-export function buildReportMarkdown(input: {
-  report: BeforeYouSignReport;
-  aiEvidence?: GroundedEvidenceRef[];
-  extraction?: DocumentExtraction;
-  texasRenterFindings: TexasRenterFinding[];
-  stateLawFindings?: StateLawFinding[];
-  stateLawCoverage?: StateLawTopicCoverage[];
-  fileName?: string;
-  mode?: AnalysisMode;
-  deterministicRiskBand?: "low" | "medium" | "high";
-  deterministicRiskReasons?: string[];
-  stateCode?: StateCode;
-  stateGuidance?: StateGuidanceStatus;
-}): string {
-  const {
-    report,
-    aiEvidence,
-    extraction,
-    texasRenterFindings,
-    stateLawFindings = [],
-    stateLawCoverage,
-    fileName,
-    mode,
-    deterministicRiskBand,
-    deterministicRiskReasons,
-    stateCode = "TX",
-    stateGuidance = getStateGuidanceStatus(stateCode),
-  } = input;
+/** Apply the workspace's source checks to both downloads, including mixed-validity citations. */
+export function markdownReview(input: ReviewExportInput, reviewed?: ReadonlySet<string>) {
+  const { report, extraction, stateCode = "TX", stateLawCoverage, stateLawFindings = [],
+    texasRenterFindings, extractedPages, evidenceIndex, stateGuidance = getStateGuidanceStatus(stateCode) } = input;
+  function verified(ref: EvidenceRef): ref is ClickableGroundedEvidence {
+    if (extractedPages) return Boolean(resolveVerifiedEvidence(ref, extractedPages, evidenceIndex));
+    // Older standalone callers may have no extracted text for a second check.
+    if (!isClickableGroundedEvidence(ref)) return false;
+    if (!evidenceIndex) return true;
+    const entry = evidenceIndex[ref.evidenceId];
+    return entry?.page === ref.page && entry.startIndex === ref.startIndex &&
+      entry.endIndex === ref.endIndex && entry.quote === ref.quote;
+  }
+  const stateVerified = (finding: StateLawFinding | TexasRenterFinding) =>
+    (!extractedPages && !evidenceIndex) || verified(stateEvidence(finding));
+
+  function sources(refs: EvidenceRef[] = []) {
+    if (!refs.length) return ["  - No verified passage linked."];
+    const valid = refs.filter(verified);
+    const lines = valid.map(ref => "  - Source: p. " + ref.page + " [" + escapeMd(ref.evidenceId) +
+      ']: "' + escapeMd(ref.quote.replace(/\s+/g, " ").trim()) + '"');
+    if (valid.length !== refs.length) lines.push("  - Source unavailable for part or all of this finding. Check the original wording.");
+    return lines;
+  }
+  function facts(rows: LeaseFact[]) {
+    if (!rows.length) return ["- None listed in this report.", ""];
+    return [...rows.flatMap(row => [
+      "- **" + escapeMd(row.label) + ":** " + escapeMd(factValue(row)),
+      ...(row.timing ? ["  - Timing: " + row.timing] : []),
+      ...(row.condition ? ["  - " + escapeMd(row.condition)] : []),
+      ...sources(row.evidence),
+    ]), ""];
+  }
+
+  const questions = input.questions ?? (extractedPages
+    ? buildReview({ ...input, extractedPages, stateCode }).questions
+    : report.questionsToAsk.map(text => ({
+      text, refs: report.review?.clauses.filter(clause => clause.question.trim() === text).flatMap(clause => clause.evidence) ?? [],
+    })));
+  const questionLines = ["## Questions to ask", ""];
+  questions.forEach(({ text, refs }, i) => {
+    const check = reviewed ? (reviewed.has(text) ? "[x] " : "[ ] ") : "";
+    questionLines.push((i + 1) + ". " + check + escapeMd(text));
+    for (const ref of refs.filter(verified)) {
+      questionLines.push("   - Page " + ref.page + " — " + escapeMd(ref.quote.replace(/\s+/g, " ")));
+    }
+  });
+  if (!questions.length) questionLines.push("- None listed in this report.");
+  questionLines.push("");
+
+  const references = [...report.moneyAndFees, ...report.deadlinesAndNotice,
+    ...report.potentialRedFlags, ...(report.review?.clauses ?? [])];
+  const unavailable = references.some(row => row.evidence?.some(ref => !verified(ref))) ||
+    questions.some(({ refs }) => refs.some(ref => !verified(ref))) ||
+    input.aiEvidence?.some(ref => !verified(ref)) ||
+    (stateLawCoverage ? stateLawFindings : texasRenterFindings).some(f => !stateVerified(f));
+  const warnings = reviewWarnings({ ...input, stateCode, document: extraction ? { extraction } : undefined }, unavailable)
+    .flatMap(message => [escapeMd(message), ""]);
+  const factLines = ["## Money and fees", "", ...facts(report.moneyAndFees),
+    "## Deadlines and notices", "", ...facts(report.deadlinesAndNotice)];
+
+  const stateLines: string[] = [];
+  if (stateLawCoverage) {
+    stateLines.push(...stateLawMarkdown(getStateName(stateCode), stateLawFindings, stateLawCoverage, stateVerified));
+  } else if (stateCode === "TX" && stateGuidance === "supported") {
+    stateLines.push("## Texas renter check", "");
+    if (!texasRenterFindings.length) stateLines.push("- No Texas renter check topics were matched in this lease.");
+    for (const f of texasRenterFindings) {
+      stateLines.push("- **" + escapeMd(f.topicLabel) + "**", "  - " + escapeMd(f.questionToAsk));
+      stateLines.push(stateVerified(f)
+        ? '  - Lease quote (p. ' + f.page + '): "' + escapeMd(f.leaseQuote.replace(/\s+/g, " ").trim()) + '"'
+        : "  - Exact passage unavailable.");
+      if (f.sourceUrl) stateLines.push("  - Source: " + escapeMd(f.sourceTitle ?? f.sourceUrl));
+      if (f.sourceReviewedAt) stateLines.push("  - Source last reviewed: " + escapeMd(f.sourceReviewedAt));
+      if (f.sourceFreshnessWarning) stateLines.push("  - " + escapeMd(f.sourceFreshnessWarning));
+    }
+  } else {
+    stateLines.push("## State-specific guidance", "",
+      "- State-specific renter guidance is not currently available for " + getStateName(stateCode) +
+      ". This is a general lease review only.");
+  }
+  stateLines.push("");
+  return { questionLines, factLines, stateLines, warnings, verified, sources };
+}
+
+export function buildReportMarkdown(input: ReviewExportInput): string {
+  const { report, aiEvidence, fileName, mode, deterministicRiskBand, deterministicRiskReasons } = input;
+  const { questionLines, factLines, stateLines, warnings, verified, sources } = markdownReview(input);
   const lines: string[] = [
     "# BeforeYouSign: Lease analysis report",
     "",
@@ -81,16 +141,14 @@ export function buildReportMarkdown(input: {
     lines.push(`**Lease:** ${escapeMd(fileName.trim())}`, "");
   }
 
-  lines.push(`**Analysis mode:** ${formatModeLabel(mode)}`, "");
+  lines.push(`**Analysis mode:** ${formatAnalysisModeLabel(mode)}`, "");
 
-  const warning = extractionWarning(extraction);
-  if (warning) lines.push(`**Extraction limits:** ${warning}`, "");
+  lines.push(...warnings);
 
   if (report.review) {
     const review = report.review;
     lines.push("## Your lease at a glance", "", review.reviewed + " of " + review.total + " text passages reviewed.", "");
-    if (review.incompletePages.length) lines.push("Review gaps on pages " + review.incompletePages.join(", "), "");
-    for (const clause of rankedClauses(review).slice(0, 3)) {
+    for (const clause of rankedClauses(review).filter(c => c.evidence.length && c.evidence.every(verified)).slice(0, 3)) {
       lines.push("- " + escapeMd(clause.title) + " (see item " + (review.clauses.indexOf(clause) + 1) + ")");
     }
     lines.push("", "## Clause walkthrough", "");
@@ -98,7 +156,9 @@ export function buildReportMarkdown(input: {
       lines.push("### " + (i + 1) + ". " + escapeMd(clause.title) + " (" + clause.priority + ")", "",
         escapeMd(clause.meaning), "", "**Why it matters**", "", escapeMd(clause.impact), "");
       if (clause.question) lines.push("**What to ask**", "", escapeMd(clause.question), "");
-      for (const ref of clause.evidence.filter(isClickableGroundedEvidence)) {
+      const valid = clause.evidence.filter(verified);
+      if (valid.length !== clause.evidence.length) lines.push("Source unavailable for part or all of this finding. Check the original wording.", "");
+      for (const ref of valid) {
         lines.push("Page " + ref.page + (ref.section ? " · Section " + escapeMd(ref.section) : ""), "",
           "> " + escapeMd(ref.quote).replaceAll("\n", "\n> "), "");
       }
@@ -127,41 +187,17 @@ export function buildReportMarkdown(input: {
     }
   }
 
-  if (aiEvidence?.length) {
+  const excerpts = aiEvidence?.filter(verified);
+  if (excerpts?.length) {
     lines.push("## AI-selected lease excerpts", "");
-    for (const evidence of aiEvidence) {
-      if (!isClickableGroundedEvidence(evidence)) continue;
+    for (const evidence of excerpts) {
       const runs = evidence.quote.match(/`+/g) ?? [];
       const fence = "`".repeat(Math.max(2, ...runs.map((run) => run.length)) + 1);
       lines.push(`Page ${evidence.page} [${evidence.evidenceId}]`, "", fence, evidence.quote, fence, "");
     }
   }
 
-  lines.push("## Money and fees", "");
-  if (report.moneyAndFees.length) {
-    report.moneyAndFees.forEach((row) => {
-      lines.push(`- **${escapeMd(safeText(row.label))}:** ${escapeMd(safeText(row.value))}`);
-      row.evidence
-        ?.filter(isClickableGroundedEvidence)
-        .forEach((ev) => lines.push(`  - Source: ${formatEvidence(ev)}`));
-    });
-  } else {
-    lines.push("- None listed in this report.");
-  }
-  lines.push("");
-
-  lines.push("## Deadlines and notices", "");
-  if (report.deadlinesAndNotice.length) {
-    report.deadlinesAndNotice.forEach((row) => {
-      lines.push(`- **${escapeMd(safeText(row.label))}:** ${escapeMd(safeText(row.value))}`);
-      row.evidence
-        ?.filter(isClickableGroundedEvidence)
-        .forEach((ev) => lines.push(`  - Source: ${formatEvidence(ev)}`));
-    });
-  } else {
-    lines.push("- None listed in this report.");
-  }
-  lines.push("");
+  lines.push(...factLines);
 
   lines.push("## Responsibilities", "");
   if (report.responsibilities.length) {
@@ -178,22 +214,14 @@ export function buildReportMarkdown(input: {
       lines.push(`  - Origin: ${displayFindingProvenance(f.provenance)}`);
       if (f.explanation) lines.push(`  - ${escapeMd(safeText(f.explanation))}`);
       if (f.whyItMatters) lines.push(`  - Why it matters: ${escapeMd(safeText(f.whyItMatters))}`);
-      f.evidence
-        ?.filter(isClickableGroundedEvidence)
-        .forEach((ev) => lines.push(`  - Source: ${formatEvidence(ev)}`));
+      lines.push(...sources(f.evidence));
     });
   } else {
     lines.push("- None listed in this report.");
   }
   lines.push("");
 
-  lines.push("## Questions to ask", "");
-  if (report.questionsToAsk.length) {
-    report.questionsToAsk.forEach((q, i) => lines.push(`${i + 1}. ${escapeMd(safeText(q))}`));
-  } else {
-    lines.push("- None listed in this report.");
-  }
-  lines.push("");
+  lines.push(...questionLines);
 
   lines.push("## Next steps", "");
   if (report.nextSteps.length) {
@@ -203,33 +231,7 @@ export function buildReportMarkdown(input: {
   }
   lines.push("");
 
-  if (stateLawCoverage) {
-    lines.push(...stateLawMarkdown(getStateName(stateCode), stateLawFindings, stateLawCoverage));
-  } else if (stateGuidance === "supported") {
-    lines.push(`## ${getStateName(stateCode)} renter check`, "");
-    if (texasRenterFindings.length) {
-      texasRenterFindings.forEach((f) => {
-        lines.push(`- **${escapeMd(safeText(f.topicLabel))}**`);
-        lines.push(`  - ${escapeMd(safeText(f.questionToAsk))}`);
-        lines.push(
-          `  - Lease quote (p. ${f.page}): "${escapeMd(safeText(f.leaseQuote).replace(/\s+/g, " ").trim().slice(0, 160))}"`,
-        );
-        if (f.sourceUrl) {
-          lines.push(`  - Source: ${escapeMd(f.sourceTitle ?? f.sourceUrl)}`);
-        }
-        if (f.sourceReviewedAt) lines.push(`  - Source last reviewed: ${escapeMd(f.sourceReviewedAt)}`);
-        if (f.sourceFreshnessWarning) lines.push(`  - ${escapeMd(f.sourceFreshnessWarning)}`);
-      });
-    } else {
-      lines.push(`- No ${getStateName(stateCode)} renter check topics were matched in this lease.`);
-    }
-  } else {
-    lines.push("## State-specific guidance", "");
-    lines.push(
-      `- State-specific renter guidance is not currently available for ${getStateName(stateCode)}. This report contains general lease review only.`,
-    );
-  }
-  lines.push("");
+  lines.push(...stateLines);
 
   lines.push("## Missing or unclear", "");
   if (report.missingOrUnclear.length) {
