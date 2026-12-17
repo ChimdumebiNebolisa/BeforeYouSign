@@ -253,6 +253,11 @@ export async function parseAnalysisInput(request: Request): Promise<
       };
     }
 
+    const allowAi = (parsed as { allowAi?: unknown }).allowAi;
+    if (allowAi !== undefined && typeof allowAi !== "boolean") {
+      return { ok: false, problem: createAnalysisProblem("invalid_input", "AI review selection must be a boolean.") };
+    }
+
     const fileNameField = (parsed as { fileName?: unknown }).fileName;
     const fileName =
       typeof fileNameField === "string" && fileNameField.trim().length > 0
@@ -261,7 +266,7 @@ export async function parseAnalysisInput(request: Request): Promise<
 
     return {
       ok: true,
-      input: { kind: "text", leaseText: normalizedText, fileName, stateCode },
+      input: { kind: "text", leaseText: normalizedText, fileName, stateCode, ...(allowAi === undefined ? {} : { allowAi }) },
       fileSizeBytes: Buffer.byteLength(normalizedText, "utf8"),
     };
   }
@@ -292,6 +297,11 @@ export async function parseAnalysisInput(request: Request): Promise<
       ok: false,
       problem: createAnalysisProblem("invalid_input", "Invalid multipart form body."),
     };
+  }
+  const aiSelection = formData.getAll("allowAi");
+  const [allowAi] = aiSelection;
+  if (aiSelection.length > 1 || (allowAi !== undefined && allowAi !== "true" && allowAi !== "false")) {
+    return { ok: false, problem: createAnalysisProblem("invalid_input", "Invalid AI review selection.") };
   }
   const file = formData.get("file");
 
@@ -350,7 +360,7 @@ export async function parseAnalysisInput(request: Request): Promise<
 
   return {
     ok: true,
-    input: { kind: "pdf", bytes, fileName, contentType, stateCode },
+    input: { kind: "pdf", bytes, fileName, contentType, stateCode, ...(allowAi === undefined ? {} : { allowAi: allowAi === "true" }) },
     fileSizeBytes: file.size,
   };
 }

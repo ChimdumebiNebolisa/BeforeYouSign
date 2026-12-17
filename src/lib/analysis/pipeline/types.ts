@@ -2,12 +2,18 @@ import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { RuleBasedFinding } from "@/lib/analysis/rules";
 import type { DeterministicLeaseRisk } from "@/lib/analysis/scoring";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
+import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
+import type { GroundedEvidenceRef } from "@/lib/evidence/types";
 import type { EvidenceIndex } from "@/lib/evidence/index";
 import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
 import type { AnalysisStage } from "@/lib/analysis/pipeline/stages";
 import type { StateCode, StateGuidanceStatus } from "@/lib/jurisdiction/states";
 
 export type AnalysisMode = "model_grounded" | "rules_only";
+
+export type AiReviewStatus =
+  | "excerpts_selected" | "no_excerpts" | "unavailable" | "capacity"
+  | "request_size" | "network" | "response" | "json_parse" | "invalid_selection";
 
 export type GroundingSummary = {
   materialClaims: number;
@@ -25,6 +31,7 @@ export type DocumentExtraction = {
   totalChars: number;
   quality: number;
   coverageStatus: CoverageStatus;
+  unreadablePages?: number[];
 };
 
 export type NormalizedDocument = {
@@ -34,13 +41,14 @@ export type NormalizedDocument = {
 };
 
 export type AnalysisInput =
-  | { kind: "text"; leaseText: string; fileName: string; stateCode: StateCode }
+  | { kind: "text"; leaseText: string; fileName: string; stateCode: StateCode; allowAi?: boolean }
   | {
       kind: "pdf";
       bytes: ArrayBuffer;
       fileName: string;
       contentType: string | null;
       stateCode: StateCode;
+      allowAi?: boolean;
     };
 
 export type DeterministicAnalysis = {
@@ -54,6 +62,8 @@ export type DeterministicAnalysis = {
   ruleBasedFindings: RuleBasedFinding[];
   unclearLeasePhrases: { page: number; quote: string }[];
   texasRenterFindings: TexasRenterFinding[];
+  stateLawFindings: StateLawFinding[];
+  stateLawCoverage: StateLawTopicCoverage[];
   deterministicRisk: DeterministicLeaseRisk;
   fullLeaseText: string;
 };
@@ -84,12 +94,16 @@ export type AnalysisSuccessResponse = {
   ruleBasedFindings: RuleBasedFinding[];
   unclearLeasePhrases: DeterministicAnalysis["unclearLeasePhrases"];
   texasRenterFindings: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
+  stateLawCoverage?: StateLawTopicCoverage[];
   deterministicRiskScore: number;
   deterministicRiskBand: DeterministicLeaseRisk["band"];
   deterministicRiskReasons: string[];
   report: BeforeYouSignReport | null;
   reportError: string | null;
   groundingSummary?: GroundingSummary;
+  aiEvidence?: GroundedEvidenceRef[];
+  aiStatus?: AiReviewStatus;
   evidenceIndex?: EvidenceIndex;
 };
 
@@ -115,14 +129,18 @@ export type AnalysisEngineResult = {
   reportError: string | null;
   mode: AnalysisMode;
   groundingSummary?: GroundingSummary;
-  groundingRejectionCounts?: Record<string, number>;
+  aiEvidence?: GroundedEvidenceRef[];
+  aiStatus?: AiReviewStatus;
   evidenceIndex?: EvidenceIndex;
   texasRenterFindings?: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
 };
 
 export type AnalysisEngine = (input: {
   document: NormalizedDocument;
   deterministic: DeterministicAnalysis;
+  allowAi?: boolean;
+  signal?: AbortSignal;
 }) => Promise<AnalysisEngineResult>;
 
 export type PdfExtractor = (

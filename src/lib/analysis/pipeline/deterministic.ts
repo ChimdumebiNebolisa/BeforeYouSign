@@ -11,6 +11,7 @@ import {
 } from "@/lib/analysis/rules";
 import { computeDeterministicLeaseRisk } from "@/lib/analysis/scoring";
 import { scanTexasRenterTopics } from "@/lib/legal-reference/texas-renter-scan";
+import { getStateLawCoverage, scanStateLaw } from "@/lib/legal-reference/state-law-review";
 import type { DeterministicAnalysis } from "@/lib/analysis/pipeline/types";
 import type { StateCode } from "@/lib/jurisdiction/states";
 import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
@@ -36,7 +37,10 @@ export function runDeterministicAnalysis(
     utilities: utilitiesSnippets,
   });
   const unclearLeasePhrases = findUnclearLeasePhrases(pages);
-  const texasRenterFindings = stateCode === "TX" ? scanTexasRenterTopics(pages) : [];
+  const now = Date.now();
+  const texasRenterFindings = stateCode === "TX" ? scanTexasRenterTopics(pages, now) : [];
+  const stateLawCoverage = getStateLawCoverage(stateCode, now);
+  const stateLawFindings = scanStateLaw(stateCode, pages, now);
   const fullLeaseText = pages.map((p) => p.text).join("\n\n");
   const deterministicRisk = computeDeterministicLeaseRisk({
     fullText: fullLeaseText,
@@ -55,6 +59,8 @@ export function runDeterministicAnalysis(
     ruleBasedFindings,
     unclearLeasePhrases,
     texasRenterFindings,
+    stateLawCoverage,
+    stateLawFindings,
     deterministicRisk,
     fullLeaseText,
   };

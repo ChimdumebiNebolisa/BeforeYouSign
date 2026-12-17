@@ -24,7 +24,8 @@ export type AnalysisProblemCode =
   | "extraction_failed"
   | "extraction_empty"
   | "rate_limited"
-  | "analysis_failed";
+  | "analysis_failed"
+  | "analysis_unavailable";
 
 export type AnalysisProblem = {
   code: AnalysisProblemCode;
@@ -54,6 +55,8 @@ export function createAnalysisProblem(
         return 422;
       case "rate_limited":
         return 429;
+      case "analysis_unavailable":
+        return 503;
       default:
         return 500;
     }

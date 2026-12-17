@@ -20,11 +20,11 @@ The product's defining mechanism is evidence traceability: grounded guidance lin
 
 ## Operating Context
 
-The journey runs in one browser session: select a rental-property state, add a lease, confirm the document and jurisdiction, wait for synchronous hybrid analysis, review the report and extracted text, and download a Markdown report or question checklist. Reports are not persisted across refreshes. The current deployment is a protected, limited-user demonstration; it is not approved for unrestricted public AI traffic.
+The journey runs in one browser session: select a rental-property state, add a lease, confirm the document and jurisdiction, wait for synchronous hybrid analysis, review the report and extracted text, and download a Markdown report or question checklist. Reports are not persisted across refreshes. Public AI release is subject to the [launch checks](docs/PUBLIC_AI_RELEASE.md).
 
 ## Capabilities and Constraints
 
-- `POST /api/analyze` uses OpenAI to propose candidate lease claims when configured. The server presents a model claim only after deterministic evidence, category, numeric/date, semantic, and polarity checks pass.
+- After consent and spend reservation, OpenAI selects lease excerpt IDs. The server verifies the exact page and text span before publishing the original wording.
 - Deterministic clause scanning, review-priority scoring, and the complete rule-only report remain authoritative and are returned when AI is disabled, unavailable, invalid, or unsupported by the cited source.
 - Inputs are PDF upload, pasted text, and bundled samples. PDF analysis uses embedded text extraction and does not perform OCR.
 - Texas has statewide renter-reference checks. Other states receive general lease review with an explicit disclosure.

@@ -109,8 +109,9 @@ describe("runAnalysisPipeline", () => {
     expect(response.ok).toBe(true);
     if (response.ok) {
       expect(response.stateCode).toBe("CA");
-      expect(response.stateGuidance).toBe("general_only");
+      expect(response.stateGuidance).toBe("supported");
       expect(response.texasRenterFindings).toEqual([]);
+      expect(response.stateLawCoverage).toHaveLength(6);
     }
   });
 

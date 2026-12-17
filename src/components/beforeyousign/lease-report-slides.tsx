@@ -124,6 +124,7 @@ function InlineEvidence({
   originLabel,
   evidenceSourceLabel,
   expanded,
+  fullQuote = false,
   onExpandedChange,
   onOpenEvidence,
 }: {
@@ -133,6 +134,7 @@ function InlineEvidence({
   originLabel: string;
   evidenceSourceLabel?: EvidenceSourceLabel;
   expanded: boolean;
+  fullQuote?: boolean;
   onExpandedChange: (expanded: boolean) => void;
   onOpenEvidence: (target: EvidenceNavigationTarget) => void;
 }) {
@@ -151,7 +153,7 @@ function InlineEvidence({
       </button>
       <p className={["text-[11px] leading-relaxed text-muted-foreground", expanded ? "block" : "hidden sm:block"].join(" ")}>
         <span className="font-semibold text-foreground">{evidenceLabel(evidence.page, evidenceSourceLabel)}</span>
-        <q className="text-muted-foreground">{trimQuote(evidence.quote, 220)}</q>
+        <q className="text-muted-foreground">{fullQuote ? evidence.quote : trimQuote(evidence.quote, 220)}</q>
       </p>
       <button
         id={returnFocusId}
@@ -267,6 +269,7 @@ export function SummarySection({
 
 export function RedFlagsSection({
   report,
+  aiEvidence,
   expandedFlagEvidence,
   setExpandedFlagEvidence,
   selectedFindingId,
@@ -276,6 +279,7 @@ export function RedFlagsSection({
   setExpandedInlineEvidence,
 }: {
   report: BeforeYouSignReport;
+  aiEvidence?: EvidenceRef[];
   expandedFlagEvidence: Record<string, boolean>;
   setExpandedFlagEvidence: Dispatch<SetStateAction<Record<string, boolean>>>;
   selectedFindingId?: string | null;
@@ -381,6 +385,32 @@ export function RedFlagsSection({
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">No major issues were clearly identified in this lease text.</p>
       )}
+      {aiEvidence?.length ? (
+        <div className="mt-4 border-t border-border/70 pt-4">
+          <h4 className="text-sm font-semibold">AI-selected lease excerpts</h4>
+          <ul className="space-y-3">
+            {aiEvidence.map((evidence) => {
+              const returnFocusId = `report-ai-${evidence.evidenceId}`;
+              return (
+                <li key={returnFocusId}>
+                  <InlineEvidence
+                    evidence={evidence}
+                    returnFocusId={returnFocusId}
+                    originLabel={`AI-selected excerpt on page ${evidence.page}`}
+                    evidenceSourceLabel={evidenceSourceLabel}
+                    expanded={expandedInlineEvidence[returnFocusId] ?? false}
+                    fullQuote
+                    onExpandedChange={(expanded) => {
+                      setExpandedInlineEvidence((previous) => ({ ...previous, [returnFocusId]: expanded }));
+                    }}
+                    onOpenEvidence={onOpenEvidence}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

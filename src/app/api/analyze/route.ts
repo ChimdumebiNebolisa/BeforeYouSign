@@ -32,8 +32,9 @@ export async function POST(request: Request) {
 
   return NextResponse.json(response, {
     status: httpStatus,
-    ...(retryAfterSeconds !== undefined
-      ? { headers: { "Retry-After": String(retryAfterSeconds) } }
-      : {}),
+    headers: {
+      "Cache-Control": "no-store",
+      ...(retryAfterSeconds === undefined ? {} : { "Retry-After": String(retryAfterSeconds) }),
+    },
   });
 }

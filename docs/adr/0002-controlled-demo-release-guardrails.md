@@ -1,6 +1,6 @@
 # Use process-local guardrails for the controlled AI demo
 
-**Status:** Accepted — 2026-10-03
+**Status:** Superseded by the [public AI release runbook](../PUBLIC_AI_RELEASE.md). Accepted for the controlled demo on 2026-10-03.
 
 BeforeYouSign is currently an access-restricted, low-volume demonstration rather than an unrestricted public service. The application therefore combines hosting-layer access protection with process-local controls: at most five analysis attempts per trusted client in ten minutes, at most thirty attempts per server instance per hour, four concurrent analyses globally, and one concurrent analysis per trusted client. Rate-limit responses use the existing `rate_limited` error shape and include a computed `Retry-After` value.
 

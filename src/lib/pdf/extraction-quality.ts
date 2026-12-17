@@ -10,6 +10,7 @@ export type ExtractionQuality = {
   quality: number;
   coverageStatus: CoverageStatus;
   likelyScanned: boolean;
+  unreadablePages: number[];
 };
 
 export function assessExtractionQuality(pages: ExtractedTextPage[]): ExtractionQuality {
@@ -19,8 +20,8 @@ export function assessExtractionQuality(pages: ExtractedTextPage[]): ExtractionQ
     (sum, p) => sum + p.text.replace(/\s+/g, "").length,
     0,
   );
-  const emptyPages = pages.filter((p) => p.text.trim().length === 0).length;
-  const emptyPageRatio = emptyPages / pageCount;
+  const unreadablePages = pages.filter((p) => !p.text.trim()).map((p) => p.page);
+  const emptyPageRatio = unreadablePages.length / pageCount;
   const avgCharsPerPage = totalChars / pageCount;
 
   let quality = Math.min(1, nonWhitespaceChars / Math.max(1, pageCount * 500));
@@ -34,8 +35,10 @@ export function assessExtractionQuality(pages: ExtractedTextPage[]): ExtractionQ
   const likelyScanned = avgCharsPerPage < ANALYSIS_LIMITS.lowExtractionCharThreshold;
 
   let coverageStatus: CoverageStatus = "complete";
-  if (likelyScanned || quality < ANALYSIS_LIMITS.partialCoverageQualityThreshold) {
-    coverageStatus = totalChars > 0 ? "partial" : "unreadable";
+  if (nonWhitespaceChars === 0) {
+    coverageStatus = "unreadable";
+  } else if (unreadablePages.length || likelyScanned || quality < ANALYSIS_LIMITS.partialCoverageQualityThreshold) {
+    coverageStatus = "partial";
   }
 
   return {
@@ -46,6 +49,7 @@ export function assessExtractionQuality(pages: ExtractedTextPage[]): ExtractionQ
     quality,
     coverageStatus,
     likelyScanned,
+    unreadablePages,
   };
 }
 
@@ -60,5 +64,6 @@ export function toDocumentExtraction(
     totalChars: quality.totalChars,
     quality: quality.quality,
     coverageStatus: quality.coverageStatus,
+    ...(quality.unreadablePages.length > 0 ? { unreadablePages: quality.unreadablePages } : {}),
   };
 }

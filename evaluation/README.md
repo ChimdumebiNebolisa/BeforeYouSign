@@ -1,6 +1,6 @@
 # BeforeYouSign Evaluation Harness
 
-Deterministic evaluation runs offline in CI. The product can call OpenAI for candidate claims, but CI never requires a live provider: provider behavior is mocked and every emitted model claim is evaluated by the deterministic grounding layer.
+Deterministic evaluation runs offline in CI. CI uses mocked provider responses. The live release evaluation uses synthetic leases and a dedicated staging key.
 
 ## Fixture classes
 
@@ -14,15 +14,15 @@ See `evaluation/schema/annotation.schema.json`. Every fixture declares expected 
 ## Commands
 
 - `npm run evaluate` — deterministic fallback evaluation; compares against the committed baseline without writing it
-- `npm run evaluate:model` — opt-in live `gpt-6-luna` evaluation; runs five synthetic fixtures three times and requires zero unsupported accepted claims plus at least 80% annotated-claim recall
+- `npm run evaluate:model` — opt-in live `gpt-6-luna` evaluation; runs five synthetic fixtures three times and makes one additional token-count request and requires zero unsupported published excerpts plus at least 80% annotated-excerpt recall
 - Update the baseline only through an explicit reviewed change to `evaluation/baselines/deterministic-v1.json`
 - `npm test` — unit/property tests including provider schema drift, prompt injection, unsupported citations, altered facts, grounding, fallback, and evidence registry
 
 ## Release gates
 
-- 100% grounding rate for emitted material claims in deterministic and model-grounded modes
+- Every published AI-selected excerpt matches an exact extracted page span
 - 0 unsupported emitted findings
-- Live model release check: 0 unsupported accepted claims and at least 80% aggregate recall across three runs
+- Live model release check: 0 unsupported published excerpts and at least 80% aggregate recall across three runs
 - 100% expected-value accuracy for annotated rent and deposit amounts
 - 100% rule-category and Texas-topic precision and recall
 - 100% annotated-span recall at 0.5 or greater same-page/category overlap

@@ -32,18 +32,12 @@ function textSnippet(text: string, maxChars: number): string {
 }
 
 export function IntakeDocumentPreview({ intake }: { intake: IntakeDocumentPreviewIntake }) {
-  const [pdfPageCount, setPdfPageCount] = useState<number | null | undefined>(undefined);
+  const [pageCountResult, setPageCountResult] = useState<{ file: File; count: number | null }>();
+  const file = intake.kind === "upload" && isPdfFile(intake.file) ? intake.file : undefined;
+  const pdfPageCount = pageCountResult?.file === file ? pageCountResult?.count : undefined;
 
   useEffect(() => {
-    if (intake.kind !== "upload") {
-      setPdfPageCount(undefined);
-      return;
-    }
-    const file = intake.file;
-    if (!isPdfFile(file)) {
-      setPdfPageCount(undefined);
-      return;
-    }
+    if (!file) return;
 
     let cancelled = false;
     void (async () => {
@@ -51,16 +45,16 @@ export function IntakeDocumentPreview({ intake }: { intake: IntakeDocumentPrevie
         const buf = await file.arrayBuffer();
         const { PDFDocument } = await import("pdf-lib");
         const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
-        if (!cancelled) setPdfPageCount(doc.getPageCount());
+        if (!cancelled) setPageCountResult({ file, count: doc.getPageCount() });
       } catch {
-        if (!cancelled) setPdfPageCount(null);
+        if (!cancelled) setPageCountResult({ file, count: null });
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [intake]);
+  }, [file]);
 
   const title = fileLabel(intake);
   const metaLine =

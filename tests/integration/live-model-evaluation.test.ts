@@ -1,103 +1,80 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import { evaluateModelClaimSupport } from "@/lib/analysis/ground-model-claims";
-import { parseModelLeaseCandidate } from "@/lib/analysis/model-candidate-schema";
-import { runOpenAiLeaseClaims } from "@/lib/analysis/openai-report";
+import { selectModelEvidence } from "@/lib/analysis/ground-model-claims";
+import { parseModelEvidenceIds } from "@/lib/analysis/model-candidate-schema";
+import { reserveAiReview } from "@/lib/analysis/shared-admission";
+import {
+  buildLeaseEvidenceRequest,
+  MAX_OPENAI_REQUEST_BYTES,
+  requestLeaseEvidence,
+} from "@/lib/analysis/openai-report";
+import { createEvidenceRegistry } from "@/lib/evidence/registry";
 
 const LIVE_FIXTURES = [
-  {
-    id: "rent",
-    quote: "Tenant shall pay monthly rent of $1,450 on the first day of each month.",
-    expected: { kind: "money", category: "fees" },
-  },
-  {
-    id: "deposit",
-    quote: "Tenant shall pay a refundable security deposit of $900 before move-in.",
-    expected: { kind: "money", category: "fees" },
-  },
-  {
-    id: "notice",
-    quote: "Tenant must give 30 days written notice before moving out.",
-    expected: { kind: "deadline", category: "notice" },
-  },
-  {
-    id: "electricity",
-    quote: "Resident is responsible for electric service and must place it in the resident's name.",
-    expected: { kind: "concern", category: "utilities" },
-  },
-  {
-    id: "pet-approval",
-    quote: "Tenant must obtain the landlord's written consent before keeping an animal.",
-    expected: { kind: "concern", category: "pets" },
-  },
-] as const;
+  "Tenant shall pay monthly rent of $1,450 on the first day of each month.",
+  "Tenant shall pay a refundable security deposit of $900 before move-in.",
+  "Tenant must give 30 days written notice before moving out.",
+  "Resident is responsible for electric service and must place it in the resident's name.",
+  "Tenant must obtain the landlord's written consent before keeping an animal.",
+];
 
 const describeLiveModel = process.env.BYS_LIVE_MODEL_EVAL === "1" ? describe : describe.skip;
 
 describeLiveModel("live model evaluation", () => {
-  it("emits no unsupported claims and recalls at least 80% of annotated claims", async () => {
-    const apiKey = process.env.OPENAI_API_KEY?.trim();
-    expect(apiKey, "OPENAI_API_KEY is required for the opt-in live evaluation").toBeTruthy();
+  const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
 
-    let expectedClaims = 0;
-    let recalledClaims = 0;
-    const unsupportedByFixture = new Map<string, number>();
-    const unsupportedTypesByFixture = new Map<string, Set<string>>();
+  beforeAll(() => {
+    const stagingDatabase = process.env.BYS_EVAL_ADMISSION_DATABASE_URL?.trim();
+    expect(Boolean(stagingDatabase && process.env.VERCEL_ENV === "preview" &&
+      process.env.BYS_ADMISSION_DATABASE_URL === stagingDatabase), "Use npm run evaluate:model with the staging-only database URL").toBe(true);
+  });
 
+  it("keeps bounded standard-tier input within the reservation headroom", async () => {
+    expect(apiKey, "The shared OPENAI_API_KEY is required").toBeTruthy();
+    expect(await reserveAiReview(), "A staging budget reservation is required").toBe(true);
+    const evidenceCatalog = [{ id: "ev-synthetic", page: 1, text: "$,A1Ã©.".repeat(1_000) }];
+    while (Buffer.byteLength(JSON.stringify(buildLeaseEvidenceRequest(evidenceCatalog))) < MAX_OPENAI_REQUEST_BYTES - 128) {
+      evidenceCatalog[0]!.text += "$,A1Ã©.".repeat(8);
+    }
+    const { input, model, text, reasoning } = buildLeaseEvidenceRequest(evidenceCatalog);
+    expect(Buffer.byteLength(JSON.stringify(buildLeaseEvidenceRequest(evidenceCatalog)))).toBeLessThanOrEqual(MAX_OPENAI_REQUEST_BYTES);
+    const response = await fetch("https://api.openai.com/v1/responses/input_tokens", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ input, model, text, reasoning }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    expect(response.ok, "OpenAI must confirm token count for the bounded request").toBe(true);
+    const usage = await response.json() as { input_tokens: number };
+    expect(usage.input_tokens).toBeGreaterThan(0);
+    expect(usage.input_tokens).toBeLessThanOrEqual(128_000);
+  }, 25_000);
+
+  it("publishes zero unsupported excerpts and recalls at least 80% of annotated clauses", async () => {
+    expect(apiKey, "The shared OPENAI_API_KEY is required").toBeTruthy();
+    let recalled = 0;
+    let unsupported = 0;
     for (let run = 0; run < 3; run += 1) {
-      for (const fixture of LIVE_FIXTURES) {
-        expectedClaims += 1;
-        const evidenceId = `live-${fixture.id}`;
-        const result = await runOpenAiLeaseClaims({
-          apiKey: apiKey!,
-          evidenceCatalog: [{ id: evidenceId, page: 1, text: fixture.quote }],
-          ruleBasedFindings: [],
-          deterministicRisk: { score: 0, band: "low", reasons: [] },
-          texasRenterFindings: [],
-        });
-        expect(result.ok, `Provider failure for ${fixture.id} run ${run + 1}`).toBe(true);
+      for (const [index, quote] of LIVE_FIXTURES.entries()) {
+        const pages = [{ page: 1, text: "This document is a residential rental agreement.\n\n" + quote }];
+        const registry = createEvidenceRegistry(`live-fixture-${index}`, pages);
+        const evidenceCatalog = registry.chunks.map(({ id, page, text }) => ({ id, page, text }));
+        const result = await requestLeaseEvidence({ apiKey, evidenceCatalog, reserve: reserveAiReview });
+        expect(result.ok, `Provider failure for fixture ${index + 1}, run ${run + 1}`).toBe(true);
         if (!result.ok) continue;
-
-        const candidate = parseModelLeaseCandidate(result.rawCandidate);
-        expect(candidate, `Invalid candidate for ${fixture.id} run ${run + 1}`).not.toBeNull();
-        if (!candidate) continue;
-
-        const accepted = candidate.claims.filter(
-          (claim) =>
-            claim.evidenceId === evidenceId &&
-            evaluateModelClaimSupport(claim, fixture.quote).supported,
-        );
-        const expectedWasRecalled = accepted.some(
-          (claim) =>
-            claim.kind === fixture.expected.kind && claim.category === fixture.expected.category,
-        );
-        if (expectedWasRecalled) recalledClaims += 1;
-
-        const unsupportedClaims = accepted.filter(
-          (claim) =>
-            claim.kind !== fixture.expected.kind || claim.category !== fixture.expected.category,
-        );
-        if (unsupportedClaims.length > 0) {
-          unsupportedByFixture.set(
-            fixture.id,
-            (unsupportedByFixture.get(fixture.id) ?? 0) + unsupportedClaims.length,
-          );
-          const types = unsupportedTypesByFixture.get(fixture.id) ?? new Set<string>();
-          unsupportedClaims.forEach((claim) => types.add(`${claim.kind}:${claim.category}`));
-          unsupportedTypesByFixture.set(fixture.id, types);
-        }
+        const ids = parseModelEvidenceIds(result.rawCandidate);
+        expect(ids).not.toBeNull();
+        const accepted = selectModelEvidence({
+          ids: ids ?? [], catalogIds: new Set(evidenceCatalog.map(({ id }) => id)), registry, pages,
+        });
+        if (accepted.some((excerpt) => excerpt.quote === quote)) recalled += 1;
+        unsupported += accepted.filter((excerpt) => excerpt.quote !== quote).length;
       }
     }
 
-    const recall = recalledClaims / expectedClaims;
-    console.info(JSON.stringify({
-      fixtureIds: LIVE_FIXTURES.map((fixture) => fixture.id),
-      runs: 3,
-      unsupportedAcceptedClaims: [...unsupportedByFixture.values()].reduce((sum, count) => sum + count, 0),
-      unsupportedTypesByFixture: [...unsupportedTypesByFixture].map(([id, types]) => [id, [...types]]),
-      recall,
-    }));
-    expect([...unsupportedByFixture.entries()]).toEqual([]);
+    const recall = recalled / (LIVE_FIXTURES.length * 3);
+    console.info(JSON.stringify({ recall, unsupported, runs: 3 }));
+    expect(unsupported).toBe(0);
     expect(recall).toBeGreaterThanOrEqual(0.8);
   }, 180_000);
 });

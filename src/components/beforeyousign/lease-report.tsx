@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { GroundedEvidenceRef } from "@/lib/evidence/types";
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { EvidenceNavigationTarget } from "@/lib/analysis/api-schema";
 import {
@@ -21,6 +22,8 @@ import {
   TexasRenterCheckSection,
 } from "@/components/beforeyousign/lease-report-slides";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
+import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
+import { StateLawReportSection } from "@/components/beforeyousign/state-law-report-section";
 import { getStateGuidanceStatus, getStateName, type StateCode, type StateGuidanceStatus } from "@/lib/jurisdiction/states";
 
 type ReportSectionId =
@@ -42,6 +45,9 @@ type ReportSection = {
 export function LeaseReportView({
   report,
   texasRenterFindings = [],
+  stateLawFindings = [],
+  stateLawCoverage,
+  aiEvidence,
   stateCode = "TX",
   stateGuidance = getStateGuidanceStatus(stateCode),
   onOpenEvidence,
@@ -49,7 +55,10 @@ export function LeaseReportView({
   evidenceSourceLabel,
 }: {
   report: BeforeYouSignReport;
+  aiEvidence?: GroundedEvidenceRef[];
   texasRenterFindings?: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
+  stateLawCoverage?: StateLawTopicCoverage[];
   stateCode?: StateCode;
   stateGuidance?: StateGuidanceStatus;
   onOpenEvidence: (target: EvidenceNavigationTarget) => void;
@@ -97,6 +106,7 @@ export function LeaseReportView({
       label: "Terms to review",
       content: (
         <RedFlagsSection
+          aiEvidence={aiEvidence}
           report={report}
           expandedFlagEvidence={expandedFlagEvidence}
           setExpandedFlagEvidence={setExpandedFlagEvidence}
@@ -156,7 +166,13 @@ export function LeaseReportView({
     },
   ];
 
-  if (hasStateSpecificGuidance) {
+  if (stateLawCoverage) {
+    sections.push({
+      id: "state-check",
+      label: `${getStateName(stateCode)} renter check`,
+      content: <StateLawReportSection stateName={getStateName(stateCode)} findings={stateLawFindings} coverage={stateLawCoverage} onOpenEvidence={onOpenEvidence} />,
+    });
+  } else if (hasStateSpecificGuidance) {
     sections.push({
       id: "state-check",
       label: `${getStateName(stateCode)} renter check`,

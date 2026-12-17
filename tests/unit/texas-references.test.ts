@@ -50,6 +50,19 @@ describe("Texas legal reference provenance", () => {
     }
   });
 
+  it("uses valid UTC calendar dates and includes the final day", () => {
+    const source = TEXAS_RENTER_TOPIC_RECORDS.securityDeposit;
+    const review = Date.parse(source.reviewedAt);
+    const dayMs = 86_400_000;
+    expect(getTexasReferenceFreshness(source, review + 181 * dayMs - 1)).toBe("current");
+    expect(getTexasReferenceFreshness(source, review + 181 * dayMs)).toBe("stale");
+    expect(getTexasReferenceFreshness(source, review - 1)).toBe("unknown");
+    expect(getTexasReferenceFreshness({ ...source, reviewedAt: "2026-06-31" }, review + 90 * dayMs)).toBe("unknown");
+    const expiring = { ...source, effectiveThrough: source.reviewedAt };
+    expect(getTexasReferenceFreshness(expiring, review + dayMs - 1)).toBe("current");
+    expect(getTexasReferenceFreshness(expiring, review + dayMs)).toBe("stale");
+  });
+
   it("classifies stale and unknown sources without disabling the contextual note", () => {
     const now = Date.parse("2026-09-17T00:00:00Z");
     const current = TEXAS_RENTER_TOPIC_RECORDS.securityDeposit;

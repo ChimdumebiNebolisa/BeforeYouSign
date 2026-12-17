@@ -29,7 +29,7 @@ let pdfWorkerConfigured = false;
 
 type PdfParseInstance = {
   getInfo: () => Promise<{ total: number }>;
-  getText: (options: { partial: number[] }) => Promise<{ text: string }>;
+  getText: (options: { partial: number[] }) => Promise<{ getPageText: (page: number) => string }>;
   destroy: () => Promise<void>;
 };
 
@@ -122,7 +122,7 @@ export async function extractPdfTextPages(
     let totalChars = 0;
     for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
       const pageText = await parser.getText({ partial: [pageNumber] });
-      const text = normalizeLeasePageText(pageText.text);
+      const text = normalizeLeasePageText(pageText.getPageText(pageNumber));
       totalChars += text.length;
       if (totalChars > maxChars) {
         throw new PdfExtractionLimitError("too_many_chars", totalChars, maxChars);

@@ -201,23 +201,30 @@ export function isTexasContextEnabled(record: TexasRenterTopicRecord): boolean {
   return record.contextEnabled;
 }
 
+function parseReviewDate(value: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value ? timestamp : NaN;
+}
+
 export function getTexasReferenceFreshness(
-  record: TexasRenterTopicRecord,
+  record: Pick<TexasRenterTopicRecord, "contextEnabled" | "reviewedAt" | "effectiveThrough">,
   now = Date.now(),
 ): TexasReferenceFreshness {
   if (!record.contextEnabled) return "unknown";
 
-  if (record.effectiveThrough) {
-    const through = Date.parse(record.effectiveThrough);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const today = Math.floor(now / dayMs) * dayMs;
+  const reviewedAt = parseReviewDate(record.reviewedAt);
+  if (Number.isNaN(reviewedAt) || reviewedAt > today) return "unknown";
+
+  if (record.effectiveThrough !== null) {
+    const through = parseReviewDate(record.effectiveThrough);
     if (Number.isNaN(through)) return "unknown";
-    if (through < now) return "stale";
+    if (through < today) return "stale";
   }
 
-  const reviewedAt = Date.parse(record.reviewedAt);
-  if (Number.isNaN(reviewedAt) || reviewedAt > now) return "unknown";
-
-  const maxAgeMs = LEGAL_REFERENCE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-  return now - reviewedAt > maxAgeMs ? "stale" : "current";
+  return today - reviewedAt > LEGAL_REFERENCE_MAX_AGE_DAYS * dayMs ? "stale" : "current";
 }
 
 /** @deprecated Use topicLabel on findings or getTexasRenterTopicRecord(). */

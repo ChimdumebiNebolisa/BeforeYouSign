@@ -10,7 +10,7 @@ export type SafeAnalysisEvent = {
   failureCode?: string;
   droppedClaims?: number;
   groundedClaims?: number;
-  groundingRejectionCounts?: Record<string, number>;
+  aiStatus?: string;
 };
 
 const SENSITIVE_PATTERNS = [

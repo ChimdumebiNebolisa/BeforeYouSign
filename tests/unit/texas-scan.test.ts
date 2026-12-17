@@ -18,24 +18,31 @@ describe("scanTexasRenterTopics", () => {
   });
 
   it("includes source metadata on findings when context is enabled", () => {
-    const findings = scanTexasRenterTopics([{ page: 1, text: standardLease }]);
+    const findings = scanTexasRenterTopics([{ page: 1, text: standardLease }], Date.UTC(2026, 6, 1));
     const deposit = findings.find((f) => f.topic === "securityDeposit");
     expect(deposit?.contextAvailable).toBe(true);
     expect(deposit?.sourceUrl).toMatch(/^https:\/\//);
     expect(deposit?.sourceTitle?.length).toBeGreaterThan(0);
     expect(deposit?.sourceReviewedAt).toBe("2026-06-10");
-    expect(["current", "stale", "unknown"]).toContain(deposit?.sourceFreshness);
+    expect(deposit?.sourceFreshness).toBe("current");
     expect(deposit?.questionToAsk.length).toBeGreaterThan(0);
   });
 
   it("uses corrected landlord entry source (State Law Library, not §92.008)", () => {
     const text =
       "Landlord entry: Landlord may enter the unit with reasonable notice, generally at least 24 hours.";
-    const findings = scanTexasRenterTopics([{ page: 1, text }]);
+    const findings = scanTexasRenterTopics([{ page: 1, text }], Date.UTC(2026, 6, 1));
     const entry = findings.find((f) => f.topic === "landlordEntry");
     expect(entry).toBeDefined();
     expect(entry?.sourceUrl).toContain("sll.texas.gov/faqs/landlord-entry");
     expect(entry?.sourceSectionLabel).not.toMatch(/interruption of utilities/i);
+  });
+
+  it("keeps the lease match without publishing an expired source", () => {
+    const findings = scanTexasRenterTopics([{ page: 1, text: standardLease }], Date.UTC(2026, 11, 16));
+    const deposit = findings.find((f) => f.topic === "securityDeposit");
+    expect(deposit?.contextAvailable).toBe(false);
+    expect(deposit?.sourceUrl).toBeUndefined();
   });
 
   it("returns empty for unrelated text", () => {

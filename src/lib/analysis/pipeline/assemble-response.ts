@@ -4,7 +4,7 @@ import type {
   DeterministicAnalysis,
   NormalizedDocument,
 } from "@/lib/analysis/pipeline/types";
-import { getStateGuidanceStatus, type StateCode } from "@/lib/jurisdiction/states";
+import type { StateCode } from "@/lib/jurisdiction/states";
 
 export function assembleSuccessResponse(input: {
   requestId: string;
@@ -23,7 +23,9 @@ export function assembleSuccessResponse(input: {
     mode: input.engine.mode,
     requestId: input.requestId,
     stateCode: input.stateCode,
-    stateGuidance: getStateGuidanceStatus(input.stateCode),
+    stateGuidance: input.deterministic.stateLawCoverage.some(({ status }) => status !== "unavailable")
+      ? "supported"
+      : "general_only",
     documentId: input.document.documentId,
     fileName: input.fileName,
     fileSizeBytes: input.fileSizeBytes,
@@ -42,12 +44,16 @@ export function assembleSuccessResponse(input: {
     ruleBasedFindings: input.deterministic.ruleBasedFindings,
     unclearLeasePhrases: input.deterministic.unclearLeasePhrases,
     texasRenterFindings: input.engine.texasRenterFindings ?? input.deterministic.texasRenterFindings,
+    stateLawFindings: input.engine.stateLawFindings ?? input.deterministic.stateLawFindings,
+    stateLawCoverage: input.deterministic.stateLawCoverage,
     deterministicRiskScore: input.deterministic.deterministicRisk.score,
     deterministicRiskBand: input.deterministic.deterministicRisk.band,
     deterministicRiskReasons: input.deterministic.deterministicRisk.reasons,
     report: input.engine.report,
     reportError: input.engine.reportError,
     groundingSummary: input.engine.groundingSummary,
+    aiEvidence: input.engine.aiEvidence,
+    aiStatus: input.engine.aiStatus,
     evidenceIndex: input.engine.evidenceIndex,
   };
 }

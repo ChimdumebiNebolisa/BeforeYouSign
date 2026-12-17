@@ -1,3 +1,4 @@
+import type { AnalysisProblem } from "@/lib/analysis/limits";
 import { analyzeDocument } from "@/lib/analysis/pipeline/analyze-document";
 import { assembleSuccessResponse } from "@/lib/analysis/pipeline/assemble-response";
 import { runDeterministicAnalysis } from "@/lib/analysis/pipeline/deterministic";
@@ -15,6 +16,7 @@ import {
   parseAnalysisInput,
   releaseClientSlot,
 } from "@/lib/analysis/pipeline/validate-intake";
+import { acquireSharedAdmission, usesSharedAdmission } from "@/lib/analysis/shared-admission";
 import { emitSafeAnalysisEvent } from "@/lib/observability/safe-analysis-events";
 
 export async function runAnalysisPipeline(input: {
@@ -23,23 +25,31 @@ export async function runAnalysisPipeline(input: {
   analyzer?: AnalysisEngine;
 }): Promise<{ response: AnalysisResponse; httpStatus: number }> {
   const requestId = createRequestId();
-  const clientKey = getClientKey(input.request);
   const startedAt = Date.now();
   const analyzer: AnalysisEngine = input.analyzer ?? createOpenAiAnalyzer();
 
-  const slotProblem = acquireClientSlot(clientKey);
-  if (slotProblem) {
+  const admission = usesSharedAdmission()
+    ? await acquireSharedAdmission(input.request, requestId)
+    : acquireLocalAdmission(input.request);
+  if ("problem" in admission) {
+    const problem = admission.problem;
+    emitSafeAnalysisEvent({
+      requestId,
+      stage: "validating_input",
+      failureCode: problem.code,
+      durationMs: Date.now() - startedAt,
+    });
     return {
-      httpStatus: slotProblem.httpStatus,
+      httpStatus: problem.httpStatus,
       response: {
         ok: false,
         requestId,
         stage: "validating_input",
         error: {
-          code: slotProblem.code,
-          message: slotProblem.message,
-          ...(slotProblem.retryAfterSeconds !== undefined
-            ? { retryAfterSeconds: slotProblem.retryAfterSeconds }
+          code: problem.code,
+          message: problem.message,
+          ...(problem.retryAfterSeconds !== undefined
+            ? { retryAfterSeconds: problem.retryAfterSeconds }
             : {}),
         },
       },
@@ -47,29 +57,6 @@ export async function runAnalysisPipeline(input: {
   }
 
   try {
-    const allowanceProblem = consumeAnalysisAllowance(clientKey);
-    if (allowanceProblem) {
-      emitSafeAnalysisEvent({
-        requestId,
-        stage: "validating_input",
-        failureCode: allowanceProblem.code,
-        durationMs: Date.now() - startedAt,
-      });
-      return {
-        httpStatus: allowanceProblem.httpStatus,
-        response: {
-          ok: false,
-          requestId,
-          stage: "validating_input",
-          error: {
-            code: allowanceProblem.code,
-            message: allowanceProblem.message,
-            retryAfterSeconds: allowanceProblem.retryAfterSeconds,
-          },
-        },
-      };
-    }
-
     const parsed = await parseAnalysisInput(input.request);
     if (!parsed.ok) {
       emitSafeAnalysisEvent({
@@ -130,6 +117,8 @@ export async function runAnalysisPipeline(input: {
     const engine = await analyzer({
       document: documentResult.document,
       deterministic,
+      allowAi: parsed.input.allowAi,
+      signal: input.request.signal,
     });
 
     emitSafeAnalysisEvent({
@@ -141,7 +130,7 @@ export async function runAnalysisPipeline(input: {
       durationMs: Date.now() - startedAt,
       groundedClaims: engine.groundingSummary?.groundedClaims,
       droppedClaims: engine.groundingSummary?.droppedClaims,
-      groundingRejectionCounts: engine.groundingRejectionCounts,
+      aiStatus: engine.aiStatus,
     });
 
     return {
@@ -174,6 +163,18 @@ export async function runAnalysisPipeline(input: {
       },
     };
   } finally {
-    releaseClientSlot(clientKey);
+    await admission.release();
   }
+}
+
+function acquireLocalAdmission(request: Request): { problem: AnalysisProblem } | { release: () => void } {
+  const key = getClientKey(request);
+  const slotProblem = acquireClientSlot(key);
+  if (slotProblem) return { problem: slotProblem } as const;
+  const allowanceProblem = consumeAnalysisAllowance(key);
+  if (allowanceProblem) {
+    releaseClientSlot(key);
+    return { problem: allowanceProblem } as const;
+  }
+  return { release: () => releaseClientSlot(key) } as const;
 }

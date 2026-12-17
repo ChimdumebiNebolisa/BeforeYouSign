@@ -1,3 +1,5 @@
+import type { DocumentExtraction } from "@/lib/analysis/pipeline/types";
+
 /** Shared user-facing copy for disclaimers and privacy notices. */
 
 /** Landing intake/footer: processing only; legal disclaimer lives in hero + footer disclaimer. */
@@ -8,7 +10,10 @@ export const UPLOAD_LIMITS_NOTE =
   "PDF uploads are limited to 4 MB, 100 pages, and 120,000 extracted characters. Pasted text is limited to 120,000 characters.";
 
 export const PRIVACY_CONTINUE_LINE =
-  "By continuing, you submit lease text to BeforeYouSign and OpenAI for this one-time review. Do not upload documents you are not comfortable sending to these services.";
+  "BeforeYouSign processes your lease for this review.";
+
+export const AI_PROCESSING_NOTICE =
+  "If you choose AI review, BeforeYouSign sends extracted lease text to OpenAI. OpenAI may retain API content for up to 30 days for abuse monitoring.";
 
 export const FIXED_REPORT_DISCLAIMER =
   "Educational information only. Not legal advice. BeforeYouSign helps you review lease wording and prepare questions, but it does not recommend whether to sign or whether a term is lawful.";
@@ -25,6 +30,16 @@ export const LANDING_SUBHEADLINE =
 
 export const OCR_WARNING =
   "Scanned image-only PDFs may not extract correctly. Paste the text if the report looks incomplete.";
+
+export function extractionWarning(extraction: DocumentExtraction | undefined): string | undefined {
+  if (extraction?.method !== "embedded_text" || extraction.coverageStatus === "complete") return undefined;
+  const pages = extraction.unreadablePages ?? [];
+  if (pages.length === 0) {
+    return "Text extraction may be incomplete. Check the original PDF for terms this review could have missed.";
+  }
+  const pagesLabel = pages.length === 1 ? `page ${pages[0]}` : `pages ${pages.join(", ")}`;
+  return `No readable text was extracted from ${pagesLabel}. This review covers the extracted text only. Check the original PDF for missing terms.`;
+}
 
 export const FOUND_IN_LEASE_BADGE = "Found in lease";
 export const GENERAL_GUIDANCE_BADGE = "General guidance";
@@ -45,7 +60,7 @@ export const LANDING_FAQ = [
   },
   {
     question: "What leases are supported?",
-    answer: "Choose from all 50 states. Texas currently has state-specific renter guidance; other states receive general lease review only.",
+    answer: "Choose the rental property's state for a residential lease review. The report lists which state-law topics have sources and where coverage is limited.",
   },
   {
     question: "Does it check city rules?",
@@ -54,7 +69,7 @@ export const LANDING_FAQ = [
   {
     question: "Do you store my lease?",
     answer:
-      "BeforeYouSign does not use a database or save your report after you close the page. AI-assisted review sends extracted lease text to OpenAI through its API; OpenAI may retain API content for up to 30 days for abuse monitoring.",
+      "BeforeYouSign processes your lease for the current review. Your report is available until you close the page or start a new review. AI-assisted review sends extracted lease text to OpenAI through its API; OpenAI may retain API content for up to 30 days for abuse monitoring.",
   },
   {
     question: "What if my PDF is scanned?",

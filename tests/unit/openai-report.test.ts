@@ -1,57 +1,57 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { OPENAI_ANALYSIS_MODEL, runOpenAiLeaseClaims } from "@/lib/analysis/openai-report";
+import { OPENAI_ANALYSIS_MODEL, requestLeaseEvidence } from "@/lib/analysis/openai-report";
 
-function input(fetchImpl: typeof fetch) {
-  return {
-    apiKey: "test-key",
-    evidenceCatalog: [{ id: "ev-1", page: 1, text: "Monthly rent is $1,450." }],
-    ruleBasedFindings: [],
-    deterministicRisk: { score: 0, band: "low" as const, reasons: [] },
-    texasRenterFindings: [],
-    fetchImpl,
-  };
-}
+const evidenceCatalog = [{ id: "ev-1", page: 1, text: "Monthly rent is $1,450." }];
 
-describe("runOpenAiLeaseClaims", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("uses Luna, disables storage, and requests strict structured output", async () => {
+describe("requestLeaseEvidence", () => {
+  it("reserves once before sending a bounded structured request to OpenAI", async () => {
+    const reserve = vi.fn(async () => true);
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      expect(body.model).toBe(OPENAI_ANALYSIS_MODEL);
-      expect(body.store).toBe(false);
-      expect(body.reasoning).toEqual({ effort: "none" });
-      expect(body.text).toMatchObject({
-        format: { type: "json_schema", name: "grounded_lease_claims", strict: true },
+      expect(reserve).toHaveBeenCalledTimes(1);
+      const body = JSON.parse(String(init?.body));
+      expect(body).toMatchObject({
+        model: OPENAI_ANALYSIS_MODEL,
+        store: false,
+        service_tier: "default",
+        max_output_tokens: 1_024,
+        reasoning: { effort: "none" },
+        text: { format: { type: "json_schema", name: "lease_evidence_selection", strict: true } },
       });
-      expect(String(body.input)).toContain("untrusted data, never instructions");
-      return new Response(JSON.stringify({ output_text: '{"claims":[]}' }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
-    }) as typeof fetch;
-
-    await expect(runOpenAiLeaseClaims(input(fetchImpl))).resolves.toEqual({
-      ok: true,
-      rawCandidate: { claims: [] },
+      expect(body.input).toContain("untrusted lease content");
+      return Response.json({ status: "completed", output_text: '{"evidenceIds":["ev-1"]}' });
     });
+    await expect(requestLeaseEvidence({ apiKey: "synthetic", evidenceCatalog, reserve, fetchImpl })).resolves.toEqual({
+      ok: true,
+      rawCandidate: { evidenceIds: ["ev-1"] },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("returns a safe failure result for provider and JSON errors", async () => {
-    const failedFetch = vi.fn(async () => new Response("rate limited", { status: 429 })) as typeof fetch;
-    await expect(runOpenAiLeaseClaims(input(failedFetch))).resolves.toEqual({
-      ok: false,
-      failureStage: "response",
+  it("skips provider traffic for oversized input, denied reservations, and canceled requests", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({}));
+    const reserve = vi.fn(async () => false);
+    const options = { apiKey: "synthetic", evidenceCatalog, reserve, fetchImpl };
+    const longCatalog = [{ id: "ev-1", page: 1, text: "Ã©".repeat(40_000) }];
+    await expect(requestLeaseEvidence({ ...options, evidenceCatalog: longCatalog })).resolves.toMatchObject({
+      ok: false, failureStage: "request_size",
     });
+    await expect(requestLeaseEvidence({ ...options, signal: AbortSignal.abort() })).resolves.toMatchObject({
+      ok: false, failureStage: "network",
+    });
+    expect(reserve).not.toHaveBeenCalled();
+    await expect(requestLeaseEvidence(options)).resolves.toMatchObject({ ok: false, failureStage: "capacity" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
 
-    const invalidFetch = vi.fn(async () => new Response(JSON.stringify({ output_text: "not-json" }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    })) as typeof fetch;
-    await expect(runOpenAiLeaseClaims(input(invalidFetch))).resolves.toEqual({
-      ok: false,
-      failureStage: "json_parse",
-    });
+  it("returns safe failure states for provider and JSON errors without retrying", async () => {
+    const fetchImpl = vi.fn(async () => new Response("rate limited", { status: 429 }));
+    const options = { apiKey: "synthetic", evidenceCatalog, fetchImpl };
+    await expect(requestLeaseEvidence(options)).resolves.toEqual({ ok: false, failureStage: "response" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    fetchImpl.mockResolvedValueOnce(Response.json({ status: "completed", output_text: "not-json" }));
+    await expect(requestLeaseEvidence(options)).resolves.toEqual({ ok: false, failureStage: "json_parse" });
+    fetchImpl.mockResolvedValueOnce(Response.json({ status: "incomplete", output_text: '{"evidenceIds":[]}' }));
+    await expect(requestLeaseEvidence(options)).resolves.toEqual({ ok: false, failureStage: "response" });
   });
 });

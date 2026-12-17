@@ -1,7 +1,10 @@
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
-import type { AnalysisMode } from "@/lib/analysis/pipeline/types";
+import type { GroundedEvidenceRef } from "@/lib/evidence/types";
+import type { AnalysisMode, DocumentExtraction } from "@/lib/analysis/pipeline/types";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
-import { FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
+import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
+import { stateLawMarkdown } from "@/lib/legal-reference/state-law-markdown";
+import { extractionWarning, FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
 import { displayFindingProvenance, displayReviewPriority, displaySeverity } from "@/lib/display-labels";
 import { formatAnalysisModeLabel } from "@/lib/analysis-mode-labels";
 import { isClickableGroundedEvidence } from "@/lib/analysis/evidence-click";
@@ -40,7 +43,11 @@ export function sanitizeExportFilename(fileName: string): string {
 
 export function buildReportMarkdown(input: {
   report: BeforeYouSignReport;
+  aiEvidence?: GroundedEvidenceRef[];
+  extraction?: DocumentExtraction;
   texasRenterFindings: TexasRenterFinding[];
+  stateLawFindings?: StateLawFinding[];
+  stateLawCoverage?: StateLawTopicCoverage[];
   fileName?: string;
   mode?: AnalysisMode;
   deterministicRiskBand?: "low" | "medium" | "high";
@@ -50,7 +57,11 @@ export function buildReportMarkdown(input: {
 }): string {
   const {
     report,
+    aiEvidence,
+    extraction,
     texasRenterFindings,
+    stateLawFindings = [],
+    stateLawCoverage,
     fileName,
     mode,
     deterministicRiskBand,
@@ -70,6 +81,9 @@ export function buildReportMarkdown(input: {
   }
 
   lines.push(`**Analysis mode:** ${formatModeLabel(mode)}`, "");
+
+  const warning = extractionWarning(extraction);
+  if (warning) lines.push(`**Extraction limits:** ${warning}`, "");
 
   lines.push("## Summary", "", escapeMd(safeText(report.summary)), "");
 
@@ -91,6 +105,16 @@ export function buildReportMarkdown(input: {
     if (deterministicRiskReasons?.length) {
       deterministicRiskReasons.forEach((reason) => lines.push(`- ${escapeMd(safeText(reason))}`));
       lines.push("");
+    }
+  }
+
+  if (aiEvidence?.length) {
+    lines.push("## AI-selected lease excerpts", "");
+    for (const evidence of aiEvidence) {
+      if (!isClickableGroundedEvidence(evidence)) continue;
+      const runs = evidence.quote.match(/`+/g) ?? [];
+      const fence = "`".repeat(Math.max(2, ...runs.map((run) => run.length)) + 1);
+      lines.push(`Page ${evidence.page} [${evidence.evidenceId}]`, "", fence, evidence.quote, fence, "");
     }
   }
 
@@ -160,7 +184,9 @@ export function buildReportMarkdown(input: {
   }
   lines.push("");
 
-  if (stateGuidance === "supported") {
+  if (stateLawCoverage) {
+    lines.push(...stateLawMarkdown(getStateName(stateCode), stateLawFindings, stateLawCoverage));
+  } else if (stateGuidance === "supported") {
     lines.push(`## ${getStateName(stateCode)} renter check`, "");
     if (texasRenterFindings.length) {
       texasRenterFindings.forEach((f) => {
@@ -172,6 +198,8 @@ export function buildReportMarkdown(input: {
         if (f.sourceUrl) {
           lines.push(`  - Source: ${escapeMd(f.sourceTitle ?? f.sourceUrl)}`);
         }
+        if (f.sourceReviewedAt) lines.push(`  - Source last reviewed: ${escapeMd(f.sourceReviewedAt)}`);
+        if (f.sourceFreshnessWarning) lines.push(`  - ${escapeMd(f.sourceFreshnessWarning)}`);
       });
     } else {
       lines.push(`- No ${getStateName(stateCode)} renter check topics were matched in this lease.`);

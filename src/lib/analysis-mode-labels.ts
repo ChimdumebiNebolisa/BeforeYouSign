@@ -5,8 +5,8 @@ const ANALYSIS_MODE_LABELS: Record<
   { bannerTitle: string; exportLabel: string }
 > = {
   model_grounded: {
-    bannerTitle: "AI-assisted, source-verified summary",
-    exportLabel: "AI-assisted with deterministic evidence checks",
+    bannerTitle: "Rule-based summary with AI-selected excerpts",
+    exportLabel: "Rule-based review with verified AI-selected excerpts",
   },
   rules_only: {
     bannerTitle: "Rule-based summary",
