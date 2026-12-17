@@ -45,8 +45,10 @@ export function segmentDocument(
   let ordinal = 0;
 
   for (const page of pages) {
-    const paragraphs = splitParagraphs(page.text);
-    let searchFrom = 0;
+    // Skip printed form headers without moving the source offsets.
+    const header = page.text.match(/^(?:OMB Control No\.[^\n]*\n\(exp\.[^\n]*\)\n|Previous editions are obsolete )?Page \d+ of \d+ form [^\n]+\n(?:\(\d{1,2}\/\d{4}\)\n)?/i);
+    let searchFrom = header?.[0].length ?? 0;
+    const paragraphs = splitParagraphs(page.text.slice(searchFrom));
     for (const paragraph of paragraphs) {
       for (const segment of splitLongParagraph(paragraph)) {
         // Search forward from the previous match so repeated clauses receive

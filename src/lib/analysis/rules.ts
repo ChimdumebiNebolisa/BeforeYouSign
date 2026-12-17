@@ -138,7 +138,7 @@ export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
     /\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,100}\b(?:lease\s+)?renewal\s+charges?\b/gi,
     /\b(?:non-?refundable|one-?time)\s+[^.\n]{0,80}\bfees?\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,120}\b(?:late|administrative|pet|parking|cleaning)\s+fees?\b/gi,
-    /\bfees?\s+of\s+\$[\d,]+(?:\.\d{2})?\b/gi,
+    /\bfees?\s+of\s+\$[\d,]+(?:\.\d{2})?\b(?:\s+per\s+day\b[^.\n]{0,100})?/gi,
   ];
 
   const matches: RentSnippet[] = [];
@@ -177,9 +177,10 @@ export function findNoticeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
       "gi",
     ),
     /\bnotice\s+period\b[^.\n]{0,160}/gi,
+    /(?<!written\s)\bnotice(?:\s+to\s+vacate)?\s+at\s+least\s+\d{1,3}\s+(?:calendar\s+)?days?\s+before\b[^.\n]{0,100}/gi,
     /\b(?:terminate|termination)\b[^.\n]{0,120}\b\d{1,3}\s*days?'?\s+(?:written\s+)?notice\b/gi,
     new RegExp(
-      `\\b${SPELLED_NUMBER_PATTERN}[-\\s]+days?['’]?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\b[^.\\n]{0,120}`,
+      `\\b${SPELLED_NUMBER_PATTERN}[-\\s]+days?(?:['’]s?)?\\s+(?:prior\\s+)?(?:written\\s+)?notice\\b[^.\\n]{0,120}`,
       "gi",
     ),
   ];
@@ -203,7 +204,7 @@ export function findNoticeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
           }
         }
         const quote = match[0].replace(/\s+/g, " ").trim();
-        if (quote.length < 15) continue;
+        if (quote.length < 15 || /\bnotice otherwise required by\b/i.test(quote)) continue;
         matches.push({ page: page.page, quote });
       }
     }
@@ -231,7 +232,7 @@ export function findRenewalSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(text)) !== null) {
         const quote = match[0].replace(/\s+/g, " ").trim();
-        if (quote.length < 12) continue;
+        if (quote.length < 12 || /^renewal of (?:the )?(?:lease|agreement)$/i.test(quote)) continue;
         matches.push({ page: page.page, quote });
       }
     }
@@ -263,6 +264,7 @@ export function findMaintenanceSnippets(pages: ExtractedTextPage[]): RentSnippet
       while ((match = pattern.exec(text)) !== null) {
         const quote = match[0].replace(/\s+/g, " ").trim();
         if (quote.length < 18) continue;
+        if (/\bmaintain (?:in (?:strict )?confidence|confidentiality)\b|\bmaintenance of (?:reasonable )?(?:overall )?quiet\b/i.test(quote)) continue;
         const protectedReturnCondition =
           /\breturn\b[^.]{0,120}\bclean(?:liness)?\b/i.test(quote) &&
           /\b(?:ordinary|normal)\s+wear\s+and\s+tear\s+(?:is\s+)?excepted\b/i.test(quote);
@@ -293,7 +295,7 @@ export function findUtilitiesSnippets(pages: ExtractedTextPage[]): RentSnippet[]
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(text)) !== null) {
         const quote = match[0].replace(/\s+/g, " ").trim();
-        if (quote.length < 15) continue;
+        if (quote.length < 15 || /^utilities,? and (?:appliances|amenities|other services)(?: [a-z])?$/i.test(quote)) continue;
         matches.push({ page: page.page, quote });
       }
     }
@@ -306,7 +308,7 @@ export function findRentSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\bmonthly\s+installments?\s+(?:of|at)\s+\$[\d,]+(?:\.\d{2})?\b/gi,
     /\bmonthly\s+rental\b[^.;\n]{0,80}\$[\d,]+(?:\.\d{2})?\b/gi,
-    /(?<!pet[\s-])\brent\b[^.;\n]{0,200}\$[\d,]+(?:\.\d{2})?\b/gi,
+    /(?<!pet[\s-])\brent\b[^.;\n$]{0,200}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,200}\b(per\s+month|monthly|\/mo|each\s+month)\b/gi,
   ];
 
@@ -332,6 +334,8 @@ export function findRentSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
           /\b(?:annual(?:ly)?|yearly|per\s+annum)\b[^.!?\n]{0,40}$/i.test(beforeAmount) ||
           /^[^.!?\n]{0,40}\b(?:per\s+year|a\s+year|annually|yearly|per\s+annum)\b/i.test(afterAmount);
         if (annualRate) continue;
+        // A missed rent payment may trigger a separate charge.
+        if (/\b(?:fees?|charges?|penalt(?:y|ies)|deposits?|assessment|interest)\b/i.test(match[0].split("$")[0])) continue;
         if (/\brent\s+credit\b/i.test(quote)) continue;
         const previousPeriod = text.lastIndexOf(".", Math.max(0, match.index - 1));
         const previousLineBreak = text.lastIndexOf("\n", Math.max(0, match.index - 1));
