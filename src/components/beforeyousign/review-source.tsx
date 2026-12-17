@@ -3,6 +3,7 @@
 import { useMemo, useRef } from "react";
 import { Drawer } from "@base-ui/react/drawer";
 import { ArrowLeft, ChevronLeft, ChevronRight, FileText, X } from "lucide-react";
+import { labelFocusGuards } from "./label-focus-guards";
 import { LeaseTextViewer, type LeaseTextPage } from "@/components/beforeyousign/lease-text-viewer";
 import type { EvidenceRef } from "@/lib/analysis/schema";
 import type { EvidenceIndex } from "@/lib/evidence/index";
@@ -128,6 +129,7 @@ export function ReviewSource({
         <Drawer.Backdrop className="fixed inset-0 z-50 bg-foreground/45" />
         <Drawer.Viewport className="fixed inset-0 z-50 flex items-end justify-center">
           <Drawer.Popup
+            ref={popup => labelFocusGuards(popup?.parentElement ?? null, true)}
             initialFocus={false}
             finalFocus={false}
             className="flex h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl bg-secondary pb-[env(safe-area-inset-bottom)] [transform:translateY(var(--drawer-swipe-movement-y,0px))] motion-safe:transition-transform motion-safe:duration-200 data-starting-style:[transform:translateY(100%)] data-swiping:transition-none"

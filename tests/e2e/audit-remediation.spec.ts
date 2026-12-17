@@ -382,6 +382,41 @@ test.describe("audit remediation", () => {
     await expect(source).toBeFocused();
   });
 
+  test("keeps long reviews readable and selects the cited page of repeated text", async ({ page }) => {
+    const response = analysisResponse();
+    response.fileName = "apartment-".repeat(20) + "agreement.pdf";
+    response.extractedPages.push({ page: 2, text: SOURCE_TEXT });
+    response.document.extraction.pageCount = 2;
+    const ref = { ...response.evidenceIndex["page-1-maintenance"], page: 2, evidenceId: "page-2-maintenance" };
+    const title = "Maintenance in the addendum";
+    const flags = Array.from({ length: 32 }, (_, i) => ({
+      ...response.report.potentialRedFlags[0], id: "repair-" + i,
+      title: i === 31 ? title : "Maintenance requirement " + (i + 1),
+      explanation: "Review the reporting procedure in this addendum. ".repeat(6),
+      evidence: [ref],
+    }));
+    await page.route("**/api/analyze", route => route.fulfill({ json: {
+      ...response, evidenceIndex: { ...response.evidenceIndex, [ref.evidenceId]: ref },
+      report: { ...response.report, potentialRedFlags: flags },
+    } }));
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openCompletedReview(page);
+    await expect(page.getByRole("heading", { name: "Your lease review" })).toHaveAccessibleDescription(response.fileName);
+    await showFindings(page);
+    const source = finding(page, title).getByRole("button", { name: /View in lease/i });
+    await source.evaluate(el => el.scrollIntoView({ block: "center" }));
+    const top = await page.evaluate(() => window.scrollY);
+    expect(top).toBeGreaterThan(10_000);
+    await source.click();
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await expect(page.locator('[data-page-number="2"] mark')).toBeFocused();
+    await expect(page.locator('[data-page-number="1"] mark')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.keyboard.press("Escape");
+    await expect(source).toBeFocused();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top);
+  });
+
   test("keeps lease facts alongside priority interpretations and verifies every passage", async ({ page }) => {
     await page.route("**/api/analyze", (route) => route.fulfill({ json: interpretedResponse() }));
     await page.setViewportSize({ width: 390, height: 844 });
@@ -700,6 +735,18 @@ test.describe("audit remediation", () => {
     await expectNoA11yViolations(page);
     await finding(page, "Maintenance reporting duty").getByRole("button", { name: /View in lease/i }).click();
     await expectPassage(page, MAINTENANCE_QUOTE);
+    await expectNoA11yViolations(page);
+  });
+
+  test("checks accessibility in the checklist, state coverage and open export menu", async ({ page }) => {
+    await openCompletedReview(page);
+    await page.getByRole("tab", { name: /Questions/ }).click();
+    await page.getByRole("checkbox").first().check();
+    await expectNoA11yViolations(page);
+    await page.getByRole("tab", { name: "Renter Protections" }).click();
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Export" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
     await expectNoA11yViolations(page);
   });
 

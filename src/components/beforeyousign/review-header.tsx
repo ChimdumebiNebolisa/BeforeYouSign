@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import Image from "next/image";
 import { Menu } from "@base-ui/react/menu";
 import { BookOpen, ChevronDown, Download, Plus } from "lucide-react";
+import { labelFocusGuards, watchMenuGuards } from "./label-focus-guards";
 import { ReportDownloadButton } from "./report-download-button";
 import { ChecklistDownloadButton } from "./checklist-download-button";
 import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
@@ -51,7 +52,7 @@ export function ReviewHeader({ receipt, questions, reviewed, onNewReview, onView
             </h1>
             <p className="text-xs leading-5 text-muted-foreground">
               {getStateName(stateCode)}{pages ? " · " + pages + (pages === 1 ? " page" : " pages") : ""}
-              {" · "}{report?.review ? "AI-assisted" : receipt.aiEvidence?.length ? "AI-selected excerpts" : "Rule-based review"}
+              {" · "}{report?.review ? "AI-assisted" : receipt.aiEvidence?.length ? "AI-selected excerpts" : "Rule-based"}
             </p>
           </div>
           {onViewText && pages ? (
@@ -60,7 +61,7 @@ export function ReviewHeader({ receipt, questions, reviewed, onNewReview, onView
             </button>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div ref={watchMenuGuards} className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {report && (
             <Menu.Root>
               <Menu.Trigger className={button + " bys-primary-action"}>
@@ -68,7 +69,7 @@ export function ReviewHeader({ receipt, questions, reviewed, onNewReview, onView
               </Menu.Trigger>
               <Menu.Portal>
                 <Menu.Positioner align="end" sideOffset={6} className="z-50">
-                  <Menu.Popup className="max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-card p-1 shadow-lg">
+                  <Menu.Popup ref={popup => labelFocusGuards(popup?.parentElement ?? null)} className="max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-card p-1 shadow-lg">
                     <ReportDownloadButton {...common} report={report}
                       deterministicRiskBand={receipt.deterministicRiskBand} deterministicRiskReasons={receipt.deterministicRiskReasons} />
                     <ChecklistDownloadButton {...common} report={report} reviewed={reviewed} />
