@@ -194,13 +194,13 @@ Below 48rem, the hero stacks naturally. The sample introduction stays above its 
 Below 40rem, the process becomes a connected vertical sequence. The limitations strip also stacks on narrow screens.
 All illustrative decoration is static. FAQ answers expand and fade over 220ms, with a matching chevron rotation. Reduced motion disables these transitions, closed answers are inaccessible, and keyboard focus remains visible.
 
-### Completed report
+### Completed review
 
-The reusable page container tops out at 73.75rem and uses responsive side padding. The result surface starts with completion, a compact document/state/source receipt, review priority, and the first action. At the extra-large breakpoint, the reading area becomes a 3:2 report/source grid; the source remains sticky and independently scrollable. Below that breakpoint, the report remains first and the source follows as a collapsible panel.
+Replace the landing header with the wordmark, file name, selected state, page count, review mode, Export and New review. Keep material warnings visible before the tabs. The four views share one review. The overview leads with costs and dates. Show the conditions for charges and distinguish unspecified amounts. Give priority to consequential terms and questions. Keep routine rent and deposits neutral.
 
-Desktop report navigation is a numbered left rail beside the active section. Mobile replaces it with a full-width section select, keeps the receipt to three compact columns, stacks action downloads, and moves “Review another lease” to the end of the flow. Section rhythm moves from 3rem on small screens to 5rem from the medium breakpoint; dense report interiors use 0.5–2rem increments.
+When there is space for 32rem of analysis, 24rem of source and 25rem of reading height, start near a 60/40 split. Both panes scroll independently. Constrain the separator to protect these minimums. Keep the workspace within 105rem.
 
-**The Report-First Rule.** Responsive changes may collapse or stack the source, but they must never place full source text before the report summary and first action.
+On smaller screens the analysis follows the document flow. Tabs can wrap to two rows. Keep only the tabs visible on scroll when they occupy at most a quarter of the viewport height and leave at least 20rem for reading. Preserve the reader's position for each view and filter.
 
 ## Elevation & Depth
 
@@ -210,7 +210,7 @@ The system is flat by default. Graphite borders, paper-tone changes, and inset s
 
 ## Shapes
 
-Corners are restrained and functional: report interiors use small or medium rounding, fields and outer actions use the larger radius, and only compact statuses use pills. Major report sections often use square-ended top and bottom rules rather than card silhouettes. The main report shell and floating navigation use the largest established radius, but avoid nested stacks of rounded cards.
+Corners are restrained and functional: report interiors use small or medium rounding, fields and outer actions use the larger radius, and only compact statuses use pills. Major report sections often use square-ended top and bottom rules rather than card silhouettes. Reserve the largest radius for the floating landing navigation and mobile source sheet.
 
 **The Editorial-Container Rule.** A section with readable content should first look like a ruled document region; reserve card shapes for controls, receipts, source viewers, disclosures, and state notices.
 
@@ -220,20 +220,20 @@ Corners are restrained and functional: report interiors use small or medium roun
 
 - **Primary** uses a sky-blue fill and a navy label. Journey actions have a 44px minimum target.
 - **Outline** uses a white surface and a blue-gray border for secondary actions.
-- **Download** uses the outline treatment with an inline icon.
+- **Export** opens a menu for the full report and the question checklist.
 - **Hover / Focus:** Tonal hover only; focus is a 2px evidence-blue outline or ring with visible offset. Active controls may shift down by one pixel.
 
-### Status Pills and Badges
+### Review status
 
-- **Completion:** Success-paper pill with success-green text.
-- **Priority:** Caution-paper pill containing both the “Review priority” label and its plain-language value.
-- **Source / provenance:** Compact neutral badge; never imply verified evidence through badge text alone.
+- Show routine review mode in the document metadata. Highlight partial coverage or unavailable checks with an explanation.
+- Use plain language for review priority. Avoid a legal verdict or a warning color on ordinary obligations.
+- Keep provenance and exact excerpts in Details. State visibly when evidence is missing or could not be verified.
 
 ### Cards / Containers
 
-- **Report shell:** Surface background, graphite border, largest radius, and no resting shadow.
+- **Workspace** uses a white reading surface and a narrow separator between the analysis and source.
 - **Report sections:** Transparent or lightly tinted paper with horizontal rules.
-- **Review-ready panel** uses the icy-blue surface with numbered steps and download actions.
+- **Key facts** use the icy-blue surface with book icons on facts that open verified wording.
 - **Technical and legal disclosures:** Muted paper or secondary surface with graphite border and compact type.
 
 ### Inputs / Fields
@@ -244,17 +244,17 @@ Corners are restrained and functional: report interiors use small or medium roun
 
 ### Navigation
 
-The global wordmark sits in a centered, floating white bar. Report navigation uses a numbered vertical rail on desktop and a labeled select on mobile. Both use the selected blue fill with navy text to show the active section.
+Keep the floating wordmark on the landing and intake screens only. In a completed review, underline the selected tab and support keyboard navigation through Overview, Lease Findings, Questions and Renter Protections.
 
 ### Evidence Viewer
 
-The source viewer is the signature component. It pairs a compact file/page header with a scrollable white document, typographic parsing for headings and metadata, exact-span highlights, and a “Back to finding” return path. On mobile it is collapsed after the report; on desktop it occupies the source side of the 3:2 split.
+Use the same scrollable extracted text in the desktop pane and the mobile sheet. Focus the exact highlighted passage. Offer controls for multiple references. Back to finding returns to the original control. Closing the sheet restores the reading position.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** lead completed states with completion, receipt, priority, and a concrete next action.
+- **Do** lead completed reviews with key lease facts, priority concerns and a concrete next action.
 - **Do** keep the report before the source at every viewport size.
 - **Do** distinguish verified evidence, unsupported guidance, and legal limitations in words as well as color.
 - **Do** preserve 44px interaction targets, visible focus, reduced-motion behavior, and readable reflow.

@@ -11,12 +11,12 @@ Lease agreements are long and written in dense legal language. Renters often str
 ## Features
 
 - **PDF lease upload** with server-side text extraction (`pdf-parse`), plus **paste text** and **built-in sample leases** from `public/sample-leases/`.
-- **Structured report UI**: named report sections for summary, terms to review, money and fees, deadlines, responsibilities, questions, state checks, next steps, and “not clearly stated” items when applicable.
+- **Overview** opens on costs, dates, notice periods, priority concerns and immediate questions. Use Lease Findings to filter terms, Questions to prepare a checklist and Renter Protections to inspect statewide references.
 - **Evidence linking**: grounded findings show the exact quote, page, and source span; an explicit action opens and highlights that span in the **extracted text** viewer.
 - **Rule-based snippet extraction** (rent, deposit, fees, notice, renewal, maintenance, utilities, and vague phrases) plus a **deterministic review-priority band** with reasons.
 - **Hybrid analysis**: OpenAI explains the terms and checks each interpretation against the entire extracted lease. The server checks the source references and shows gaps.
 - **Deterministic fallback**: review-priority scoring and the complete rule-only report remain available when AI is disabled, unavailable, malformed, or unsupported by its citation.
-- **State-aware scope**: all 50 states can be selected; Texas has curated statewide renter references, while other states receive general lease review only.
+- **State coverage** depends on the selected state, topic and current reference records. All 50 states are selectable. Renter Protections lists topic limits and unavailable checks.
 - **Analysis transparency** so users can see extraction quality, matched clauses, evidence coverage, and risk signals.
 - **Full report Markdown export** (client-side download) plus existing question checklist export.
 
@@ -28,9 +28,9 @@ See the [historical pattern-extraction audit](docs/POLICYINSIGHT_EXTRACTION_AUDI
 
 **Backend:** Node.js Next.js Route Handler — `POST /api/analyze` (`src/app/api/analyze/`) with request validation, upload limits, shared production quotas, and structured error responses.
 
-**Analysis:** Synchronous deterministic lease scanning and risk scoring, optional OpenAI clause interpretation with `gpt-6-luna`, exact evidence validation, Texas topic scanning, and structured report assembly.
+**Analysis:** Synchronous deterministic lease scanning and risk scoring, optional OpenAI clause interpretation with `gpt-6-luna`, exact evidence validation, statewide reference checks, and structured report assembly.
 
-**Supporting code:** `pdf-parse` for server-side PDF text extraction, `pdf-lib` for browser preview, curated Texas reference metadata, Vitest, and Playwright QA scripts.
+**Supporting code:** `pdf-parse` for server-side PDF text extraction, `pdf-lib` for browser preview, curated state reference metadata, Vitest, and Playwright QA scripts.
 
 Production uses Postgres for admission and spend counters. Lease and report contents stay out of Postgres. The app sends the evidence catalog to the OpenAI Responses API with `store: false` after consent and an approved reservation.
 
@@ -94,7 +94,13 @@ For this project:
 5. **Run deterministic analysis:** `runDeterministicAnalysis` calls the general rule finders, computes review priority, and checks the selected state's available residential rules against lease excerpts.
 6. Interpret each group of passages against the whole lease after consent. Reserve the cost before each model call.
 7. Check each draft in a separate model call. Validate references and figures, then retry uncovered passages once. Keep unsupported interpretations out of the report.
-8. **Render and export:** `assembleSuccessResponse` packages the selected mode and grounding counts. The client keeps the response in memory and renders **`LeaseReportView`**, **`LeaseTextViewer`**, and **`TechnicalDetailsPanel`**.
+8. The client keeps the response in memory. `ReviewWorkspace` uses `buildReview` to combine deterministic facts and verified interpretations. `ReviewSource` opens `LeaseTextViewer` alongside the findings or in a modal sheet. The Export menu offers the full report and question checklist as Markdown.
+
+### Working with a completed review
+
+- The analysis and source scroll independently when both fit. Drag the separator or focus it and use the arrow keys, Home or End. On smaller screens, open **Lease text** or choose **View in lease** to open the source sheet.
+- Source links require an exact page, quote, ID and offset match. Use Previous passage and Next passage to check additional references. Back to finding restores focus to the original control. Escape closes the sheet.
+- Questions with identical wording share their verified references. Checks and filters last for the current review. Copy or export the checklist before you refresh. New review asks for confirmation before clearing the in-memory result.
 
 ## Architecture
 
@@ -115,7 +121,7 @@ tests/: Unit, integration, end-to-end, and lease/report fixtures.
 scripts/: Production-server smoke and browser-QA runners.
 ```
 
-The request is synchronous. The report and extracted text live in client state after the response. Postgres stores shared admission and spend counters. Texas references are curated static metadata and are not scraped at runtime.
+The request is synchronous. The report and extracted text live in client state after the response. Postgres stores shared admission and spend counters. State references come from the curated records shipped with the application.
 
 ### End-to-end flow
 
@@ -124,7 +130,7 @@ flowchart LR
   subgraph Browser["Browser — React client"]
     Intake["LandingClient<br/>state + PDF / paste / sample"]
     Request["POST /api/analyze"]
-    Results["LeaseReportView + LeaseTextViewer<br/>TechnicalDetailsPanel"]
+    Results["ReviewWorkspace + LeaseTextViewer<br/>TechnicalDetailsPanel"]
     Export["Markdown report +<br/>question checklist"]
     Intake --> Request
     Results --> Export
@@ -135,7 +141,7 @@ flowchart LR
     Pipeline["runAnalysisPipeline"]
     Validate["validate-intake.ts<br/>content type • state • limits • slots"]
     Document["analyze-document.ts<br/>extract/build pages • quality • documentId"]
-    Deterministic["deterministic.ts<br/>rule snippets • risk • Texas scan"]
+    Deterministic["deterministic.ts<br/>rule snippets • risk • state checks"]
     Engine["openai-analyzer.ts<br/>evidence IDs • deterministic report"]
     Ground["ground-model-claims.ts<br/>catalog membership • exact span"]
     Response["assemble-response.ts<br/>structured JSON response"]
@@ -146,13 +152,13 @@ flowchart LR
     Normalize["pdf/normalize.ts"]
     Rules["analysis/rules.ts"]
     Score["analysis/scoring.ts"]
-    Texas["legal-reference/<br/>texas-renter-scan.ts"]
+    StateChecks["legal-reference/<br/>state-law-review.ts"]
     Evidence["evidence/registry.ts<br/>index.ts"]
 
     Document -->|PDF input| PDF --> Normalize
     Deterministic --> Rules
     Deterministic --> Score
-    Deterministic --> Texas
+    Deterministic --> StateChecks
     Engine --> Evidence
     Ground --> Evidence
   end
@@ -229,7 +235,7 @@ The browser QA scripts use Playwright and write ignored screenshots under `test-
 - **Single synchronous HTTP request** — the route allows up to 60 seconds and the browser waits up to 55 seconds; very large or slow inputs may time out.
 - **PDF text extraction is not OCR** — scanned image-only PDFs may yield little or no extractable text.
 - **Input limits apply** — PDF files are capped at 4 MiB and 100 pages; extracted or pasted text is capped at 120,000 characters. JSON request bodies are capped at 512 KiB.
-- **State scope is limited** — Texas has curated statewide renter references; other states receive general lease review, and city rules are not checked.
+- **State checks have limits.** Only selected statewide topics are covered. City rules are outside the review.
 - **Evidence highlighting** uses extracted-text offsets and quote matching; minor mismatches between source text and normalized quotes can prevent a highlight.
 - **Shared production admission** — Postgres enforces five attempts per client per ten minutes, 30 per hour globally, four concurrent reviews globally, and one concurrent review per client. AI uses a separate monthly reservation ledger.
 - **Live AI evaluation is opt-in** — `npm run evaluate:model` runs three synthetic lease reviews with an amendment. Verify the [public examples](evaluation/reviews/lease-interpretation.md) separately.

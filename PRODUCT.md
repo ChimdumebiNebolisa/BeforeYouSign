@@ -20,14 +20,14 @@ The product's defining mechanism is evidence traceability: grounded guidance lin
 
 ## Operating Context
 
-The journey runs in one browser session: select a rental-property state, add a lease, confirm the document and jurisdiction, wait for synchronous hybrid analysis, review the report and extracted text, and download a Markdown report or question checklist. Reports are not persisted across refreshes. Public AI release is subject to the [launch checks](docs/PUBLIC_AI_RELEASE.md).
+The journey runs in one browser session: select a rental-property state, add a lease, confirm the document and jurisdiction, wait for synchronous hybrid analysis, review the report and extracted text, and download a Markdown report or question checklist. A refresh clears the review and checklist. Both remain available while the renter switches views. Public AI release is subject to the [launch checks](docs/PUBLIC_AI_RELEASE.md).
 
 ## Capabilities and Constraints
 
-- After consent and spend reservation, OpenAI selects lease excerpt IDs. The server verifies the exact page and text span before publishing the original wording.
+- After consent and spend reservation, the model interprets passages. The pipeline checks interpretations against the lease and validates source references before publication. A review can cover only part of a lease.
 - Deterministic clause scanning, review-priority scoring, and the complete rule-only report remain authoritative and are returned when AI is disabled, unavailable, invalid, or unsupported by the cited source.
 - Inputs are PDF upload, pasted text, and bundled samples. PDF analysis uses embedded text extraction and does not perform OCR.
-- Texas has statewide renter-reference checks. Other states receive general lease review with an explicit disclosure.
+- The selected state determines which statewide rules and scope limits apply. Show unavailable checks and distinguish a possible mismatch from a legal conclusion.
 - Reports are educational information, not legal advice, and do not decide whether a term is lawful or whether the renter should sign.
 - Evidence may be presented as found in the lease only when its page, offsets, quote, and category relevance are verified.
 - AI-assisted review sends extracted lease text to OpenAI through the API. The request uses `store: false`; OpenAI does not train on API data by default and may retain content for abuse monitoring under its API data policy.
