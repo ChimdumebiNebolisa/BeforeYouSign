@@ -36,7 +36,7 @@ function normalizeFigures(text: string) {
     .replace(/\s+/g, " ").replace(/\$\s+/g, "$").replace(/(\d)\.00\b/g, "$1")
     .replace(/\b([a-z]+)(?=[ -](?:(?:calendar|business)[ -])?(?:days?|hours?|months?|years?|weeks?|percent)\b)/g,
       (word) => Object.hasOwn(counts, word) ? String(counts[word]) : word)
-    .replace(/(\d)\s*(?:percent\b|%)/g, "$1%")
+    .replace(/(\d)[ -]*(?:percent\b|%)/g, "$1%")
     .replace(/(\d)[ -](?:(calendar|business)[ -])?(day|hour|week|month|year)s?\b/g,
       (_, n, kind, unit) => n + " " + (kind ? kind + " " : "") + unit);
 }
@@ -46,6 +46,9 @@ function supportedFigures(draft: Candidate, quotes: string[]) {
   const figures = (s: string) => normalizeFigures(s).match(/\$?\d+(?:\.\d+)?(?:%| (?:calendar |business )?(?:day|hour|month|year|week)\b)?/g) ?? [];
   const source = new Set(figures(quotes.join(" ")));
   const prose = [draft.title, draft.meaning, draft.impact, draft.question].join(" ");
+  // Keep the condition limiting who can be removed from a shared lease.
+  if (/\bbifurcate\b/i.test(quotes[0]!) && /criminal activity/i.test(quotes[0]!) &&
+    !/\b(?:criminal (?:activity|conduct|act)|crime)\b/i.test(draft.meaning)) return false;
   // Move-out deductions do not establish when the initial deposit is due.
   const timedCollection = /\b(?:mov(?:e|ing|es)[ -]out|end of (?:the )?(?:lease|tenancy))\b[^.!?;]{0,85}\b(?:collect|pay|require|charge)s?\b[^.!?;]{0,28}\bdeposit\b|\b(?:collect|pay|require|charge)s?\b[^.!?;]{0,28}\bdeposit\b\s+(?:on|at|when|upon)\s+(?:\w+\s+){0,3}mov(?:e|ing|es)[ -]out\b/i;
   if (timedCollection.test(prose) && !quotes.some(q => timedCollection.test(q.replace(/\s+/g, " ")))) return false;
@@ -69,6 +72,13 @@ export async function interpretLease(input: {
   const catalogIds = new Set(catalog.map((item) => item.id));
   const reviewed = new Set<number>();
   const nonTerms = new Set<number>();
+  // A detached list label has no operative wording. Keep the original citation IDs stable.
+  catalog.forEach(({ text }, i) => {
+    if (/^[a-z]\.$/.test(text.trim())) {
+      nonTerms.add(i + 1);
+      reviewed.add(i + 1);
+    }
+  });
   const proposedTerms = new Set<number>();
   const reasons = new Map<number, ReviewGap["reason"]>();
   const gap = (passage: number): ReviewGap => ({ passage, reason: reasons.get(passage) ?? "unavailable" });
@@ -118,6 +128,7 @@ export async function interpretLease(input: {
       // A continuation may cite its heading or an earlier condition first.
       const target = d.refs.find(n => targets.includes(n));
       if (!target) continue;
+      if (nonTerms.has(target)) continue;
       proposedTerms.add(target);
       reasons.set(target, "source_check");
       if (!d.refs.every(n => catalog[n - 1])) continue;
@@ -153,7 +164,7 @@ export async function interpretLease(input: {
       if (evidence.length !== ids.length) continue;
       for (const ref of evidence) {
         const section = ref.quote.match(/^(?:(?:[Ss]ection|§)\s*(\d+(?:\.\d+)*)\b|(?:[A-Z -]+ )?(\d+(?:\.\d+)*)[.)]\s+(?=[A-Z]))/);
-        if (section) ref.section = section[1] ?? section[2];
+        if (section && !/^Section \d+\. Section \d+ of /i.test(ref.quote)) ref.section = section[1] ?? section[2];
       }
       for (const n of refs) if (task.targets.includes(n)) reviewed.add(n);
       if (!clauses.some(c => c.meaning === draft.meaning && c.evidence[0]?.evidenceId === evidence[0]?.evidenceId)) {
@@ -180,7 +191,16 @@ export async function interpretLease(input: {
       if (!required.length) continue;
       const statements = clauses.filter(c => c.evidence.some(e => e.evidenceId === source.id));
       const covered = new Set(statements.flatMap(c => materialTerms(c.meaning + " " + c.impact)).map(normalizeFigures));
-      if (required.some(term => !covered.has(normalizeFigures(term)))) {
+      const missing = required.some(term => {
+        const figure = normalizeFigures(term);
+        if (covered.has(figure)) return false;
+        // "10 calendar days ... the 10-day period" describes a single clock.
+        const calendar = figure.replace(/ day$/, " calendar day");
+        const context = source.text.replace(/\s+/g, " ").toLowerCase();
+        return !context.includes("the " + term.toLowerCase() + " period") ||
+          !required.some(other => normalizeFigures(other) === calendar) || !covered.has(calendar);
+      });
+      if (missing) {
         reasons.set(n, "missing_figure");
         reviewed.delete(n);
       }
@@ -205,7 +225,7 @@ export async function interpretLease(input: {
     });
     checkDetails();
     if (canRetry()) {
-      isolated.push(...gaps.filter(n => !reviewed.has(n)).slice(0, 3).map(gap));
+      isolated.push(...gaps.filter(n => !reviewed.has(n)).slice(0, 6).map(gap));
       await parallel(isolated, async ({ passage }) => {
         if (!canRetry()) return;
         const single = await draft([passage], true, true);
