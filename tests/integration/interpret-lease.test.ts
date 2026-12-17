@@ -69,6 +69,54 @@ describe("AI interpretation and evidence", () => {
     expect(result.report?.review?.reviewed).toBe(1);
   });
 
+  it("verifies a continuation even when the model cites the preceding page first", async () => {
+    const pages = ["14. Family move out", "You must notify the agency and the owner before moving out."];
+    const result = await run(pages, ({ drafts, focused }) => {
+      if (drafts) return { accepted: drafts.map((_, i) => i + 1), nonTerms: focused ? [] : [1] };
+      return { clauses: focused ? [{ ...term, refs: [1, 2], title: "Move out",
+        meaning: "Notify both the agency and the owner before moving out." }] : [] };
+    });
+    expect(result.mode).toBe("ai_interpreted");
+    expect(result.report?.review?.clauses[0]?.evidence.map(e => e.quote)).toEqual([pages[1], pages[0]]);
+  });
+
+  it("isolates remaining termination conditions and only publishes verified explanations", async () => {
+    const pages = ["Rent is $900.", "The landlord cannot rely on a rule allowing termination without good cause.",
+      "Termination must follow sections 31, 32 and 33 where applicable."];
+    const result = await run(pages, ({ targets, drafts, focused }) => {
+      if (drafts) return { accepted: targets[0] === 3 ? [] : [1], nonTerms: [] };
+      if (!focused) return { clauses: [term] };
+      if (targets.length > 1) return { clauses: [] };
+      const n = targets[0]!;
+      return { clauses: [{ ...term, refs: [n], title: "Termination", meaning: pages[n - 1] }] };
+    });
+    expect(result.report?.review?.reviewed).toBe(2);
+    expect(result.report?.review?.incompletePages).toEqual([3]);
+    expect(result.report?.review?.clauses.map(c => c.evidence[0]?.quote)).toEqual(pages.slice(0, 2));
+    expect(result.mode).toBe("ai_partial");
+    const omitted = [2, 3].map(passage => ({ passage, reason: "omitted" }));
+    expect(result.groundingSummary?.recovery).toEqual({
+      grouped: omitted, isolated: omitted, unresolved: [{ passage: 3, reason: "unverified" }],
+    });
+  });
+
+  it("does not clear a rejected prohibition or a missing deadline as page furniture", async () => {
+    const pages = ["Rent is $900.", "No termination is valid unless these provisions are followed.",
+      "The owner has sixty days to send the letter."];
+    const result = await run(pages, ({ drafts, focused }) => {
+      if (drafts) return focused ? { accepted: [], nonTerms: [2, 3] } : { accepted: [1, 3], nonTerms: [] };
+      return { clauses: focused ? [] : [term,
+        { ...term, refs: [2], meaning: "No conditions apply to termination." },
+        { ...term, refs: [3], meaning: "The owner sends a letter." }] };
+    });
+    expect(result.report?.review?.incompletePages).toEqual([2, 3]);
+    expect(result.groundingSummary?.recovery?.grouped).toEqual([
+      { passage: 2, reason: "unverified" }, { passage: 3, reason: "missing_figure" },
+    ]);
+    expect(result.report?.review?.reviewed).toBe(1);
+    expect(result.mode).toBe("ai_partial");
+  });
+
   it("preserves equivalent numeric deadlines but rejects a changed time unit", async () => {
     const result = await run(["Give ten days to cure. Then send notice within 30 days."],
       ({ drafts }) => drafts ? { accepted: [1, 2], nonTerms: [] } : { clauses: [
