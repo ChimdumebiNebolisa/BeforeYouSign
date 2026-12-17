@@ -1,4 +1,5 @@
 import type { DocumentExtraction } from "@/lib/analysis/pipeline/types";
+import { escapeMd } from "@/lib/report-export";
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
 import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
@@ -48,9 +49,20 @@ export function buildChecklistMarkdown(input: {
   const warning = extractionWarning(extraction);
   if (warning) lines.push(`**Extraction limits:** ${warning}`, "");
 
+  if (report.review) {
+    const { reviewed, total, incompletePages } = report.review;
+    lines.push("AI review covered " + reviewed + " of " + total + " passages. Confirm the wording in your lease.", "");
+    if (incompletePages.length) lines.push("Review gaps on pages " + incompletePages.join(", "), "");
+  }
   lines.push("## Questions to ask", "");
   if (report.questionsToAsk.length) {
-    report.questionsToAsk.forEach((q, i) => lines.push(`${i + 1}. ${q}`));
+    report.questionsToAsk.forEach((q, i) => {
+      lines.push(`${i + 1}. ${escapeMd(q)}`);
+      const clause = report.review?.clauses.find((c) => c.question.trim() === q);
+      for (const ref of clause?.evidence ?? []) {
+        lines.push("   - Page " + ref.page + " — " + escapeMd(ref.quote.replace(/\s+/g, " ")));
+      }
+    });
   } else {
     lines.push("- None listed in this report.");
   }

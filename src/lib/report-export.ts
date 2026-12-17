@@ -27,8 +27,8 @@ function formatModeLabel(mode: AnalysisMode | undefined): string {
   return formatAnalysisModeLabel(mode);
 }
 
-function escapeMd(value: string): string {
-  return value.replace(/([\\`*_[\]#])/g, "\\$1");
+export function escapeMd(value: string): string {
+  return value.replace(/([\\`*_[\]#<>])/g, "\\$1");
 }
 
 /** Sanitize a user-provided filename for client-side Markdown download. */

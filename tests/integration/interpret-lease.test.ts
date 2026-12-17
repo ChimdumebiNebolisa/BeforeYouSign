@@ -41,7 +41,7 @@ describe("AI interpretation and evidence", () => {
   });
 
   it("rejects invented costs and foreign citations and respects a verifier rejection", async () => {
-    const result = await run(["Rent is $900.", "Landlord must pay for plumbing."], ({ drafts }) => drafts
+    const result = await run(["Rent is $900.", "Landlord must pay for plumbing."], ({ drafts, focused }) => focused ? { clauses: [] } : drafts
       ? { accepted: [1], nonTerms: [] }
       : { clauses: [term, { ...term, meaning: "Rent is $800." }, { ...term, refs: [99] },
         { ...term, refs: [2], meaning: "You must pay for plumbing." }] });
@@ -49,6 +49,15 @@ describe("AI interpretation and evidence", () => {
     expect(result.groundingSummary?.droppedClaims).toBe(3);
     expect(result.report?.review?.incompletePages).toEqual([2]);
     expect(result.report?.review?.clauses).toHaveLength(1);
+  });
+
+  it("rechecks uncovered passages and verifies their meaning before adding them", async () => {
+    const result = await run(["Rent is $900.", "Deposit must be returned within 14 days."],
+      ({ drafts, focused }) => drafts ? { accepted: [1], nonTerms: [] } : {
+        clauses: focused ? [{ ...term, title: "Deposit", refs: [2], meaning: "Return within 14 days." }] : [term],
+      });
+    expect(result.mode).toBe("ai_interpreted");
+    expect(result.report?.review?.clauses.map(c => c.title)).toEqual(["Monthly rent", "Deposit"]);
   });
 
   it("ties an amended time limit to both pages without accepting unchecked drafts", async () => {

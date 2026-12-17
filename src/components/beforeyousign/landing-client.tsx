@@ -33,7 +33,8 @@ type IntakeState =
   | { kind: "sample"; text: string }
   | { kind: "paste"; text: string };
 
-const ANALYSIS_REQUEST_TIMEOUT_MS = 285_000;
+const ANALYSIS_REQUEST_TIMEOUT_MS = 55_000;
+const AI_REQUEST_TIMEOUT_MS = 285_000;
 
 async function fetchAnalysis(
   input: RequestInfo | URL,
@@ -48,7 +49,7 @@ async function fetchAnalysis(
   const timeoutId = window.setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, ANALYSIS_REQUEST_TIMEOUT_MS);
+  }, progress ? AI_REQUEST_TIMEOUT_MS : ANALYSIS_REQUEST_TIMEOUT_MS);
   try {
     const headers = new Headers(init.headers);
     if (progress) headers.set("Accept", "application/x-ndjson");

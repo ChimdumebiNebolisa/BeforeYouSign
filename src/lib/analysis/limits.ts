@@ -4,7 +4,6 @@ export const ANALYSIS_LIMITS = {
   maxMultipartRequestBytes: 4 * 1024 * 1024 + 256 * 1024,
   maxPages: 100,
   maxChars: 120_000,
-  maxEvidenceChunks: 500,
   maxConcurrentAnalyses: 4,
   maxConcurrentPerClient: 1,
   maxRequestsPerClientWindow: 5,

@@ -251,6 +251,36 @@ test.describe("audit remediation", () => {
     await expect(excerpts.getByRole("button", { name: "View in full lease" })).toBeFocused();
   });
 
+  test("ranks AI risks first and opens each exact source in the walkthrough", async ({ page }) => {
+    await page.unroute("**/api/analyze", fulfillAnalysis);
+    await page.route("**/api/analyze", (route) => {
+      const base = analysisResponse();
+      const review = { reviewed: 3, total: 3, incompletePages: [], clauses: [
+        { priority: "routine", title: "Rent due", meaning: "Pay on the first.", impact: "Plan a payment.",
+          question: "", evidence: [base.evidenceIndex["page-1-rent"]] },
+        { priority: "high", title: "Written notices", meaning: "Report issues and give move-out notice.",
+          impact: "Keep records.", question: "Which address should I use?",
+          evidence: [base.evidenceIndex["page-1-maintenance"], base.evidenceIndex["page-1-notice"]] },
+      ] };
+      return route.fulfill({ json: { ...base, analysisVersion: 4, mode: "ai_interpreted",
+        aiStatus: "interpreted", report: { ...base.report, review } } });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openCompletedReview(page);
+    await expect(page.getByRole("article").first()).toContainText("Written notices");
+    await page.getByRole("button", { name: "Explore all 2 interpretations" }).click();
+    await expect(page.locator("summary").first()).toContainText("Rent due");
+    await page.locator("summary").filter({ hasText: "Written notices" }).click();
+    for (const [index, quote] of [MAINTENANCE_QUOTE, NOTICE_QUOTE].entries()) {
+      const source = page.getByRole("button", { name: "View clause " + (index + 1), exact: false });
+      await source.click();
+      await expect(page.locator("mark[data-bys-quote-highlight]")).toHaveText(quote);
+      await page.getByRole("button", { name: /Back to Written notices/i }).click();
+      await expect(source).toBeFocused();
+    }
+    expect(await page.evaluate(() => window.scrollX)).toBe(0);
+  });
+
   test("keeps report-first geometry stable at audited widths", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const viewportGroups = [

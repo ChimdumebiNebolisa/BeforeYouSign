@@ -22,7 +22,7 @@ export function createOpenAiAnalyzer(): AnalysisEngine {
     if (!review.clauses.length) {
       return { ...fallback, groundingSummary, aiStatus: failure ?? "no_excerpts" };
     }
-    const partial = Boolean(failure || review.incompletePages.length || groundingSummary.droppedClaims ||
+    const partial = Boolean(failure || review.incompletePages.length ||
       (document.extraction.method === "embedded_text" && document.extraction.coverageStatus !== "complete"));
     const priorities = rankedClauses(review);
     const questions = priorities.map((c) => c.question.trim()).filter(Boolean);

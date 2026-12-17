@@ -339,7 +339,7 @@ function LeasePageBlock({
             );
           }
 
-          if (line.kind === "meta" && line.meta) {
+          if (line.kind === "meta" && line.meta && !lineOverlapsHighlight(line, match)) {
             return (
               <div
                 key={`${line.start}-${i}`}
@@ -426,7 +426,10 @@ export function LeaseTextViewer({
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       body.scrollTo({ top: Math.max(0, targetTop), behavior: reduceMotion ? "auto" : "smooth" });
       headingRef.current?.focus({ preventScroll: true });
-      setAnnouncement(`Evidence highlighted on page ${highlight.page}.`);
+      headingRef.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+      setAnnouncement(target === page
+        ? `Exact passage unavailable. Check page ${highlight.page}.`
+        : `Evidence highlighted on page ${highlight.page}.`);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [highlight, textPanelExpanded]);

@@ -80,21 +80,18 @@ export async function interpretLease(input: {
   }
 
   // Every pass receives the whole source, including definitions and later amendments.
-  const tasks: { targets: number[]; drafts: Candidate[] }[] = [];
-  progress?.(1);
-  await parallel(batches(catalog), async (targets) => {
-    const drafts = parseCandidates(await ask({ targets }));
-    if (drafts) tasks.push({ targets, drafts });
-    else failure ??= "invalid_selection";
-  });
-  progress?.(2);
-  const checks = tasks.map(({ targets, drafts }) => {
+  type Check = { targets: number[]; drafts: Candidate[] };
+  async function draft(targets: number[], focused = false): Promise<Check | null> {
+    const drafts = parseCandidates(await ask({ targets, focused }));
+    if (!drafts) {
+      failure ??= "invalid_selection";
+      return null;
+    }
     proposed += drafts.length;
     return { targets, drafts: drafts.filter((d) => targets.includes(d.refs[0]!) &&
       d.refs.every((n) => catalog[n - 1]) && supportedFigures(d, d.refs.map((n) => catalog[n - 1]!.text))) };
-  });
-  progress?.(3);
-  await parallel(checks, async (task) => {
+  }
+  async function verify(task: Check) {
     const verdict = parseVerification(await ask(task));
     if (!verdict) {
       failure ??= "invalid_selection";
@@ -111,13 +108,29 @@ export async function interpretLease(input: {
       const evidence = selectModelEvidence({ ids, catalogIds, registry, pages: document.pages });
       if (evidence.length !== ids.length) continue;
       for (const ref of evidence) {
-        const section = ref.quote.match(/^(?:(?:[Ss]ection|§)\s*(\d+(?:\.\d+)*)\b|(\d+(?:\.\d+)*)[.)]\s+(?=[A-Z]))/);
+        const section = ref.quote.match(/^(?:(?:[Ss]ection|§)\s*(\d+(?:\.\d+)*)\b|(?:[A-Z -]+ )?(\d+(?:\.\d+)*)[.)]\s+(?=[A-Z]))/);
         if (section) ref.section = section[1] ?? section[2];
       }
       for (const n of refs) if (task.targets.includes(n)) reviewed.add(n);
       clauses.push({ ...interpretation, evidence });
     }
+  }
+  const tasks: Check[] = [];
+  progress?.(1);
+  await parallel(batches(catalog), async (targets) => {
+    const task = await draft(targets);
+    if (task) tasks.push(task);
   });
+  progress?.(2);
+  tasks.sort((a, b) => a.targets[0]! - b.targets[0]!);
+  progress?.(3);
+  await parallel(tasks, verify);
+  // Only revisit unresolved passages once. Do not retry provider or budget failures.
+  const gaps = tasks.flatMap(t => t.targets.filter(n => !reviewed.has(n)));
+  if (!failure && gaps.length && !signal.aborted) {
+    const retry = await draft(gaps.slice(0, 36), true);
+    if (retry) await verify(retry);
+  }
   progress?.(4);
   const primary = (c: ClauseInterpretation) => c.evidence[0]!;
   clauses.sort((a, b) => primary(a).page - primary(b).page ||
