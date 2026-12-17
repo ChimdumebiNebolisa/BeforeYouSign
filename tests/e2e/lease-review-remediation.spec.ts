@@ -31,6 +31,8 @@ test("warns about an unreadable addendum in the mobile review and both downloads
   await page.getByRole("button", { name: "Continue to analysis" }).click();
 
   const warning = "No readable text was extracted from page 2.";
+  await expect(page.getByRole("heading", { name: /Your lease review.*No readable text was extracted from page 2/ }))
+    .toBeFocused({ timeout: 30_000 });
   await expect(page.getByText(warning, { exact: false })).toBeVisible({ timeout: 30_000 });
   for (const name of ["Download full report", "Download question checklist"]) {
     const [download] = await Promise.all([

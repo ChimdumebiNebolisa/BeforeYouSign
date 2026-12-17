@@ -25,6 +25,16 @@ describe("state-law review", () => {
       .every(({ outcome }) => outcome !== "potential_mismatch")).toBe(true);
   });
 
+  it("checks New Mexico's five-percent late-fee cap and asks about Tennessee's county coverage", () => {
+    const pages = page("The late fee is 8% of monthly rent.");
+    expect(scanStateLaw("NM", pages, now)).toContainEqual(expect.objectContaining({
+      ruleId: "nm-late-fee-cap", outcome: "potential_mismatch",
+    }));
+    expect(scanStateLaw("TN", pages, now)).toContainEqual(expect.objectContaining({
+      ruleId: "tn-covered-late-fee", outcome: "question_to_verify",
+    }));
+  });
+
   it("distinguishes an applicable deposit deadline from one with a missing condition", () => {
     const lease = "Terms. The security deposit will be returned within 45 calendar days after the tenant vacates and the tenant surrenders the premises.";
     const [california] = scanStateLaw("CA", page(lease), now);

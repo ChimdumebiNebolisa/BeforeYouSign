@@ -354,7 +354,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
     return (
       <div className="mx-auto w-full max-w-[88rem] px-4 font-sans">
         <section
-          aria-labelledby="completed-review-heading"
+          aria-labelledby="completed-review-title"
           className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-8"
         >
           <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-start sm:justify-between sm:pb-6">
@@ -365,11 +365,11 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
               <h1
                 ref={completionHeadingRef}
                 id="completed-review-heading"
-                aria-describedby={coverageWarning ? "extraction-warning" : undefined}
+                aria-label={coverageWarning ? `Your lease review. ${coverageWarning}` : undefined}
                 tabIndex={-1}
                 className="mt-1 w-fit rounded-sm font-[family-name:var(--font-headline)] text-3xl font-extrabold tracking-[-0.03em] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-4xl"
               >
-                Your lease review
+                <span id="completed-review-title">Your lease review</span>
               </h1>
               <p className="mt-2 hidden max-w-2xl text-sm leading-relaxed text-muted-foreground sm:block">
                 Start with the report, then open the source text when you want to verify a specific finding.
@@ -402,7 +402,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
           </dl>
 
           {coverageWarning ? (
-            <p id="extraction-warning" className="mt-4 rounded-lg border border-warning/35 bg-warning-surface px-4 py-3 text-sm leading-relaxed text-warning">
+            <p className="mt-4 rounded-lg border border-warning/35 bg-warning-surface px-4 py-3 text-sm leading-relaxed text-warning">
               {coverageWarning}
             </p>
           ) : null}
