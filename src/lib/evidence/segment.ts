@@ -13,7 +13,7 @@ function hashChunkId(documentId: string, page: number, start: number, end: numbe
 function splitParagraphs(text: string): string[] {
   return text
     // Intake collapses blank lines. Retain boundaries after complete sentences.
-    .split(/\n{2,}|(?<=[.!?])\n/)
+    .split(/\n{2,}|(?<=[.!?])\n|(?<=\))\n(?=[a-z]\.\s)/)
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
 }

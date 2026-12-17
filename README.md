@@ -2,7 +2,7 @@
 
 ## What this is
 
-**BeforeYouSign** is a Next.js web app that helps renters review **residential lease** documents before signing. Users upload a PDF lease, paste plain text, or load sample lease fixtures. The server validates the request, extracts and normalizes lease text, runs **rule-based clause detection** and **deterministic review-priority scoring**, and can ask OpenAI to select additional lease excerpts after the renter opts in. The server displays exact excerpts from the current lease. Results stay in the browser for the current review and can be exported as Markdown.
+**BeforeYouSign** is a Next.js web app that helps renters review **residential lease** documents before signing. Users upload a PDF lease, paste plain text, or load sample lease fixtures. The server validates the request, extracts and normalizes lease text, runs **rule-based clause detection** and **deterministic review-priority scoring**, and can ask OpenAI to interpret lease terms and verify them against the document after the renter opts in. The server displays exact excerpts from the current lease. Results stay in the browser for the current review and can be exported as Markdown.
 
 ## Problem it solves
 
@@ -14,7 +14,7 @@ Lease agreements are long and written in dense legal language. Renters often str
 - **Structured report UI**: named report sections for summary, terms to review, money and fees, deadlines, responsibilities, questions, state checks, next steps, and “not clearly stated” items when applicable.
 - **Evidence linking**: grounded findings show the exact quote, page, and source span; an explicit action opens and highlights that span in the **extracted text** viewer.
 - **Rule-based snippet extraction** (rent, deposit, fees, notice, renewal, maintenance, utilities, and vague phrases) plus a **deterministic review-priority band** with reasons.
-- **Hybrid analysis**: OpenAI selects evidence IDs. The server verifies the IDs and exact source spans before displaying the original wording.
+- **Hybrid analysis**: OpenAI explains the terms and checks each interpretation against the entire extracted lease. The server checks the source references and shows gaps.
 - **Deterministic fallback**: review-priority scoring and the complete rule-only report remain available when AI is disabled, unavailable, malformed, or unsupported by its citation.
 - **State-aware scope**: all 50 states can be selected; Texas has curated statewide renter references, while other states receive general lease review only.
 - **Analysis transparency** so users can see extraction quality, matched clauses, evidence coverage, and risk signals.
@@ -28,7 +28,7 @@ See the [historical pattern-extraction audit](docs/POLICYINSIGHT_EXTRACTION_AUDI
 
 **Backend:** Node.js Next.js Route Handler — `POST /api/analyze` (`src/app/api/analyze/`) with request validation, upload limits, shared production quotas, and structured error responses.
 
-**Analysis:** Synchronous deterministic lease scanning and risk scoring, optional OpenAI excerpt selection with `gpt-6-luna`, exact evidence validation, Texas topic scanning, and structured report assembly.
+**Analysis:** Synchronous deterministic lease scanning and risk scoring, optional OpenAI clause interpretation with `gpt-6-luna`, exact evidence validation, Texas topic scanning, and structured report assembly.
 
 **Supporting code:** `pdf-parse` for server-side PDF text extraction, `pdf-lib` for browser preview, curated Texas reference metadata, Vitest, and Playwright QA scripts.
 
@@ -65,7 +65,7 @@ BYS_TRUST_PROXY_HEADERS=0  # Set to 1 only when the deployment proxy overwrites 
 BYS_ANALYSIS_EVENTS=1      # Set to 0 to disable metadata-only analysis event logs.
 OPENAI_API_KEY=             # Server-only OpenAI project key. Never expose it to the browser.
 BYS_AI_ENABLED=0           # Set to 1 only after configuring shared admission and the AI budget.
-BYS_AI_TIMEOUT_MS=20000     # Provider timeout, capped by the app at 30 seconds.
+BYS_AI_TIMEOUT_MS=105000    # Maximum time in milliseconds for one provider call.
 BYS_SHARED_ADMISSION=0      # Set to 1 on staging. Vercel production always uses shared admission.
 ```
 
@@ -92,8 +92,8 @@ For this project:
 3. **Validate and admit:** `runAnalysisPipeline` checks the content type, state, request size, PDF signature, page/character limits, and in-flight analysis caps before processing.
 4. **Prepare the document:** PDFs are extracted per page through **`extractPdfTextPages`** and normalized; pasted/sample text is normalized and represented as one synthetic page. Extraction quality and a content-derived `documentId` are recorded.
 5. **Run deterministic analysis:** `runDeterministicAnalysis` calls the general rule finders, computes review priority, and checks the selected state's available residential rules against lease excerpts.
-6. **Select excerpts:** `createOpenAiAnalyzer` builds the deterministic report and requests evidence IDs after consent and a spend reservation.
-7. **Verify excerpts:** the server resolves IDs from the sent catalog and verifies each quote against the exact page span. The deterministic report and risk score remain authoritative.
+6. Interpret each group of passages against the whole lease after consent. Reserve the cost before each model call.
+7. Check each draft in a separate model call. Validate references and figures, then retry uncovered passages once. Keep unsupported interpretations out of the report.
 8. **Render and export:** `assembleSuccessResponse` packages the selected mode and grounding counts. The client keeps the response in memory and renders **`LeaseReportView`**, **`LeaseTextViewer`**, and **`TechnicalDetailsPanel`**.
 
 ## Architecture
@@ -161,7 +161,7 @@ flowchart LR
   Response -->|JSON| Results
 ```
 
-**Flow notes:** pasted/sample text is normalized during intake and skips PDF extraction. `pdf-lib` only supports browser-side preview metadata. `AnalysisMode` is `model_grounded` when the server publishes at least one AI-selected excerpt. A report without published excerpts uses `rules_only`.
+**Flow notes:** pasted/sample text is normalized during intake and skips PDF extraction. `pdf-lib` only supports browser-side preview metadata. Version 4 returns `report.review` in `ai_interpreted` or `ai_partial` mode. Without published interpretations the app returns `rules_only`. The UI can request progress with `Accept: application/x-ndjson`. Default clients receive JSON.
 
 ---
 
@@ -232,4 +232,4 @@ The browser QA scripts use Playwright and write ignored screenshots under `test-
 - **State scope is limited** — Texas has curated statewide renter references; other states receive general lease review, and city rules are not checked.
 - **Evidence highlighting** uses extracted-text offsets and quote matching; minor mismatches between source text and normalized quotes can prevent a highlight.
 - **Shared production admission** — Postgres enforces five attempts per client per ten minutes, 30 per hour globally, four concurrent reviews globally, and one concurrent review per client. AI uses a separate monthly reservation ledger.
-- **Live AI evaluation is opt-in** — `npm run evaluate:model` makes 15 synthetic selection calls and one token-count request. The release gate requires zero unsupported published excerpts and at least 80% recall.
+- **Live AI evaluation is opt-in** — `npm run evaluate:model` runs three synthetic lease reviews with an amendment. Verify the [public examples](evaluation/reviews/lease-interpretation.md) separately.

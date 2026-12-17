@@ -14,7 +14,7 @@ See `evaluation/schema/annotation.schema.json`. Every fixture declares expected 
 ## Commands
 
 - `npm run evaluate` — deterministic fallback evaluation; compares against the committed baseline without writing it
-- `npm run evaluate:model` — opt-in live `gpt-6-luna` evaluation; runs five synthetic fixtures three times and makes one additional token-count request and requires zero unsupported published excerpts plus at least 80% annotated-excerpt recall
+- `npm run evaluate:model` — opt-in live `gpt-6-luna` evaluation; reviews a synthetic amended lease three times against staging. Check responsibilities, figures, amendment precedence and exact spans.
 - Update the baseline only through an explicit reviewed change to `evaluation/baselines/deterministic-v1.json`
 - `npm test` — unit/property tests including provider schema drift, prompt injection, unsupported citations, altered facts, grounding, fallback, and evidence registry
 
@@ -22,7 +22,7 @@ See `evaluation/schema/annotation.schema.json`. Every fixture declares expected 
 
 - Every published AI-selected excerpt matches an exact extracted page span
 - 0 unsupported emitted findings
-- Live model release check: 0 unsupported published excerpts and at least 80% aggregate recall across three runs
+- Use the [interpretation checklist](reviews/lease-interpretation.md) to verify all critical findings and at least 95% of annotated terms.
 - 100% expected-value accuracy for annotated rent and deposit amounts
 - 100% rule-category and Texas-topic precision and recall
 - 100% annotated-span recall at 0.5 or greater same-page/category overlap

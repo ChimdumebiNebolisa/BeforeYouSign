@@ -34,11 +34,13 @@ type IntakeState =
   | { kind: "paste"; text: string };
 
 const ANALYSIS_REQUEST_TIMEOUT_MS = 55_000;
+const AI_REQUEST_TIMEOUT_MS = 285_000;
 
 async function fetchAnalysis(
   input: RequestInfo | URL,
   init: RequestInit,
   externalSignal: AbortSignal,
+  progress?: (stage: number) => void,
 ): Promise<Response> {
   const controller = new AbortController();
   let timedOut = false;
@@ -47,9 +49,25 @@ async function fetchAnalysis(
   const timeoutId = window.setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, ANALYSIS_REQUEST_TIMEOUT_MS);
+  }, progress ? AI_REQUEST_TIMEOUT_MS : ANALYSIS_REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    const headers = new Headers(init.headers);
+    if (progress) headers.set("Accept", "application/x-ndjson");
+    const response = await fetch(input, { ...init, headers, signal: controller.signal });
+    if (!response.body || !response.headers.get("content-type")?.includes("application/x-ndjson")) return response;
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("Review interrupted. Please try again.");
+      const lines = (buffer + value).split("\n");
+      buffer = lines.pop()!;
+      for (const line of lines) {
+        const message = JSON.parse(line);
+        if (message.response) return Response.json(message.response, { status: message.response.ok ? 200 : 500 });
+        progress?.(message.stage);
+      }
+    }
   } catch (error) {
     if (timedOut) {
       throw new Error("Analysis took too long to finish. Please retry or paste the lease text instead.");
@@ -98,6 +116,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
     stateGuidance?: AnalysisSuccessResponse["stateGuidance"];
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [stage, setStage] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewerHighlight, setViewerHighlight] = useState<EvidenceNavigationTarget | null>(null);
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
@@ -245,6 +264,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
     try {
       setAiChoiceLocked(true);
       setIsSubmitting(true);
+      setStage(0);
       setErrorMessage(null);
       setUploadReceipt(null);
       setViewerHighlight(null);
@@ -252,6 +272,9 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
       setStatusMessage(null);
 
       let res: Response;
+      const progress = aiAvailable && allowAi ? (next: number) => {
+        if (requestId === analysisRequestIdRef.current) setStage(next);
+      } : undefined;
       if (intake.kind === "upload") {
         const formData = new FormData();
         formData.append("file", intake.file, intake.file.name);
@@ -260,7 +283,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
         res = await fetchAnalysis("/api/analyze", {
           method: "POST",
           body: formData,
-        }, requestController.signal);
+        }, requestController.signal, progress);
       } else {
         res = await fetchAnalysis("/api/analyze", {
           method: "POST",
@@ -271,7 +294,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
             stateCode,
             ...(aiAvailable && allowAi ? { allowAi: true } : {}),
           }),
-        }, requestController.signal);
+        }, requestController.signal, progress);
       }
 
       if (requestId !== analysisRequestIdRef.current) return;
@@ -329,7 +352,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   }, []);
 
   if (intake && isSubmitting) {
-    return <AnalysisInProgressView intake={intake} onCancel={cancelAnalysis} />;
+    return <AnalysisInProgressView intake={intake} onCancel={cancelAnalysis} stage={allowAi ? stage : undefined} />;
   }
 
   if (intake && uploadReceipt) {
@@ -360,7 +383,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
           <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-start sm:justify-between sm:pb-6">
             <div>
               <p className="inline-flex rounded-full bg-success-surface px-3 py-1 text-xs font-semibold text-success">
-                Analysis complete
+                {aiStatus === "partial" || coverageWarning ? "Partial review" : "Analysis complete"}
               </p>
               <h1
                 ref={completionHeadingRef}
@@ -407,14 +430,16 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
             </p>
           ) : null}
 
-          {aiStatus && aiStatus !== "excerpts_selected" ? (
+          {aiStatus && aiStatus !== "interpreted" && aiStatus !== "excerpts_selected" ? (
             <p className="mt-4 text-sm text-muted-foreground">
-              {aiStatus === "capacity"
+              {aiStatus === "partial"
+                ? "Partial AI review. Some passages could not be read or verified. Check the original lease for missing details."
+                : aiStatus === "capacity"
                 ? "AI review is paused or has reached its limit. Your rule-based review is ready."
                 : aiStatus === "request_size"
                   ? "This lease is too long for AI review. Your rule-based review is ready."
                   : aiStatus === "no_excerpts"
-                    ? "AI did not add lease excerpts. Your rule-based review is ready."
+                    ? "AI could not verify any interpretations. Your rule-based review is ready."
                     : "AI review is unavailable. Your rule-based review is ready."}
             </p>
           ) : null}
@@ -587,14 +612,15 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
                   aria-describedby="lease-ai-processing-notice lease-ai-review-scope"
                   disabled={aiChoiceLocked}
                   onClick={() => setAllowAi(!allowAi)}
-                  className="group flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-primary/25 bg-secondary p-4 text-left font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span id="lease-ai-switch-label">Use AI to highlight relevant lease excerpts</span>
+                  <span id="lease-ai-switch-label">AI Lease Review</span>
                   <span aria-hidden="true" className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                     {allowAi ? "On" : "Off"}
                     <span className="relative h-6 w-11 rounded-full border border-foreground/50 bg-muted after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-foreground group-aria-checked:border-primary group-aria-checked:bg-primary group-aria-checked:after:translate-x-5 group-aria-checked:after:bg-primary-foreground" />
                   </span>
                 </button>
+                <p>Get a plain-English walkthrough, ranked risks and questions to ask. Check each explanation against the exact words in your lease.</p>
                 <p id="lease-ai-processing-notice">{AI_PROCESSING_NOTICE}</p>
                 <p id="lease-ai-review-scope" className="text-xs">
                   {intake.kind === "upload"

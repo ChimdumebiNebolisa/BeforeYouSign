@@ -92,7 +92,8 @@ function resolveHighlight(
   if (indexed && indexed.page === highlight.page) {
     const pageStart = indexed.startIndex;
     const pageEnd = indexed.endIndex;
-    if (pageStart >= 0 && pageEnd > pageStart && pageEnd <= text.length) {
+    if (pageStart >= 0 && pageEnd > pageStart && pageEnd <= text.length &&
+      text.slice(pageStart, pageEnd) === highlight.quote && indexed.quote === highlight.quote) {
       return makeHighlightMatch(text, pageStart, pageEnd);
     }
   }
@@ -107,12 +108,12 @@ function resolveHighlight(
     const slice = text.slice(highlight.startIndex, highlight.endIndex);
     const normalizedSlice = slice.replace(/\s+/g, " ").trim();
     const normalizedQuote = highlight.quote.replace(/\s+/g, " ").trim();
-    if (highlight.exact || normalizedSlice === normalizedQuote || slice === highlight.quote) {
+    if (slice === highlight.quote || (!highlight.exact && normalizedSlice === normalizedQuote)) {
       return makeHighlightMatch(text, highlight.startIndex, highlight.endIndex);
     }
   }
 
-  return splitHighlight(text, highlight.quote);
+  return highlight.exact ? null : splitHighlight(text, highlight.quote);
 }
 
 function splitHighlight(text: string, quote: string): HighlightMatch | null {
@@ -338,7 +339,7 @@ function LeasePageBlock({
             );
           }
 
-          if (line.kind === "meta" && line.meta) {
+          if (line.kind === "meta" && line.meta && !lineOverlapsHighlight(line, match)) {
             return (
               <div
                 key={`${line.start}-${i}`}
@@ -425,7 +426,10 @@ export function LeaseTextViewer({
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       body.scrollTo({ top: Math.max(0, targetTop), behavior: reduceMotion ? "auto" : "smooth" });
       headingRef.current?.focus({ preventScroll: true });
-      setAnnouncement(`Evidence highlighted on page ${highlight.page}.`);
+      headingRef.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+      setAnnouncement(target === page
+        ? `Exact passage unavailable. Check page ${highlight.page}.`
+        : `Evidence highlighted on page ${highlight.page}.`);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [highlight, textPanelExpanded]);

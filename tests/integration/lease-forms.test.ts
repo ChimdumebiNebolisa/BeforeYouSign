@@ -72,19 +72,17 @@ describe("multi-page residential forms", () => {
     expect(report.potentialRedFlags).toEqual([]);
   });
 
-  it("prioritizes concrete costs and later deadlines without losing exact source spans", () => {
+  it("includes concrete costs and later deadlines in source order without losing exact source spans", () => {
     const pages = Array.from({ length: 21 }, (_, i) => ({ page: i + 1, text: "General provision number " + i + "." }));
     pages[5].text = "Page 6 of 21 form HUD-100\nLate fee: $8.";
     pages[18].text = "Give written notice at least 60 days before any change.";
     const registry = createEvidenceRegistry("forms", pages);
     const catalog = registry.chunks.map(({ id, page, text }) => ({ id, page, text }));
-    const request = buildLeaseEvidenceRequest(catalog);
-    const entries = JSON.parse(request.input.split("EVIDENCE_CATALOG:\n")[1]!) as typeof catalog;
-    expect(entries).toHaveLength(pages.length);
-    expect(entries.slice(0, 2).map(({ page }) => page)).toEqual([6, 19]);
-    expect(request.input.split("EVIDENCE_CATALOG:")[0]).toContain(JSON.stringify(entries.slice(0, 2).map(({ id }) => id)));
-    expect(entries[0]?.text).toBe("Late fee: $8.");
-    for (const entry of entries) {
+    const request = buildLeaseEvidenceRequest(catalog, { targets: [6, 19] });
+    const entries = JSON.parse(request.input.split("original text]:\n")[1]!);
+    expect(entries).toEqual(catalog.map((e, i) => [i + 1, e.page, e.text]));
+    expect(catalog[5]?.text).toBe("Late fee: $8.");
+    for (const entry of catalog) {
       const chunk = registry.byId.get(entry.id)!;
       expect(pages[entry.page - 1]!.text.slice(chunk.startIndex, chunk.endIndex)).toBe(entry.text);
     }

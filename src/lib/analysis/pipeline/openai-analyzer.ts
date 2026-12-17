@@ -1,48 +1,41 @@
-import { selectModelEvidence } from "@/lib/analysis/ground-model-claims";
-import { ANALYSIS_LIMITS } from "@/lib/analysis/limits";
-import { parseModelEvidenceIds } from "@/lib/analysis/model-candidate-schema";
-import { requestLeaseEvidence } from "@/lib/analysis/openai-report";
+import { interpretLease } from "@/lib/analysis/interpret-lease";
 import { buildRuleOnlyAnalysisResult } from "@/lib/analysis/pipeline/rule-only-analyzer";
 import { aiReviewConfigured, reserveAiReview } from "@/lib/analysis/shared-admission";
 import type { AnalysisEngine } from "@/lib/analysis/pipeline/types";
 import { createEvidenceRegistry } from "@/lib/evidence/registry";
+import { rankedClauses } from "@/lib/analysis/schema";
 
 export function createOpenAiAnalyzer(): AnalysisEngine {
-  return async ({ document, deterministic, allowAi, signal }) => {
+  return async ({ document, deterministic, allowAi, signal, progress }) => {
     const registry = createEvidenceRegistry(document.documentId, document.pages);
-    // The rule report appends citations to the registry. Send only the original chunks.
-    const sourceCount = registry.chunks.length;
+    // Capture only original passages before the rule report adds its own citations.
+    const catalog = registry.chunks.map(({ id, page, text }) => ({ id, page, text }));
     const fallback = buildRuleOnlyAnalysisResult({ document, deterministic }, registry);
-    if (!allowAi) return fallback;
+    if (!allowAi || !fallback.report) return fallback;
     const apiKey = process.env.OPENAI_API_KEY?.trim();
     if (!apiKey || !aiReviewConfigured()) return { ...fallback, aiStatus: "unavailable" };
-    if (!sourceCount) return { ...fallback, aiStatus: "no_excerpts" };
-    if (sourceCount > ANALYSIS_LIMITS.maxEvidenceChunks) return { ...fallback, aiStatus: "request_size" };
-    const evidenceCatalog = registry.chunks.slice(0, sourceCount).map(({ id, page, text }) => ({ id, page, text }));
+    if (!catalog.length) return { ...fallback, aiStatus: "no_excerpts" };
 
-    const result = await requestLeaseEvidence({
-      apiKey,
-      evidenceCatalog,
-      reserve: reserveAiReview,
-      signal,
+    const { review, failure, groundingSummary } = await interpretLease({
+      apiKey, document, registry, catalog, signal, progress, reserve: reserveAiReview,
     });
-    if (!result.ok) return { ...fallback, aiStatus: result.failureStage };
-
-    const ids = parseModelEvidenceIds(result.rawCandidate);
-    if (!ids) return { ...fallback, aiStatus: "invalid_selection" };
-    const aiEvidence = selectModelEvidence({
-      ids,
-      catalogIds: new Set(evidenceCatalog.map(({ id }) => id)),
-      registry,
-      pages: document.pages,
-    });
-    const groundingSummary = {
-      materialClaims: ids.length,
-      groundedClaims: aiEvidence.length,
-      droppedClaims: ids.length - aiEvidence.length,
+    if (!review.clauses.length) {
+      return { ...fallback, groundingSummary, aiStatus: failure ?? "no_excerpts" };
+    }
+    const partial = Boolean(failure || review.incompletePages.length ||
+      (document.extraction.method === "embedded_text" && document.extraction.coverageStatus !== "complete"));
+    const priorities = rankedClauses(review);
+    const questions = priorities.map((c) => c.question.trim()).filter(Boolean);
+    return {
+      ...fallback,
+      report: {
+        ...fallback.report,
+        review,
+        questionsToAsk: questions.length ? [...new Set(questions)] : fallback.report.questionsToAsk,
+      },
+      groundingSummary,
+      mode: partial ? "ai_partial" : "ai_interpreted",
+      aiStatus: partial ? "partial" : "interpreted",
     };
-
-    if (!aiEvidence.length) return { ...fallback, groundingSummary, aiStatus: "no_excerpts" };
-    return { ...fallback, aiEvidence, groundingSummary, mode: "model_grounded", aiStatus: "excerpts_selected" };
   };
 }

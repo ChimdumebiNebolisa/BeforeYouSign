@@ -23,6 +23,7 @@ export async function runAnalysisPipeline(input: {
   request: Request;
   extractPdfTextPages: PdfExtractor;
   analyzer?: AnalysisEngine;
+  progress?: (stage: number) => void;
 }): Promise<{ response: AnalysisResponse; httpStatus: number }> {
   const requestId = createRequestId();
   const startedAt = Date.now();
@@ -119,8 +120,10 @@ export async function runAnalysisPipeline(input: {
       deterministic,
       allowAi: parsed.input.allowAi,
       signal: input.request.signal,
+      progress: input.progress,
     });
 
+    input.progress?.(5);
     emitSafeAnalysisEvent({
       requestId,
       stage: "completed",
