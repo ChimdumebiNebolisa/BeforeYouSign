@@ -46,12 +46,14 @@ describe("requestLeaseEvidence", () => {
 
   it("returns safe failure states for provider and JSON errors without retrying", async () => {
     const fetchImpl = vi.fn(async () => new Response("rate limited", { status: 429 }));
-    const options = { apiKey: "synthetic", evidenceCatalog, fetchImpl };
+    const options = { apiKey: "synthetic", evidenceCatalog, fetchImpl, reserve: async () => true };
     await expect(requestLeaseEvidence(options)).resolves.toEqual({ ok: false, failureStage: "response" });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     fetchImpl.mockResolvedValueOnce(Response.json({ status: "completed", output_text: "not-json" }));
     await expect(requestLeaseEvidence(options)).resolves.toEqual({ ok: false, failureStage: "json_parse" });
     fetchImpl.mockResolvedValueOnce(Response.json({ status: "incomplete", output_text: '{"evidenceIds":[]}' }));
+    await expect(requestLeaseEvidence(options)).resolves.toEqual({ ok: false, failureStage: "response" });
+    fetchImpl.mockResolvedValueOnce(Response.json({ output_text: '{"evidenceIds":["ev-1"]}' }));
     await expect(requestLeaseEvidence(options)).resolves.toEqual({ ok: false, failureStage: "response" });
   });
 });

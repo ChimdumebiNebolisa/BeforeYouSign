@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizeLeasePageText } from "@/lib/pdf/normalize";
 
 import { createEvidenceRegistry, hydrateEvidence, hydrateEvidenceFromSpan } from "@/lib/evidence/registry";
 import {
@@ -42,6 +43,22 @@ describe("evidence registry", () => {
     const longSentence = "Rent shall be paid on time. ".repeat(40).trim();
     const chunks = segmentDocument("doc-long", [{ page: 1, text: longSentence }]);
     expect(chunks.length).toBeGreaterThan(1);
+  });
+
+  it("keeps short lease terms separate from boilerplate after intake normalization", () => {
+    const terms = ["This document is a residential rental agreement.", "Monthly rent is $1,450.", "No pets."];
+    const text = normalizeLeasePageText(terms.join("\n\n"));
+    const chunks = segmentDocument("intake", [{ page: 1, text }]);
+    expect(chunks.map((chunk) => chunk.text)).toEqual(terms);
+    expect(chunks.map((chunk) => text.slice(chunk.startIndex, chunk.endIndex))).toEqual(terms);
+  });
+
+  it("preserves exact offsets around irregular sentence spacing in long paragraphs", () => {
+    const text = "Tenant must put electricity in their name.  ".repeat(30).trim();
+    const chunks = segmentDocument("spaced", [{ page: 1, text }]);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.map((chunk) => chunk.text).join("  ")).toBe(text);
+    expect(chunks.every((chunk) => text.slice(chunk.startIndex, chunk.endIndex) === chunk.text)).toBe(true);
   });
 
   it("falls back to a matching quote when offsets are unavailable", () => {

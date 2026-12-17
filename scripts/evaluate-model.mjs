@@ -10,7 +10,7 @@ if (!stagingDatabase || !process.env.OPENAI_API_KEY?.trim() || process.env.VERCE
 
 const result = spawnSync(
   "npx",
-  ["vitest", "run", "tests/integration/live-model-evaluation.test.ts"],
+  ["vitest", "run", "--disableConsoleIntercept", "tests/integration/live-model-evaluation.test.ts"],
   {
     stdio: "inherit",
     shell: true,
