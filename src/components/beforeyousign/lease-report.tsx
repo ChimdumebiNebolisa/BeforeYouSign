@@ -1,278 +1,189 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ClauseReviewPanel } from "@/components/beforeyousign/clause-review";
-import type { GroundedEvidenceRef } from "@/lib/evidence/types";
-import type { BeforeYouSignReport } from "@/lib/analysis/schema";
-import type { EvidenceNavigationTarget } from "@/lib/analysis/api-schema";
-import {
-  clampForScan,
-  DeadlinesSection,
-  displayRiskContext,
-  displaySummaryIntro,
-  type EvidenceSourceLabel,
-  INITIAL_QUESTIONS,
-  MAX_AGREE_BULLETS,
-  MissingSection,
-  MoneySection,
-  QuestionsSection,
-  RedFlagsSection,
-  ResponsibilitiesSection,
-  SCAN_LINE_CHARS,
-  SummarySection,
-  TexasRenterCheckSection,
-} from "@/components/beforeyousign/lease-report-slides";
-import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
-import type { StateLawFinding, StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
-import { StateLawReportSection } from "@/components/beforeyousign/state-law-report-section";
-import { getStateGuidanceStatus, getStateName, type StateCode, type StateGuidanceStatus } from "@/lib/jurisdiction/states";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Tabs } from "@base-ui/react/tabs";
+import { BookOpenCheck, ListChecks, MessagesSquare, ShieldCheck } from "lucide-react";
+import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
+import { buildReview, type Filter } from "@/lib/review";
+import { FIXED_REPORT_DISCLAIMER, LOCAL_LAW_BANNER } from "@/lib/public-copy";
+import { reviewWarnings } from "@/lib/review-warnings";
+import { ReviewHeader } from "./review-header";
+import { ResizeHandle, useReviewLayout } from "./review-layout";
+import { Overview, Questions } from "./lease-report-slides";
+import { LeaseFindings } from "./clause-review";
+import { ReviewSource, type ReviewSelection } from "./review-source";
+import { StateLawReportSection } from "./state-law-report-section";
+import { TechnicalDetailsPanel } from "./technical-details-panel";
 
-type ReportSectionId =
-  | "summary"
-  | "terms"
-  | "money"
-  | "deadlines"
-  | "responsibilities"
-  | "questions"
-  | "state-check"
-  | "missing";
+const views = [
+  ["overview", "Overview", BookOpenCheck],
+  ["findings", "Lease Findings", ListChecks],
+  ["questions", "Questions", MessagesSquare],
+  ["protections", "Renter Protections", ShieldCheck],
+] as const;
+type View = typeof views[number][0];
 
-type ReportSection = {
-  id: ReportSectionId;
-  label: string;
-  content: ReactNode;
-};
+type ReadingPosition = { top: number; inset: number };
 
-export function LeaseReportView({
-  report,
-  texasRenterFindings = [],
-  stateLawFindings = [],
-  stateLawCoverage,
-  aiEvidence,
-  stateCode = "TX",
-  stateGuidance = getStateGuidanceStatus(stateCode),
-  onOpenEvidence,
-  selectedFindingId,
-  evidenceSourceLabel,
-}: {
-  report: BeforeYouSignReport;
-  aiEvidence?: GroundedEvidenceRef[];
-  texasRenterFindings?: TexasRenterFinding[];
-  stateLawFindings?: StateLawFinding[];
-  stateLawCoverage?: StateLawTopicCoverage[];
-  stateCode?: StateCode;
-  stateGuidance?: StateGuidanceStatus;
-  onOpenEvidence: (target: EvidenceNavigationTarget) => void;
-  selectedFindingId?: string | null;
-  evidenceSourceLabel?: EvidenceSourceLabel;
+function restorePosition(pane: HTMLElement, split: boolean, inset: number, position?: ReadingPosition) {
+  // Only document scrolling includes the non-sticky part of the workspace header.
+  const top = position?.top ? Math.max(0, position.top - position.inset + inset) : 0;
+  window.scrollTo(0, split ? 0 : top);
+  pane.scrollTop = split ? top : 0;
+}
+
+export function ReviewWorkspace({ receipt, onNewReview }: {
+  receipt: AnalysisSuccessResponse;
+  onNewReview: () => void;
 }) {
-  const summaryIntro = displaySummaryIntro(report.summary);
-  const agreeBullets = report.whatYoureAgreeingTo
-    .slice(0, MAX_AGREE_BULLETS)
-    .map((line) => clampForScan(line, SCAN_LINE_CHARS));
-  const riskNote = displayRiskContext(report.riskReason);
+  const { report, extractedPages } = receipt;
+  const model = useMemo(() => buildReview(receipt), [receipt]);
+  const header = useRef<HTMLDivElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const layout = useReviewLayout(header, tabs, body);
+  const split = layout.split && Boolean(extractedPages?.length);
+  const [view, setView] = useState<View>("overview");
+  const [filter, setFilter] = useState<Filter>("All");
+  const [expanded, setExpanded] = useState(new Set<string>());
+  const [reviewed, setReviewed] = useState(new Set<string>());
+  const [selection, select] = useState<ReviewSelection | null>(null);
+  const [open, setOpen] = useState(false);
+  const analysis = useRef<HTMLDivElement>(null);
+  const positions = useRef(new Map<string, ReadingPosition>());
+  const origin = useRef({ view, filter, top: 0, inset: 0 });
+  const current = view === "findings" ? filter : view;
+  const inset = split ? 0 : layout.inset;
+  const stickyHeight = split ? 0 : layout.stickyHeight;
+  const warnings = reviewWarnings(receipt, model.unavailable);
+  const counts = { findings: model.findings.length, questions: model.questions.length };
 
-  const [expandedFlagEvidence, setExpandedFlagEvidence] = useState<Record<string, boolean>>({});
-  const [expandedMoneyQuotes, setExpandedMoneyQuotes] = useState<Record<string, boolean>>({});
-  const [expandedInlineEvidence, setExpandedInlineEvidence] = useState<Record<string, boolean>>({});
-  const [showAllQuestions, setShowAllQuestions] = useState(false);
-  const [activeSectionId, setActiveSectionId] = useState<ReportSectionId>("summary");
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const focusAfterSelectionRef = useRef(false);
+  useLayoutEffect(() => {
+    const pane = analysis.current!;
+    const scroller = split ? pane : window;
+    restorePosition(pane, split, inset, positions.current.get(current));
+    function remember() {
+      positions.current.set(current, { top: split ? pane.scrollTop : window.scrollY, inset });
+    }
+    scroller.addEventListener("scroll", remember, { passive: true });
+    return () => scroller.removeEventListener("scroll", remember);
+  }, [current, split, inset]);
 
-  const questionsShown = useMemo(() => {
-    if (report.questionsToAsk.length <= INITIAL_QUESTIONS || showAllQuestions) return report.questionsToAsk;
-    return report.questionsToAsk.slice(0, INITIAL_QUESTIONS);
-  }, [report.questionsToAsk, showAllQuestions]);
-
-  const extraQuestionCount = Math.max(0, report.questionsToAsk.length - INITIAL_QUESTIONS);
-  const hasStateSpecificGuidance = stateGuidance === "supported";
-  const hasMissing = report.missingOrUnclear.length > 0;
-
-  const selectSection = (id: ReportSectionId) => {
-    if (id === activeSectionId) return;
-    focusAfterSelectionRef.current = true;
-    setActiveSectionId(id);
-  };
-
-  const sections: ReportSection[] = [
-    {
-      id: "summary",
-      label: "Summary",
-      content: (
-        report.review ? <ClauseReviewPanel review={report.review} source={evidenceSourceLabel}
-          onOpenEvidence={onOpenEvidence} showAll={() => selectSection("terms")} /> :
-        <SummarySection
-          report={report}
-          summaryIntro={summaryIntro}
-          agreeBullets={agreeBullets}
-          riskNote={riskNote}
-        />
-      ),
-    },
-    {
-      id: "terms",
-      label: report.review ? "Clause walkthrough" : "Terms to review",
-      content: (
-        report.review ? <ClauseReviewPanel review={report.review} source={evidenceSourceLabel}
-          onOpenEvidence={onOpenEvidence} /> :
-        <RedFlagsSection
-          aiEvidence={aiEvidence}
-          report={report}
-          expandedFlagEvidence={expandedFlagEvidence}
-          setExpandedFlagEvidence={setExpandedFlagEvidence}
-          selectedFindingId={selectedFindingId}
-          onOpenEvidence={onOpenEvidence}
-          evidenceSourceLabel={evidenceSourceLabel}
-          expandedInlineEvidence={expandedInlineEvidence}
-          setExpandedInlineEvidence={setExpandedInlineEvidence}
-        />
-      ),
-    },
-    {
-      id: "money",
-      label: "Money and fees",
-      content: (
-        <MoneySection
-          report={report}
-          expandedMoneyQuotes={expandedMoneyQuotes}
-          setExpandedMoneyQuotes={setExpandedMoneyQuotes}
-          evidenceSourceLabel={evidenceSourceLabel}
-          onOpenEvidence={onOpenEvidence}
-          expandedInlineEvidence={expandedInlineEvidence}
-          setExpandedInlineEvidence={setExpandedInlineEvidence}
-        />
-      ),
-    },
-    {
-      id: "deadlines",
-      label: "Deadlines and notices",
-      content: (
-        <DeadlinesSection
-          report={report}
-          evidenceSourceLabel={evidenceSourceLabel}
-          onOpenEvidence={onOpenEvidence}
-          expandedInlineEvidence={expandedInlineEvidence}
-          setExpandedInlineEvidence={setExpandedInlineEvidence}
-        />
-      ),
-    },
-    {
-      id: "responsibilities",
-      label: "Responsibilities",
-      content: <ResponsibilitiesSection report={report} />,
-    },
-    {
-      id: "questions",
-      label: "Questions to ask",
-      content: (
-        <QuestionsSection
-          report={report}
-          questionsShown={questionsShown}
-          showAllQuestions={showAllQuestions}
-          setShowAllQuestions={setShowAllQuestions}
-          extraQuestionCount={extraQuestionCount}
-        />
-      ),
-    },
-  ];
-
-  if (stateLawCoverage) {
-    sections.push({
-      id: "state-check",
-      label: `${getStateName(stateCode)} renter check`,
-      content: <StateLawReportSection stateName={getStateName(stateCode)} findings={stateLawFindings} coverage={stateLawCoverage} onOpenEvidence={onOpenEvidence} />,
-    });
-  } else if (hasStateSpecificGuidance) {
-    sections.push({
-      id: "state-check",
-      label: `${getStateName(stateCode)} renter check`,
-      content: (
-        <TexasRenterCheckSection
-          findings={texasRenterFindings}
-          selectedFindingId={selectedFindingId}
-          onOpenEvidence={onOpenEvidence}
-          evidenceSourceLabel={evidenceSourceLabel}
-          expandedInlineEvidence={expandedInlineEvidence}
-          setExpandedInlineEvidence={setExpandedInlineEvidence}
-        />
-      ),
-    });
+  function navigate(next: View, focus = false) {
+    setView(next);
+    if (focus) requestAnimationFrame(() => analysis.current?.querySelector<HTMLElement>('[role="tabpanel"]')?.focus({ preventScroll: true }));
   }
 
-  if (hasMissing) {
-    sections.push({
-      id: "missing",
-      label: "Not clearly stated",
-      content: <MissingSection report={report} />,
+  function openSource(target: ReviewSelection | null) {
+    const top = split ? analysis.current!.scrollTop : window.scrollY;
+    origin.current = { view, filter, top, inset };
+    select(target);
+    setOpen(true);
+  }
+  function returnToFinding() {
+    const id = selection?.returnFocusId ?? "review-source-trigger";
+    const from = origin.current;
+    setOpen(false);
+    setView(from.view);
+    setFilter(from.filter);
+    requestAnimationFrame(() => {
+      const pane = analysis.current;
+      if (!pane) return;
+      restorePosition(pane, split, inset, from);
+      const button = document.getElementById(id) ?? tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!button) return;
+      button.focus({ preventScroll: true });
+      const rect = button.getBoundingClientRect();
+      if (rect.top < (split ? pane.getBoundingClientRect().top : stickyHeight) || rect.bottom > window.innerHeight) {
+        button.scrollIntoView({ block: "center" });
+      }
     });
   }
-
-  const activeSection = sections.find((section) => section.id === activeSectionId) ?? sections[0];
-
-  useEffect(() => {
-    if (!focusAfterSelectionRef.current) return;
-    focusAfterSelectionRef.current = false;
-    const frame = window.requestAnimationFrame(() => {
-      const heading = panelRef.current?.querySelector<HTMLElement>("h2, h3");
-      if (!heading) return;
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeSectionId]);
 
   return (
-    <section className="space-y-3 sm:space-y-4" aria-label="Lease analysis report" data-report-section={activeSection.id}>
-      <div className="lg:hidden">
-        <label htmlFor="report-section-select" className="text-sm font-semibold text-foreground">
-          Report section
-        </label>
-        <select
-          id="report-section-select"
-          value={activeSection.id}
-          onChange={(event) => selectSection(event.target.value as ReportSectionId)}
-          className="mt-2 min-h-11 w-full rounded-lg border border-control-border bg-accent px-3 text-sm font-semibold text-accent-foreground"
-        >
-          {sections.map((section) => (
-            <option key={section.id} value={section.id}>
-              {section.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[10.5rem_minmax(0,1fr)]">
-        <nav className="hidden lg:block" aria-label="Report sections">
-          <ol className="space-y-1 border-r border-border/40 pr-4">
-            {sections.map((section, index) => {
-              const selected = section.id === activeSection.id;
-              return (
-                <li key={section.id}>
-                  <button
-                    type="button"
-                    aria-current={selected ? "page" : undefined}
-                    className={[
-                      "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold",
-                      selected
-                        ? "bg-accent text-accent-foreground inset-ring inset-ring-control-border"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                    ].join(" ")}
-                    onClick={() => selectSection(section.id)}
-                  >
-                    <span className="w-5 shrink-0 text-xs tabular-nums text-muted-foreground">{index + 1}</span>
-                    <span>{section.label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
-
-        <div ref={panelRef} className="min-w-0" data-active-report-panel={activeSection.id}>
-          {activeSection.content}
+    <main aria-labelledby="completed-review-heading" data-workspace-layout={split ? "split" : "single"}
+      onFocusCapture={event => {
+        const target = event.target;
+        if (split && open && !target.closest("[data-lease-text-viewer]")) setOpen(false);
+        if (!stickyHeight || !analysis.current?.contains(target) || target.getAttribute("role") === "tabpanel") return;
+        requestAnimationFrame(() => {
+          if (document.activeElement !== target) return;
+          const top = target.getBoundingClientRect().top;
+          if (top < stickyHeight + 4) window.scrollBy(0, top - stickyHeight - 8);
+        });
+      }}
+      className={"bg-background font-sans text-foreground " + (split ? "h-dvh" : "min-h-dvh")}>
+      <Tabs.Root value={view} onValueChange={value => navigate(value as View)} className={split ? "flex h-full flex-col" : ""}>
+        <div ref={header} className="shrink-0 bg-card">
+          <ReviewHeader receipt={receipt} questions={model.questions} reviewed={reviewed} onNewReview={onNewReview}
+            onViewText={split ? undefined : () => openSource(null)} />
+          {warnings.length > 0 && <div className="bg-warning-surface px-4 py-2 text-sm text-warning sm:px-6">
+            <div className="mx-auto max-w-[102rem]">{warnings.map((warning, i) => <p key={i}>{warning}</p>)}</div>
+          </div>}
         </div>
-      </div>
-    </section>
+        <div ref={tabs} className={"shrink-0 border-b border-border bg-card" + (stickyHeight ? " sticky top-0 z-10" : "")}>
+          <Tabs.List aria-label="Review sections" className="mx-auto grid max-w-[105rem] grid-cols-2 px-2 sm:flex sm:flex-wrap sm:gap-x-1 sm:px-6">
+            {views.map(([id, label, Icon]) => (
+              <Tabs.Tab key={id} value={id}
+                className="flex min-h-12 items-center justify-center gap-2 border-b-[3px] border-transparent px-1 pt-0.5 text-[13px] font-semibold text-muted-foreground hover:bg-secondary focus-visible:outline-offset-[-3px] aria-selected:border-evidence aria-selected:text-primary sm:px-3 sm:text-sm lg:px-5">
+                <Icon className="hidden shrink-0 min-[850px]:block" aria-hidden size={17} />
+                {label}
+                {(id === "findings" || id === "questions") && counts[id] > 0 &&
+                  <span className="hidden rounded-md bg-secondary px-1.5 py-0.5 text-xs tabular-nums min-[400px]:inline">{counts[id]}</span>}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </div>
+        <div ref={body} className={"mx-auto min-h-0 w-full max-w-[105rem] " + (split ? "grid flex-1" : "")}
+          style={split ? { gridTemplateColumns: "minmax(0, " + layout.width + "fr) max(44px, 2.75rem) minmax(0, " + (100 - layout.width) + "fr)", gridTemplateRows: "minmax(0, 1fr)" } : undefined}>
+          <div id="review-analysis" ref={analysis} data-analysis-scroll
+            className={"min-w-0 bg-card px-4 py-5 text-[0.9375rem] leading-relaxed [overflow-wrap:anywhere] sm:px-7 sm:py-6 lg:px-9 " +
+              (split ? "overflow-y-auto overscroll-contain border-r border-border" : "mx-auto max-w-3xl")}>
+            <div className="mx-auto max-w-[49rem]">
+              {report?.review && <p className="mb-3 text-sm text-muted-foreground">
+                {report.review.reviewed} of {report.review.total} text passages reviewed. AI can make mistakes.
+              </p>}
+              {views.map(([id]) => (
+                <Tabs.Panel key={id} value={id} data-active-report-panel={view === id ? id : undefined} className="rounded-sm">
+                  {id === "overview" && (report ?
+                    <Overview report={report} model={model} onOpen={openSource}
+                      onFindings={() => navigate("findings", true)} onQuestions={() => navigate("questions", true)} /> :
+                    <p role="alert">The report is unavailable. Check the extracted text or start a new review.</p>)}
+                  {id === "findings" && <LeaseFindings items={model.findings} filter={filter} selectedId={selection?.findingId}
+                    expanded={expanded} onFilter={setFilter} onOpen={openSource}
+                    onExpand={(key, next) => setExpanded(prev => {
+                      if (next === prev.has(key)) return prev;
+                      const copy = new Set(prev);
+                      if (next) copy.add(key);
+                      else copy.delete(key);
+                      return copy;
+                    })} />}
+                  {id === "questions" && <Questions questions={model.questions} reviewed={reviewed}
+                    onOpen={openSource} onToggle={text => setReviewed(prev => {
+                      const copy = new Set(prev);
+                      if (copy.has(text)) copy.delete(text);
+                      else copy.add(text);
+                      return copy;
+                    })} />}
+                  {id === "protections" && <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />}
+                </Tabs.Panel>
+              ))}
+              <footer className="mt-7 space-y-3 border-t border-border pt-5 text-xs leading-relaxed text-muted-foreground">
+                <TechnicalDetailsPanel receipt={receipt} />
+                <p>{FIXED_REPORT_DISCLAIMER}</p>
+                <p>{LOCAL_LAW_BANNER}</p>
+              </footer>
+            </div>
+          </div>
+          {split && <ResizeHandle layout={layout} body={body} />}
+          <ReviewSource pages={extractedPages ?? []} fileName={receipt.fileName} extractedFromPdf={receipt.document?.extraction.method === "embedded_text"}
+            evidenceIndex={receipt.evidenceIndex} split={split} open={open} selection={selection}
+            onChangeIndex={index => {
+              select(prev => prev && { ...prev, index });
+              setOpen(true);
+            }} onReturn={returnToFinding} />
+        </div>
+      </Tabs.Root>
+    </main>
   );
 }

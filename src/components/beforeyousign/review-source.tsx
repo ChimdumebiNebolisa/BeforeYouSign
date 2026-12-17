@@ -114,7 +114,7 @@ export function ReviewSource({
       <LeaseTextViewer
         pages={pages}
         highlight={highlight}
-        focusSource={split ? Boolean(selection) : open}
+        focusSource={open}
         scrollPositionRef={scrollPositionRef}
       />
     </div>
