@@ -39,14 +39,16 @@ describe("AI interpretation and evidence", () => {
 
   it("recovers missing percent thresholds and rejects lease splitting without its trigger", async () => {
     const result = await run(["Report a change of 10 percent or more immediately.",
-      "If a member engages in criminal activity related to violence, the owner may bifurcate the lease."],
+      "If a member engages in criminal activity related to violence, the owner may bifurcate the lease.",
+      "Remaining residents have 30 calendar days to find other housing."],
       ({ drafts, focused }) => drafts ? { accepted: drafts.map((_, i) => i + 1), nonTerms: [] } : { clauses: [
         { ...term, meaning: focused ? "Report a change of 10% or more immediately." : "Report changes." },
         { ...term, refs: [2], meaning: focused ? "The owner may split the lease for criminal activity related to violence." : "The owner may split the lease." },
+        { ...term, refs: [3, 2], meaning: "Remaining residents get 30 calendar days to relocate after the split." },
       ] });
     expect(result.groundingSummary?.recovery?.grouped.map(g => g.passage)).toEqual([1, 2]);
     expect(result.report?.review?.clauses.some(c => c.meaning === "The owner may split the lease.")).toBe(false);
-    expect(result.report?.review?.reviewed).toBe(2);
+    expect(result.report?.review?.reviewed).toBe(3);
   });
 
   it("recovers lost batches and unrelated omissions without counting unchecked claims", async () => {

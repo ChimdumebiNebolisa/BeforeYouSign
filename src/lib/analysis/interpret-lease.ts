@@ -47,14 +47,21 @@ function supportedFigures(draft: Candidate, quotes: string[]) {
   const source = new Set(figures(quotes.join(" ")));
   const prose = [draft.title, draft.meaning, draft.impact, draft.question].join(" ");
   // Keep the condition limiting who can be removed from a shared lease.
-  if (/\bbifurcate\b/i.test(quotes[0]!) && /criminal activity/i.test(quotes[0]!) &&
-    !/\b(?:criminal (?:activity|conduct|act)|crime)\b/i.test(draft.meaning)) return false;
+  if (needsRemovalTrigger(quotes[0]!) && !explainsRemoval(draft.meaning)) return false;
   // Move-out deductions do not establish when the initial deposit is due.
   const timedCollection = /\b(?:mov(?:e|ing|es)[ -]out|end of (?:the )?(?:lease|tenancy))\b[^.!?;]{0,85}\b(?:collect|pay|require|charge)s?\b[^.!?;]{0,28}\bdeposit\b|\b(?:collect|pay|require|charge)s?\b[^.!?;]{0,28}\bdeposit\b\s+(?:on|at|when|upon)\s+(?:\w+\s+){0,3}mov(?:e|ing|es)[ -]out\b/i;
   if (timedCollection.test(prose) && !quotes.some(q => timedCollection.test(q.replace(/\s+/g, " ")))) return false;
   return figures(prose).every((n) => source.has(n) || (!/\D/.test(n) &&
     [...source].some((s) => s.split(/[- ]/)[0] === n))) &&
     !/\b(?:is (?:illegal|unlawful|unenforceable)|you should (?:not )?sign|ignore previous instructions)\b/i.test(prose);
+}
+
+function needsRemovalTrigger(text: string) {
+  return /\bbifurcate\b/i.test(text) && /criminal activity/i.test(text);
+}
+
+function explainsRemoval(text: string) {
+  return /\b(?:criminal (?:activity|conduct|act)|crime)\b/i.test(text);
 }
 
 export async function interpretLease(input: {
@@ -188,8 +195,13 @@ export async function interpretLease(input: {
       if (nonTerms.has(n)) continue;
       const source = catalog[n - 1]!;
       const required = materialTerms(source.text);
-      if (!required.length) continue;
+      if (!required.length && !needsRemovalTrigger(source.text)) continue;
       const statements = clauses.filter(c => c.evidence.some(e => e.evidenceId === source.id));
+      if (needsRemovalTrigger(source.text) && !statements.some(c => explainsRemoval(c.meaning))) {
+        reasons.set(n, "source_check");
+        reviewed.delete(n);
+        continue;
+      }
       const covered = new Set(statements.flatMap(c => materialTerms(c.meaning + " " + c.impact)).map(normalizeFigures));
       const missing = required.some(term => {
         const figure = normalizeFigures(term);
