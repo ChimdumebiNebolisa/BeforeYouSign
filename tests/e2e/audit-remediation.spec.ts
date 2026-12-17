@@ -532,6 +532,71 @@ test.describe("audit remediation", () => {
     await expect(source).toBeFocused();
   });
 
+  test("refocuses the same desktop citation after returning and scrolling the source away", async ({ page }) => {
+    const text = SOURCE_TEXT + "\nShared spaces are included in the lease.".repeat(100);
+    const response = analysisResponse();
+    response.extractedPages[0].text = text;
+    response.document.extraction.totalChars = text.length;
+    await page.route("**/api/analyze", (route) => route.fulfill({ json: response }));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openCompletedReview(page, text);
+    await showFindings(page);
+    const trigger = finding(page, "Maintenance reporting duty").getByRole("button", { name: /View in lease/i });
+    const viewer = page.getByRole("region", { name: "Extracted lease text" });
+    const mark = viewer.locator("mark[data-bys-quote-highlight]");
+    await trigger.press("Enter");
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await expect(mark).toBeFocused();
+    await page.getByRole("button", { name: "Back to finding" }).click();
+    await expect(trigger).toBeFocused();
+
+    await viewer.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(mark).not.toBeInViewport();
+    await page.keyboard.press("Enter");
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await expect(mark).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  });
+
+  test("transfers reading position and active evidence between split and phone layouts", async ({ page }) => {
+    const desktop = { width: 1280, height: 800 };
+    await page.setViewportSize(desktop);
+    await openCompletedReview(page);
+    await showFindings(page);
+    const pane = page.locator("[data-analysis-scroll]");
+    const layout = page.locator("[data-workspace-layout]");
+    const tab = page.getByRole("tab", { name: /Lease Findings/i });
+    const trigger = finding(page, "Maintenance reporting duty").getByRole("button", { name: /View in lease/i });
+    await pane.evaluate((el) => new Promise<void>((resolve) => {
+      el.addEventListener("scroll", () => resolve(), { once: true });
+      el.scrollTop = 200;
+    }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(layout).toHaveAttribute("data-workspace-layout", "single");
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(200);
+    await expect(tab).toBeInViewport();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Lease source" });
+    await expect(sheet).toBeVisible();
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await expect(sheet.locator("mark")).toBeFocused();
+
+    await page.setViewportSize(desktop);
+    await expect(layout).toHaveAttribute("data-workspace-layout", "split");
+    await expect(sheet).toHaveCount(0);
+    await expectPassage(page, MAINTENANCE_QUOTE);
+    await expect(page.locator("mark[data-bys-quote-highlight]")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeInViewport();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(await pane.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test("cancellation is silent, preserves intake, and ignores the stale response", async ({ page }) => {
     await page.unroute("**/api/analyze", fulfillAnalysis);
     await page.route("**/api/analyze", async (route) => {
