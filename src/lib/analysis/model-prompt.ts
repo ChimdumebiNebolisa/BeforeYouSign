@@ -11,6 +11,7 @@ function hasPriorityTerm({ text }: EvidenceCatalogItem): boolean {
 }
 
 export function buildEvidenceSelectionPrompt(evidenceCatalog: EvidenceCatalogItem[]): string {
+  let priorityHint = "";
   if (evidenceCatalog.length > MAX_AI_EXCERPTS) {
     const priority: EvidenceCatalogItem[] = [];
     const remaining: EvidenceCatalogItem[] = [];
@@ -18,9 +19,16 @@ export function buildEvidenceSelectionPrompt(evidenceCatalog: EvidenceCatalogIte
       (hasPriorityTerm(item) ? priority : remaining).push(item);
     }
     evidenceCatalog = priority.concat(remaining);
+    if (priority.length) {
+      const ids = priority.slice(0, MAX_AI_EXCERPTS).map(({ id }) => id);
+      priorityHint = `First review these candidate IDs: ${JSON.stringify(ids)}.
+Select each that sets a concrete fee, notice period, deadline or entry condition,
+including conditional notices. Then fill remaining slots from the entire catalog.
+`;
+    }
   }
   return `Select up to 16 complete lease excerpts a renter should read closely.
-Each selection must be an exact ID from the catalog. Prioritize clauses with material costs,
+${priorityHint}Each selection must be an exact ID from the catalog. Prioritize clauses with material costs,
 deadlines, responsibilities, conditions, or exceptions. Include explicit renter duties
 and restrictions even when routine or stated briefly, including utility arrangements
 and written consent requirements. Consider the entire lease, including later pages.

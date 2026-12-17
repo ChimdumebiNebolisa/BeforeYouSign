@@ -82,6 +82,7 @@ describe("multi-page residential forms", () => {
     const entries = JSON.parse(request.input.split("EVIDENCE_CATALOG:\n")[1]!) as typeof catalog;
     expect(entries).toHaveLength(pages.length);
     expect(entries.slice(0, 2).map(({ page }) => page)).toEqual([6, 19]);
+    expect(request.input.split("EVIDENCE_CATALOG:")[0]).toContain(JSON.stringify(entries.slice(0, 2).map(({ id }) => id)));
     expect(entries[0]?.text).toBe("Late fee: $8.");
     for (const entry of entries) {
       const chunk = registry.byId.get(entry.id)!;
