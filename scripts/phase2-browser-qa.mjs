@@ -6,6 +6,7 @@ const BASE = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
 const OUT = path.resolve(
   process.env.QA_OUTPUT_DIR ?? path.join(process.cwd(), "test-results", "browser-qa", "phase2"),
 );
+const LEASE = fs.readFileSync(new URL("../tests/fixtures/texas-deposit-smoke.txt", import.meta.url), "utf8");
 
 const findings = [];
 function note(label, ok, detail = "") {
@@ -13,11 +14,12 @@ function note(label, ok, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"}: ${label}${detail ? ` — ${detail}` : ""}`);
 }
 
-async function runSampleToReport(page) {
+async function runLeaseToReport(page) {
   await page.goto(BASE, { waitUntil: "networkidle" });
-  await page.getByRole("tab", { name: "Sample" }).click();
-  await page.locator("#review-intake").getByRole("button", { name: "Run Sample Lease", exact: true }).click();
-  await page.getByRole("button", { name: /Continue to analysis/i }).waitFor({ timeout: 15000 });
+  await page.getByRole("tab", { name: "Paste Text" }).click();
+  await page.getByLabel("Lease text to analyze").fill(LEASE);
+  await page.getByRole("button", { name: "Use pasted text" }).click();
+  await page.getByLabel("Rental property state").selectOption("TX");
   await page.getByLabel(/I confirm this is a residential lease for a property in Texas/i).check();
   await page.getByRole("button", { name: /Continue to analysis/i }).click();
   await page.getByText("Local landlord-tenant law was not checked").waitFor({ state: "visible", timeout: 180000 });
@@ -41,59 +43,15 @@ async function goToTexasSection(page) {
 
 async function testTexasEvidenceHighlight(page) {
   const reportSection = await goToTexasSection(page);
-  const texasCard = reportSection
-    .locator("[data-finding-id^='texas-']")
-    .filter({ has: page.getByRole("button", { name: "View in full lease" }) })
-    .first();
-  const cardCount = await texasCard.count();
-  if (!cardCount) {
-    note("Texas card evidence highlight", false, "no texas cards");
-    return;
-  }
-
-  await texasCard.waitFor({ state: "visible" });
-  const sectionText = await reportSection.innerText();
-  const cardText = await texasCard.innerText();
-  const marksBefore = await page.locator("mark").count();
-
-  await texasCard.getByRole("button", { name: "View in full lease" }).click();
-
-  try {
-    await page.waitForFunction(
-      (before) => document.querySelectorAll("mark").length > before,
-      marksBefore,
-      { timeout: 8000 },
-    );
-  } catch {
-    // fall through to diagnostics
-  }
-
-  const marksAfter = await page.locator("mark").count();
-  const viewerSnippet = await page
-    .locator("mark")
-    .first()
-    .innerText()
-    .catch(async () => {
-      const panel = page.getByText("Extracted text").first();
-      if (await panel.isVisible().catch(() => false)) {
-        return panel.locator("xpath=ancestor::section[1]").innerText().catch(() => "");
-      }
-      return "";
-    });
-
-  const ok = marksAfter > marksBefore;
-  note("Texas card evidence highlight", ok, `before=${marksBefore} after=${marksAfter}`);
-
-  if (!ok) {
-    console.log("Diagnostics — Texas evidence highlight:");
-    console.log(`  active section: ${sectionText.slice(0, 280).replace(/\s+/g, " ")}`);
-    console.log(`  clicked card: ${cardText.slice(0, 200).replace(/\s+/g, " ")}`);
-    console.log(`  marks before click: ${marksBefore}`);
-    console.log(`  marks after click: ${marksAfter}`);
-    console.log(`  lease viewer snippet: ${String(viewerSnippet).slice(0, 280).replace(/\s+/g, " ")}`);
-  }
-
+  const evidence = reportSection.getByRole("button", { name: "View security deposits in lease" });
+  const excerpt = await reportSection.locator("q").first().innerText({ timeout: 8000 });
+  await evidence.click({ timeout: 8000 });
+  const highlight = page.locator("mark").filter({ hasText: excerpt });
+  await highlight.waitFor({ state: "visible", timeout: 8000 });
+  note("Texas card highlights the exact lease excerpt", (await highlight.innerText()) === excerpt);
   await page.screenshot({ path: path.join(OUT, "02-texas-evidence.png"), fullPage: true });
+  await page.getByRole("button", { name: "Back to Security deposits" }).click();
+  note("Returning from evidence restores focus", await evidence.evaluate((button) => button === document.activeElement));
 }
 
 async function run() {
@@ -101,20 +59,22 @@ async function run() {
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 
-  await runSampleToReport(page);
+  await runLeaseToReport(page);
 
   const reportSection = await goToTexasSection(page);
   const body = await reportSection.innerText();
 
   note("Texas renter check section visible", await reportSection.isVisible());
-  note("Section note present", /These notes use statewide Texas renter resources/i.test(body));
-  note("Security deposit topic", /Security deposit/i.test(body));
-  note("Why it matters copy", /This affects your deposit/i.test(body));
-  note("Source title present", /Texas Property Code Chapter 92/i.test(body));
-  note("Source section label", /Security deposits and return of deposit/i.test(body));
+  note("Security deposit mismatch is labeled", await reportSection.getByRole("heading", {
+    name: /Security deposits.*Potential mismatch/,
+  }).isVisible());
+  note("The refund condition is explained", /30-day period after surrender/.test(body) && /written forwarding address/.test(body));
+  const source = reportSection.getByRole("link", { name: /Texas Property Code § 92\.103/ });
+  note("Source links to the cited statute", (await source.getAttribute("href")) === "https://tcss.legis.texas.gov/docs/PR/htm/PR.92.htm#92.103");
+  await reportSection.getByText("State-law coverage and limits", { exact: true }).click();
   note(
-    "Statewide source note",
-    /These notes use statewide Texas renter resources\. City rules are not checked\./i.test(body),
+    "Statewide coverage scope is visible",
+    await reportSection.getByText("This review covers selected statewide rules for residential leases. Local rules may apply.").isVisible(),
   );
   note("Checklist download button", await page.getByRole("button", { name: "Download question checklist" }).isVisible());
 
@@ -140,7 +100,7 @@ async function run() {
 
   const mobileBrowser = await chromium.launch({ headless: true });
   const mpage = await mobileBrowser.newPage({ ...devices["iPhone 13"] });
-  await runSampleToReport(mpage);
+  await runLeaseToReport(mpage);
   const mobileSection = await goToTexasSection(mpage);
   await mpage.screenshot({ path: path.join(OUT, "03-mobile-texas.png"), fullPage: true });
   note("Mobile Texas section", await mobileSection.isVisible());
