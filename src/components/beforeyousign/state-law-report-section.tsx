@@ -1,17 +1,52 @@
-import { stateLawTopicLabel, type StateLawFinding, type StateLawTopicCoverage } from "@/lib/legal-reference/state-law-model";
-import type { EvidenceNavigationTarget } from "@/lib/analysis/api-schema";
+import { stateLawTopicLabel } from "@/lib/legal-reference/state-law-model";
+import type { OpenSource } from "./clause-review";
+import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
+import { stateEvidence } from "@/lib/review";
+import { resolveVerifiedEvidence } from "@/lib/evidence/resolve-verified-evidence";
+import { getStateName } from "@/lib/jurisdiction/states";
 
 export function StateLawReportSection({
-  stateName, findings, coverage, onOpenEvidence,
+  receipt, onOpenEvidence,
 }: {
-  stateName: string;
-  findings: StateLawFinding[];
-  coverage: StateLawTopicCoverage[];
-  onOpenEvidence: (target: EvidenceNavigationTarget) => void;
+  receipt: AnalysisSuccessResponse;
+  onOpenEvidence: OpenSource;
 }) {
+  const { stateCode, stateLawCoverage: coverage, stateLawFindings: findings = [] } = receipt;
+  const stateName = getStateName(stateCode);
+  const resolve = (finding: Parameters<typeof stateEvidence>[0]) =>
+    resolveVerifiedEvidence(stateEvidence(finding), receipt.extractedPages ?? [], receipt.evidenceIndex);
+  if (!coverage) {
+    const legacy = stateCode === "TX" && receipt.stateGuidance !== "general_only";
+    return (
+      <section>
+        <h2 className="font-heading text-xl font-bold">{stateName} renter check</h2>
+        {!legacy && <p className="mt-3 text-warning">State checks are unavailable for this report. This is a general lease review only.</p>}
+        {legacy && !receipt.texasRenterFindings?.length && <p>No Texas renter check topics were matched in this lease.</p>}
+        {legacy && receipt.texasRenterFindings?.map(f => {
+          const ref = resolve(f);
+          const id = "texas-" + f.id;
+          return (
+            <article key={id} className="space-y-2 border-b border-border py-4">
+              <h3 className="font-semibold">{f.topicLabel}</h3>
+              <p>{f.explanation}</p>
+              <p>{f.questionToAsk}</p>
+              {ref ? <button id={id} className="min-h-11 text-link underline" onClick={() => onOpenEvidence({
+                findingId: id, returnFocusId: id, refs: [ref], index: 0, originLabel: f.topicLabel,
+              })}>View in lease</button> : <p>Exact passage unavailable.</p>}
+              {f.sourceUrl && <p><a className="text-link underline" href={f.sourceUrl} target="_blank" rel="noopener noreferrer">
+                {f.sourceTitle ?? "Texas renter resource"} {f.sourceSectionLabel}</a></p>}
+              {f.sourceReviewedAt && <p>Source last reviewed {f.sourceReviewedAt}</p>}
+              {f.sourceFreshnessWarning && <p className="text-warning">{f.sourceFreshnessWarning}</p>}
+            </article>
+          );
+        })}
+      </section>
+    );
+  }
   return (
-    <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
-      <h3 className="font-[family-name:var(--font-headline)] text-lg font-bold">{stateName} renter check</h3>
+    <section>
+      <h2 className="font-heading text-xl font-bold">{stateName} renter check</h2>
+      <p className="mt-2 text-muted-foreground">These checks cover selected statewide rules. Ask about possible differences. This review cannot decide whether a term is lawful.</p>
       {!findings.length ? (
         <p className="mt-2 text-sm text-muted-foreground">No state-law findings for the extracted lease text.</p>
       ) : (
@@ -19,23 +54,23 @@ export function StateLawReportSection({
           {findings.map((finding) => {
             const id = `state-law-${finding.ruleId}-${finding.page}-${finding.startIndex}`;
             const label = stateLawTopicLabel(finding.topic);
+            const ref = resolve(finding);
             return (
               <li key={id} className="space-y-2 rounded-lg border border-border bg-secondary p-4 text-sm">
-                <h4 className="font-semibold">{label} · {finding.outcome === "potential_mismatch" ? "Potential mismatch" : "Question to verify"}</h4>
+                <h3 className="font-semibold">{label} · {finding.outcome === "potential_mismatch" ? "Potential mismatch" : "Question to verify"}</h3>
                 <p>{finding.summary}</p>
                 <p>{finding.question}</p>
-                <p className="text-muted-foreground"><q>{finding.excerpt}</q> · Page {finding.page}</p>
-                {finding.evidenceId ? (
+                {ref && <p className="text-muted-foreground"><q>{finding.excerpt}</q> · Page {finding.page}</p>}
+                {ref ? (
                   <button id={id} type="button" className="min-h-11 rounded px-1 font-medium text-link underline focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => onOpenEvidence({
-                      page: finding.page, quote: finding.excerpt, evidenceId: finding.evidenceId,
-                      startIndex: finding.startIndex, endIndex: finding.endIndex, exact: true,
+                      refs: [ref], index: 0,
                       findingId: id, returnFocusId: id, originLabel: label,
                     })}
                   >
                     View {label.toLowerCase()} in lease
                   </button>
-                ) : null}
+                ) : <p className="text-warning">Exact passage unavailable.</p>}
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
                   {finding.sources.map((source) => (
                     <a key={source.citation} href={source.url} target="_blank" rel="noopener noreferrer" className="text-link underline">{source.citation}</a>
@@ -47,10 +82,18 @@ export function StateLawReportSection({
           })}
         </ul>
       )}
+      <ul className="mt-5 divide-y divide-border text-sm">
+        {coverage.map(({topic, status}) => <li key={topic} className="flex flex-wrap justify-between gap-x-2 py-2">
+          <span className="font-medium">{stateLawTopicLabel(topic)}</span>
+          <span className={status === "rule_available" ? "text-muted-foreground" : "font-semibold text-warning"}>
+            {status === "rule_available" ? "Checked" : status === "unavailable" ? "Not checked" : "Limited coverage"}
+          </span>
+        </li>)}
+      </ul>
       <details className="mt-4 border-t border-border pt-3 text-sm">
-        <summary className="cursor-pointer font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring">State-law coverage and limits</summary>
+        <summary className="min-h-11 cursor-pointer py-3 font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring">State-law coverage and limits</summary>
         <ul className="mt-3 space-y-2">
-          {coverage.map(({ topic, status, limits }) => (
+          {coverage.filter(item => item.limits.length).map(({ topic, status, limits }) => (
             <li key={topic}>
               <span className="font-medium">{stateLawTopicLabel(topic)}</span>{" · "}
               {status === "rule_available" ? "State source available" : status === "scope_limited" ? "State scope limit" : "State check unavailable"}
