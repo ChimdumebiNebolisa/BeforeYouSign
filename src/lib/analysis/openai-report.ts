@@ -38,7 +38,7 @@ export function buildLeaseEvidenceRequest(catalog: EvidenceCatalogItem[], task: 
     model: OPENAI_ANALYSIS_MODEL,
     reasoning: { effort: "none" },
     service_tier: "default",
-    max_output_tokens: task.drafts ? 2_048 : Math.min(8_192, 1_024 + task.targets.length * 240),
+    max_output_tokens: task.drafts ? 2_048 : Math.min(8_192, 1_264 + (task.targets.length - 1) * 288),
     store: false,
     input: buildInterpretationPrompt(catalog, task),
     text: {

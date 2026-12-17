@@ -11,7 +11,7 @@ function batches(catalog: EvidenceCatalogItem[]) {
   let group: number[] = [];
   let chars = 0;
   for (const [i, item] of catalog.entries()) {
-    if (group.length && (group.length >= 40 || chars + item.text.length > 15_000)) {
+    if (group.length && (group.length >= 26 || chars + item.text.length > 11_000)) {
       groups.push(group);
       group = [];
       chars = 0;
@@ -76,9 +76,10 @@ export async function interpretLease(input: {
   let failure: AiReviewStatus | undefined;
   let proposed = 0;
   let reserved = 0;
+  const atCapacity = () => failure === "capacity";
 
   async function ask(task: ReviewTask) {
-    if (signal.aborted || failure === "capacity") return null;
+    if (signal.aborted || atCapacity()) return null;
     const result = await requestLeaseEvidence({
       evidenceCatalog: catalog, task, apiKey: input.apiKey, signal,
       reserve: async (amount) => {
@@ -89,7 +90,7 @@ export async function interpretLease(input: {
       },
     });
     if (!result.ok) {
-      failure = result.failureStage;
+      if (!atCapacity()) failure = result.failureStage;
       return null;
     }
     return result.rawCandidate;
@@ -188,13 +189,20 @@ export async function interpretLease(input: {
   checkDetails();
   // Retry omissions together, then isolate a small number of persistent gaps.
   // An isolated pass still needs full source checks and independent verification.
-  const canRetry = () => !failure && !signal.aborted;
-  const gaps = canRetry() ? tasks.flatMap(t => t.targets.filter(n => !reviewed.has(n))).slice(0, 36) : [];
+  // A failed draft is absent from tasks. Recover from the source inventory instead.
+  // Stop on quota denial, cancellation or an outage affecting the entire review.
+  const canRetry = () => !atCapacity() && !signal.aborted && (!failure || reviewed.size > 0);
+  const gaps = canRetry() ? catalog.flatMap((_, i) => reviewed.has(i + 1) ? [] : [i + 1]).slice(0, 78) : [];
   const grouped = gaps.map(gap);
   const isolated: ReviewGap[] = [];
   if (gaps.length) {
-    const retry = await draft(gaps, true);
-    if (retry) await verify(retry);
+    const groups: number[][] = [];
+    for (let i = 0; i < gaps.length; i += 13) groups.push(gaps.slice(i, i + 13));
+    await parallel(groups, async targets => {
+      if (!canRetry()) return;
+      const retry = await draft(targets, true);
+      if (retry && canRetry()) await verify(retry);
+    });
     checkDetails();
     if (canRetry()) {
       isolated.push(...gaps.filter(n => !reviewed.has(n)).slice(0, 3).map(gap));
@@ -222,7 +230,7 @@ export async function interpretLease(input: {
     incompletePages: [...incompletePages].sort((a, b) => a - b),
   };
   return {
-    review, failure: signal.aborted ? "network" as const : failure,
+    review, failure: signal.aborted ? "network" as const : unresolved.length ? failure : undefined,
     groundingSummary: {
       materialClaims: proposed, groundedClaims: clauses.length, droppedClaims: proposed - clauses.length,
       recovery: { grouped, isolated, unresolved },
