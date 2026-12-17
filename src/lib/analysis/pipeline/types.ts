@@ -15,10 +15,16 @@ export type AiReviewStatus =
   | "interpreted" | "partial" | "excerpts_selected" | "no_excerpts" | "unavailable" | "capacity"
   | "request_size" | "network" | "response" | "json_parse" | "invalid_selection";
 
+export type ReviewGap = {
+  passage: number;
+  reason: "omitted" | "source_check" | "unverified" | "missing_figure" | "unavailable";
+};
+
 export type GroundingSummary = {
   materialClaims: number;
   groundedClaims: number;
   droppedClaims: number;
+  recovery?: { grouped: ReviewGap[]; isolated: ReviewGap[]; unresolved: ReviewGap[] };
 };
 
 export type ExtractionMethod = "embedded_text" | "pasted_text";

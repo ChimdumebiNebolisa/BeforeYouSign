@@ -2,7 +2,7 @@ import { selectModelEvidence } from "@/lib/analysis/ground-model-claims";
 import { parseCandidates, parseVerification, type Candidate } from "@/lib/analysis/model-candidate-schema";
 import { materialTerms, type EvidenceCatalogItem, type ReviewTask } from "@/lib/analysis/model-prompt";
 import { requestLeaseEvidence } from "@/lib/analysis/openai-report";
-import type { AiReviewStatus, NormalizedDocument } from "@/lib/analysis/pipeline/types";
+import type { AiReviewStatus, NormalizedDocument, ReviewGap } from "@/lib/analysis/pipeline/types";
 import type { ClauseInterpretation, ClauseReview } from "@/lib/analysis/schema";
 import type { EvidenceRegistry } from "@/lib/evidence/types";
 
@@ -69,6 +69,9 @@ export async function interpretLease(input: {
   const catalogIds = new Set(catalog.map((item) => item.id));
   const reviewed = new Set<number>();
   const nonTerms = new Set<number>();
+  const proposedTerms = new Set<number>();
+  const reasons = new Map<number, ReviewGap["reason"]>();
+  const gap = (passage: number): ReviewGap => ({ passage, reason: reasons.get(passage) ?? "unavailable" });
   const clauses: ClauseInterpretation[] = [];
   let failure: AiReviewStatus | undefined;
   let proposed = 0;
@@ -100,16 +103,27 @@ export async function interpretLease(input: {
   }
 
   // Every pass receives the whole source, including definitions and later amendments.
-  type Check = { targets: number[]; drafts: Candidate[] };
-  async function draft(targets: number[], focused = false): Promise<Check | null> {
-    const drafts = parseCandidates(await ask({ targets, focused }));
+  type Check = { targets: number[]; drafts: Candidate[]; focused: boolean };
+  async function draft(targets: number[], focused = false, isolated = false): Promise<Check | null> {
+    const drafts = parseCandidates(await ask({ targets, focused, isolated }));
     if (!drafts) {
       failure ??= "invalid_selection";
       return null;
     }
     proposed += drafts.length;
-    return { targets, drafts: drafts.filter((d) => targets.includes(d.refs[0]!) &&
-      d.refs.every((n) => catalog[n - 1]) && supportedFigures(d, d.refs.map((n) => catalog[n - 1]!.text))) };
+    for (const n of targets) reasons.set(n, "omitted");
+    const checked: Candidate[] = [];
+    for (const d of drafts) {
+      // A continuation may cite its heading or an earlier condition first.
+      const target = d.refs.find(n => targets.includes(n));
+      if (!target) continue;
+      proposedTerms.add(target);
+      reasons.set(target, "source_check");
+      if (!d.refs.every(n => catalog[n - 1])) continue;
+      if (!supportedFigures(d, d.refs.map(n => catalog[n - 1]!.text))) continue;
+      checked.push({ ...d, refs: [target, ...d.refs.filter(n => n !== target)] });
+    }
+    return { targets, focused, drafts: checked };
   }
   async function verify(task: Check) {
     const verdict = parseVerification(await ask(task));
@@ -117,9 +131,14 @@ export async function interpretLease(input: {
       failure ??= "invalid_selection";
       return;
     }
+    for (const d of task.drafts) {
+      for (const n of d.refs) if (task.targets.includes(n)) reasons.set(n, "unverified");
+    }
     for (const n of verdict.nonTerms) {
-      if (task.targets.includes(n) && !task.drafts.some((d) => d.refs.includes(n)) &&
-        !/\b(?:must|shall|tenant may|landlord may|notice|sublease|deposit)\b/i.test(catalog[n - 1]!.text)) {
+      // A retry cannot erase a rejected provision or an unexplained deadline.
+      if (task.targets.includes(n) && !proposedTerms.has(n) && !task.drafts.some(d => d.refs.includes(n)) &&
+        !materialTerms(catalog[n - 1]!.text).length &&
+        !/\b(?:must|shall|tenant may|landlord may|notice|sublease|deposit|cannot|may not|unless|no termination)\b/i.test(catalog[n - 1]!.text)) {
         nonTerms.add(n);
         reviewed.add(n);
       }
@@ -160,23 +179,44 @@ export async function interpretLease(input: {
       if (!required.length) continue;
       const statements = clauses.filter(c => c.evidence.some(e => e.evidenceId === source.id));
       const covered = new Set(statements.flatMap(c => materialTerms(c.meaning + " " + c.impact)).map(normalizeFigures));
-      if (required.some(term => !covered.has(normalizeFigures(term)))) reviewed.delete(n);
+      if (required.some(term => !covered.has(normalizeFigures(term)))) {
+        reasons.set(n, "missing_figure");
+        reviewed.delete(n);
+      }
     }
   }
   checkDetails();
-  // Only revisit unresolved passages once. Do not retry provider or budget failures.
-  const gaps = tasks.flatMap(t => t.targets.filter(n => !reviewed.has(n)));
-  if (!failure && gaps.length && !signal.aborted) {
-    const retry = await draft(gaps.slice(0, 36), true);
+  // Retry omissions together, then isolate a small number of persistent gaps.
+  // An isolated pass still needs full source checks and independent verification.
+  const canRetry = () => !failure && !signal.aborted;
+  const gaps = canRetry() ? tasks.flatMap(t => t.targets.filter(n => !reviewed.has(n))).slice(0, 36) : [];
+  const grouped = gaps.map(gap);
+  const isolated: ReviewGap[] = [];
+  if (gaps.length) {
+    const retry = await draft(gaps, true);
     if (retry) await verify(retry);
     checkDetails();
+    if (canRetry()) {
+      isolated.push(...gaps.filter(n => !reviewed.has(n)).slice(0, 3).map(gap));
+      await parallel(isolated, async ({ passage }) => {
+        if (!canRetry()) return;
+        const single = await draft([passage], true, true);
+        if (single && canRetry()) await verify(single);
+      });
+      checkDetails();
+    }
   }
   progress?.(4);
   const primary = (c: ClauseInterpretation) => c.evidence[0]!;
   clauses.sort((a, b) => primary(a).page - primary(b).page ||
     primary(a).startIndex! - primary(b).startIndex! || a.title.localeCompare(b.title));
   const incompletePages = new Set(document.extraction.unreadablePages);
-  catalog.forEach((item, i) => { if (!reviewed.has(i + 1)) incompletePages.add(item.page); });
+  const unresolved: ReviewGap[] = [];
+  catalog.forEach((item, i) => {
+    if (reviewed.has(i + 1)) return;
+    incompletePages.add(item.page);
+    unresolved.push(gap(i + 1));
+  });
   const review: ClauseReview = {
     clauses, reviewed: reviewed.size, total: catalog.length,
     incompletePages: [...incompletePages].sort((a, b) => a - b),
@@ -185,6 +225,7 @@ export async function interpretLease(input: {
     review, failure: signal.aborted ? "network" as const : failure,
     groundingSummary: {
       materialClaims: proposed, groundedClaims: clauses.length, droppedClaims: proposed - clauses.length,
+      recovery: { grouped, isolated, unresolved },
     },
   };
 }
