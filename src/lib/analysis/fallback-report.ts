@@ -15,8 +15,14 @@ function extractCurrencyValue(text: string): string | null {
   return match ? match[0] : null;
 }
 
+const depositPeriod = new RegExp(
+  "\\b(?:one[ -]and[ -](?:one[ -]|a )?half|1 and 1/2|" + SPELLED_NUMBER_PATTERN +
+    "|\\d+(?:\\.\\d+)?)(?: \\(\\d+\\))? (?:month|week)s?['’]?s? rent\\b", "i",
+);
+
 function depositFormula(text: string) {
-  return text.match(/\b(?:\d+(?:\.\d+)?\s*(?:%|percent) of (?:the )?monthly (?:rent|rental rate)|(?:one(?:[ -]and[ -](?:one[ -]|a )?half)?|two|\d+(?:\.\d+)?)(?: \(\d+\))? (?:month|week)s?['’]?s? rent)\b/i)?.[0];
+  const percent = /\b\d+(?:\.\d+)?\s*(?:%|percent) of (?:(?:the|current) )?monthly (?:rent|rental rate)\b/i;
+  return text.match(percent)?.[0] ?? text.match(depositPeriod)?.[0];
 }
 
 function extractFeeValue(text: string): string | null {
@@ -205,10 +211,12 @@ function explicitFacts(
   const onDate = /(?: at \d{1,2}:\d{2} [ap]\.?m\.?)?(?: on)? /.source + "(" + date.source + ")";
   const term = new RegExp("\\blease(?: term)? (?:shall )?(?:begins?|starts?|commences?)" + onDate +
     ",? and (?:shall )?(?:ends?|expires?)" + onDate + "\\b", "gi");
-  const due = /\b(?:monthly )?rent(?: is|:)?(?: \$[\d,]+(?:\.\d{2})?(?: per month)?,?)? (?:is )?due (?:in advance )?(?:on )?(?:the )?((?:first(?: \(1st\))?|(?:[1-9]|[12]\d|3[01])(?:st|nd|rd|th))(?: calendar)?(?: day)?(?: of (?:the|each|every) month)?)\b/gi;
-  const unspecified = /\b(?:administrative|processing|application|parking|pet) fees? may apply\b[^.\n;]*/gi;
+  const due = /\b(?:(?:the|your) )?(?:monthly )?(?:base )?rent(?: is|:)?(?: \$[\d,]+(?:\.\d{2})?(?: per month)?,?)? (?:is )?due (?:in advance )?(?:on )?(?:the )?((?:first(?: \(1st\))?|(?:[1-9]|[12]\d|3[01])(?:st|nd|rd|th))(?: calendar)?(?: day)?(?: of (?:the|each|every) month)?)\b/gi;
+  const unspecified = /\b(?:some )?(?:(?:other|additional) )?(?:administrative|processing|application|parking|pet) fees? may apply\b[^.\n;]*/gi;
   const dailyLateCharge = /\bif rent remains unpaid\b[^.\n;]{0,100}\bdaily charge of (\$[\d,]+(?:\.\d{2})?\b)[^.\n;]*/gi;
   for (const { page, text } of pages) {
+    // Do not start inside another subject such as "pet rent" or "no administrative fees".
+    const startsClause = (index: number) => index === 0 || /[.;!?\n]\s*$/.test(text.slice(Math.max(0, index - 8), index));
     const cite = (match: RegExpExecArray) => [registerSpanEvidence(registry, {
       documentId, page, startIndex: match.index, endIndex: match.index + match[0].length, text: match[0],
     })];
@@ -220,6 +228,7 @@ function explicitFacts(
       );
     }
     for (const match of text.matchAll(due)) {
+      if (!startsClause(match.index)) continue;
       deadlines.push({ label: "Rent due", value: match[1], evidence: cite(match) });
     }
     for (const match of text.matchAll(dailyLateCharge)) {
@@ -229,7 +238,7 @@ function explicitFacts(
       });
     }
     for (const match of text.matchAll(unspecified)) {
-      if (/[$%]|\d+ (?:dollars|percent)/i.test(match[0])) continue;
+      if (!startsClause(match.index) || /[$%]|\d+ (?:dollars|percent)|\bwaived\b/i.test(match[0])) continue;
       const label = feeLabelFromQuote(match[0]);
       const existing = money.find(row => row.label === label && row.value === "Amount not specified");
       if (existing) existing.evidence?.push(...cite(match));
@@ -612,9 +621,9 @@ export function buildRuleOnlyFallbackReport(input: {
   for (const category of ["rent", "deposit"] as const) {
     const amounts = new Map<string, RuleBasedFinding>();
     for (const finding of byCategory[category]) {
-      const amount = extractCurrencyValue(finding.quote);
+      const amount = extractCurrencyValue(finding.quote) ?? (category === "deposit" ? depositFormula(finding.quote) : undefined);
       if (!amount) continue;
-      const key = amount.replace(/[$,]/g, "").replace(/\.00$/, "");
+      const key = amount.startsWith("$") ? amount.replace(/[$,]/g, "").replace(/\.00$/, "") : normalizeQuoteKey(amount);
       if (!amounts.has(key)) amounts.set(key, finding);
     }
     const sources = amounts.size ? [...amounts.values()] : byCategory[category].slice(0, 1);

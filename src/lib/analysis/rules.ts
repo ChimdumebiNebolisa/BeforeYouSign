@@ -71,7 +71,7 @@ function dedupeSnippets(items: RentSnippet[]): RentSnippet[] {
 export function findDepositSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\bsecurity deposit in the amount of [a-z\s-]{1,100}dollars \(\$[\d,]+(?:\.\d{2})?\)/gi,
-    /\bsecurity\s+deposit\b[^.\n]{0,180}\$[\d,]+(?:\.\d{2})?\b/gi,
+    /\bsecurity\s+deposit\b[^.;$\n]{0,180}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\bsecurity\s+deposit\b[^.\n]{0,180}\b(?:one[\s-]+and[\s-]+(?:(?:one|a)[\s-]+)?half|1(?:\.5|\s+and\s+1\/2))\s+months?['’]?\s+rent\b[^.\n]{0,120}/gi,
     /\bsecurity\s+deposit\b[^.\n]{0,180}\b\d{1,3}(?:\.\d+)?\s*(?:%|percent)\s+of\s+(?:(?:the|current)\s+)?monthly\s+(?:rent|rental\s+rate)\b[^.\n]{0,120}/gi,
     new RegExp(`\\bsecurity\\s+deposit\\b[^.\\n]{0,180}\\b(?:${SPELLED_NUMBER_PATTERN}(?:\\s*\\(\\s*\\d{1,2}\\s*\\))?|\\d{1,2})\\s+weeks?['’]?\\s+rent\\b[^.\\n]{0,120}`, "gi"),
@@ -80,7 +80,7 @@ export function findDepositSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
     /\b(?:security\s+)?deposit\b[^.\n]{0,100}\b(?:return(?:ed)?|refund(?:ed)?)\b[^.\n]{0,80}\bwithin\s+(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?\s+days?\b/gi,
     new RegExp(`\\b(?:return(?:ed)?|refund(?:ed)?)\\b[^.\\n]{0,100}\\b(?:security\\s+)?deposit\\b[^.\\n]{0,100}${NO_LATER_DEPOSIT_DEADLINE}`, "gi"),
     new RegExp(`\\b(?:security\\s+)?deposit\\b[^.\\n]{0,100}\\b(?:return(?:ed)?|refund(?:ed)?)\\b[^.\\n]{0,100}${NO_LATER_DEPOSIT_DEADLINE}`, "gi"),
-    /\bdeposit\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?\b/gi,
+    /\bdeposit\b[^.;$\n]{0,120}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,120}\b(?:as\s+(?:a\s+)?)?(?:security\s+)?deposit\b/gi,
   ];
 
@@ -96,12 +96,13 @@ export function findDepositSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
       while ((match = pattern.exec(text)) !== null) {
         const quote = match[0].trim();
         if (quote.length < 10) continue;
+        // Waivers and non-security deposits can use formulas as well as currency.
+        const prefix = text.slice(Math.max(0, match.index - 30), match.index);
+        if (/\b(?:no|pet|key|utility|parking)[\s-]+(?:security\s+)?$/i.test(prefix)) continue;
+        if (/\b(?:waived|not required)\b/i.test(quote) ||
+          /^\s+(?:(?:is|will be|has been) )?(?:waived|not required)\b/i.test(text.slice(pattern.lastIndex, pattern.lastIndex + 35))) continue;
         if (quote.includes("$")) {
-          // A waived deposit or a different charge in the same sentence is not a deposit amount.
-          const prefix = text.slice(Math.max(0, match.index - 30), match.index);
-          if (/\b(?:no|pet|key|utility|parking)\s+(?:security\s+)?$/i.test(prefix)) continue;
-          if (/^\s+(?:(?:is|will be|has been) )?(?:waived|not required)\b/i.test(text.slice(pattern.lastIndex, pattern.lastIndex + 35))) continue;
-          if (/\b(?:waived|not required|rent|fees?|charges?|pet|utilities|parking|deductions?)\b|[;$].*\$/i.test(quote)) continue;
+          if (/\b(?:rent|fees?|charges?|pet|utilities|parking|deductions?)\b|[;$].*\$/i.test(quote)) continue;
           if (quote.startsWith("$") && !/^\$[\d,.]+\s+(?:as\s+)?(?:a\s+)?(?:security\s+)?deposit\b/i.test(quote)) continue;
         }
         matches.push({ page: page.page, quote });

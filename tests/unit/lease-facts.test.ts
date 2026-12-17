@@ -36,6 +36,9 @@ it.each([
   "Rent increases by $80 next year.",
   "Rent is not to exceed $1,500.",
   "The security deposit of $500 is waived.",
+  "The security deposit of one month's rent is waived.",
+  "A pet security deposit of one month's rent applies.",
+  "No security deposit of 150% of monthly rent is required.",
   "No security deposit is required, but a pet fee of $250 is due.",
   "A pet deposit of $300 applies.",
 ])("rejects unrelated amounts as base rent or deposit in %s", (text) => {
@@ -48,6 +51,33 @@ it("keeps a waived deposit separate from the monthly amount", () => {
   const { moneyAndFees } = analyze("The security deposit is waived and monthly rent is $1,600.");
   expect(moneyAndFees).toMatchObject([{ label: "Monthly rent", value: "$1,600", timing: "recurring" }]);
 });
+
+it.each(["Pet rent", "Monthly pet rent", "Parking rent", "No rent"])("does not use %s as base rent due", (subject) => {
+  expect(analyze(subject + " is due on the 5th of each month.").deadlinesAndNotice).toEqual([]);
+});
+
+it("ignores negated fees while preserving the due date for base rent", () => {
+  const report = analyze("No administrative fees may apply. The monthly base rent is due on the 1st of each month.");
+  expect(report.moneyAndFees).toEqual([]);
+  expect(report.deadlinesAndNotice).toMatchObject([{ label: "Rent due", value: "1st of each month" }]);
+});
+
+it("associates the first amount with its deposit before a different charge", () => {
+  const { moneyAndFees } = analyze("Security deposit is $1,000 and monthly rent is $1,600.");
+  expect(moneyAndFees).toMatchObject([
+    { label: "Monthly rent", value: "$1,600" },
+    { label: "Security deposit", value: "$1,000" },
+  ]);
+  expect(moneyAndFees[1].evidence?.[0].quote).toBe("Security deposit is $1,000");
+});
+
+it.each(["150% of monthly rent", "150% of current monthly rent", "three weeks' rent", "one month's rent"])(
+  "keeps the deposit formula %s alongside a competing dollar amount with both sources", (formula) => {
+    const { moneyAndFees } = analyze("Security deposit is " + formula + ". Security deposit is $500.");
+    expect(moneyAndFees).toMatchObject([{ label: "Security deposit", value: "Multiple amounts. Check the lease." }]);
+    expect(moneyAndFees[0].evidence).toHaveLength(2);
+  },
+);
 
 it("preserves conflicting amounts and both citations without assuming which one applies", () => {
   const { moneyAndFees } = analyze("Monthly rent is $900. Monthly rent is $950.");
