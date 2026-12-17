@@ -92,4 +92,11 @@ describe("review presentation", () => {
     expect(data.findings[1].refs).toHaveLength(2);
     expect(data.findings[1].meaning).toContain("month-to-month");
   });
+  it("distinguishes general guidance without a citation from a rejected citation", () => {
+    const data = model({ ...base, potentialRedFlags: [{ id: "guest", category: "guests",
+      title: "Guest policy", explanation: "Check guest limits.", whyItMatters: "Ask before inviting guests.",
+      severity: "minor", provenance: "deterministic", evidence: [] }] });
+    expect(data.findings.at(-1)).toMatchObject({ unavailable: false, refs: [] });
+    expect(data.unavailable).toBe(false);
+  });
 });

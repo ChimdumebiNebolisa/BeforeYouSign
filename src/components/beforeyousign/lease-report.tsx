@@ -146,7 +146,7 @@ export function ReviewWorkspace({ receipt, onNewReview }: {
               {views.map(([id]) => (
                 <Tabs.Panel key={id} value={id} data-active-report-panel={view === id ? id : undefined} className="rounded-sm">
                   {id === "overview" && (report ?
-                    <Overview report={report} model={model} onOpen={openSource}
+                    <Overview report={report} model={model} onOpen={openSource} selectedSource={selection?.returnFocusId}
                       onFindings={() => navigate("findings", true)} onQuestions={() => navigate("questions", true)} /> :
                     <p role="alert">The report is unavailable. Check the extracted text or start a new review.</p>)}
                   {id === "findings" && <LeaseFindings items={model.findings} filter={filter} selectedId={selection?.findingId}

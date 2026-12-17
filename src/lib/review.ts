@@ -21,6 +21,7 @@ export type ReviewItem = {
   fact?: LeaseFact;
   unavailable?: boolean;
   uncertain?: boolean;
+  combined?: boolean;
 };
 export type ReviewQuestion = { text: string; refs: EvidenceRef[] };
 
@@ -59,7 +60,7 @@ const coreLabels = ["Monthly rent", "Security deposit", "Rent due", "Lease start
 const noticeLabels = ["Move-out notice", "Notice to vacate", "Renewal notice", "Termination notice"];
 
 export function factValue(fact: LeaseFact) {
-  return fact.value === "See lease clause" ? "Amount not specified" : fact.value;
+  return fact.value === "See lease clause" ? "Amount unclear" : fact.value;
 }
 
 export function matchesFilter(item: ReviewItem, filter: Filter) {
@@ -101,7 +102,7 @@ export function buildReview(input: ReviewInput) {
       return;
     }
     const amount = factValue(fact);
-    const uncertain = amount === "Amount not specified" || amount.startsWith("Multiple amounts");
+    const uncertain = amount === "Amount not specified" || amount === "Amount unclear" || amount.startsWith("Multiple amounts");
     const renewalTerms = amount === "Potential month-to-month renewal";
     const important = (!renewalTerms && noticeLabels.includes(fact.label)) || fact.label === "Early termination fee";
     facts.push({
@@ -142,7 +143,7 @@ export function buildReview(input: ReviewInput) {
     terms.push({
       id: flag.id, category: categories[flag.category], title: flag.title, meaning: flag.explanation,
       impact: flag.whyItMatters, refs, origin: displayFindingProvenance(flag.provenance), priority,
-      unavailable: !refs.length || refs.length !== flag.evidence.length,
+      unavailable: refs.length !== flag.evidence.length,
     });
   }
 
@@ -169,7 +170,7 @@ export function buildReview(input: ReviewInput) {
     interpretations.push({
       id: "interpretation-" + i, category, title: clause.title, meaning: clause.meaning,
       impact: clause.impact, question: clause.question, origin: exact ? "AI interpretation and pattern scan" : "AI interpretation",
-      refs: union(refs, exact?.refs ?? []), fact: exact?.fact,
+      refs: union(refs, exact?.refs ?? []), fact: exact?.fact, combined: !!exact,
       uncertain: exact?.uncertain, unavailable: !complete,
       priority: Math.max(exact?.priority ?? 0, clause.priority === "high" ? 4 : clause.priority === "medium" ? 2 : 0),
     });
@@ -213,7 +214,7 @@ export function buildReview(input: ReviewInput) {
   for (const finding of input.stateLawCoverage ? input.stateLawFindings ?? [] :
     input.stateCode === "TX" ? input.texasRenterFindings ?? [] : []) {
     addQuestion("question" in finding ? finding.question : finding.questionToAsk,
-      finding.evidenceId ? verified([stateEvidence(finding)]) : []);
+      verified([stateEvidence(finding)]));
   }
 
   const findings = [...interpretations, ...terms.filter(item => !folded.has(item))];

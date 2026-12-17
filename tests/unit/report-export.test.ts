@@ -347,6 +347,26 @@ describe("workspace downloads", () => {
     expect(questions).toContain("Page 1 — " + quote);
   });
 
+  it.each(downloads)("checks every registry field for older index-only callers in $name", ({ build }) => {
+    const legacy = { ...input, extractedPages: undefined };
+    expect(build(legacy)).toContain(quote);
+    for (const override of [{ page: 3 }, { startIndex: 2 }, { endIndex: 1 }, { quote: "Other wording." }]) {
+      const markdown = build({ ...legacy, evidenceIndex: { [ref.evidenceId]: { ...ref, ...override } } });
+      expect(markdown).not.toContain(quote);
+      expect(markdown).toContain("Some citations could not be verified");
+    }
+  });
+
+  it.each(downloads)("includes a fully matched fallback question and its quote in $name", ({ build }) => {
+    const clause = { ...input.report.review.clauses[0], evidence: [ref] };
+    const md = build({ ...input, questions: undefined, report: {
+      ...input.report, review: { ...input.report.review, clauses: [clause] },
+    } });
+    const section = md.split("## Questions to ask")[1].split("## ")[0];
+    expect(section).toContain(clause.question);
+    expect(section).toContain(quote);
+  });
+
   it("retains reviewed and unreviewed checklist entries", () => {
     const md = buildChecklistMarkdown(input);
     expect(md).toContain("[x] Which space?");

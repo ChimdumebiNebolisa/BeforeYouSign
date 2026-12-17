@@ -43,34 +43,47 @@ export function StateLawReportSection({
       </section>
     );
   }
+  // The same checked rule can refer to several different sentences in the lease.
+  const groups = new Map<string, typeof findings>();
+  for (const finding of findings) {
+    const key = finding.ruleId + "-" + finding.outcome;
+    groups.set(key, [...groups.get(key) ?? [], finding]);
+  }
+  const limited = coverage.filter(item => item.status !== "rule_available").map(item => stateLawTopicLabel(item.topic));
   return (
     <section>
       <h2 className="font-heading text-xl font-bold">{stateName} renter check</h2>
       <p className="mt-2 text-muted-foreground">These checks cover selected statewide rules. Ask about possible differences. This review cannot decide whether a term is lawful.</p>
+      {limited.length > 0 && <p className="mt-2 text-sm text-warning">
+        Checks are limited or unavailable for {limited.join(", ").toLowerCase()}. See the coverage details below.
+      </p>}
       {!findings.length ? (
         <p className="mt-2 text-sm text-muted-foreground">No state-law findings for the extracted lease text.</p>
       ) : (
         <ul className="mt-3 space-y-3">
-          {findings.map((finding) => {
+          {[...groups.values()].map(group => {
+            const finding = group[0];
             const id = `state-law-${finding.ruleId}-${finding.page}-${finding.startIndex}`;
             const label = stateLawTopicLabel(finding.topic);
-            const ref = resolve(finding);
+            const refs = group.flatMap(row => resolve(row) ?? []);
             return (
               <li key={id} className="space-y-2 rounded-lg border border-border bg-secondary p-4 text-sm">
                 <h3 className="font-semibold">{label} · {finding.outcome === "potential_mismatch" ? "Potential mismatch" : "Question to verify"}</h3>
                 <p>{finding.summary}</p>
                 <p>{finding.question}</p>
-                {ref && <p className="text-muted-foreground"><q>{finding.excerpt}</q> · Page {finding.page}</p>}
-                {ref ? (
+                {refs.map(ref => (
+                  <p key={ref.evidenceId} className="text-muted-foreground"><q>{ref.quote}</q> · Page {ref.page}</p>
+                ))}
+                {refs.length < group.length && <p className="text-warning">Exact passage unavailable for part or all of this check.</p>}
+                {refs.length > 0 && (
                   <button id={id} type="button" className="min-h-11 rounded px-1 font-medium text-link underline focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => onOpenEvidence({
-                      refs: [ref], index: 0,
-                      findingId: id, returnFocusId: id, originLabel: label,
+                      refs, index: 0, findingId: id, returnFocusId: id, originLabel: label,
                     })}
                   >
-                    View {label.toLowerCase()} in lease
+                    View {label.toLowerCase()} in lease{refs.length > 1 && " (" + refs.length + ")"}
                   </button>
-                ) : <p className="text-warning">Exact passage unavailable.</p>}
+                )}
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
                   {finding.sources.map((source) => (
                     <a key={source.citation} href={source.url} target="_blank" rel="noopener noreferrer" className="text-link underline">{source.citation}</a>

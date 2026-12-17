@@ -9,9 +9,10 @@ import { action, SourceLink, type OpenSource } from "./clause-review";
 
 const title = "font-heading text-xl font-extrabold tracking-tight text-foreground";
 
-export function Overview({ report, model, onOpen, onFindings, onQuestions }: {
+export function Overview({ report, model, onOpen, selectedSource, onFindings, onQuestions }: {
   report: BeforeYouSignReport;
   model: ReturnType<typeof buildReview>;
+  selectedSource?: string;
   onOpen: OpenSource;
   onFindings: () => void;
   onQuestions: () => void;
@@ -30,11 +31,12 @@ export function Overview({ report, model, onOpen, onFindings, onQuestions }: {
               const value = factValue(item.fact!);
               const id = "fact-" + item.id;
               return (
-                <div key={id} className="relative flex grow basis-[max(8rem,23%)] flex-col gap-1 bg-secondary px-3 py-3 has-[button]:hover:bg-evidence-surface has-[button:hover]:underline-offset-4 has-[button:hover]:[&>dd:first-of-type]:underline">
+                <div key={id} className={"group relative flex grow basis-[max(8rem,23%)] flex-col gap-1 px-3 py-3 has-[button]:hover:bg-evidence-surface " +
+                  (selectedSource === id ? "bg-evidence-surface ring-2 ring-evidence ring-inset" : "bg-secondary")}>
                   <dt className="flex items-center justify-between gap-1 text-xs leading-5 font-medium text-muted-foreground">
                     {item.title} {item.refs.length > 0 && <BookOpen size={15} aria-hidden className="shrink-0 text-link" />}
                   </dt>
-                  <dd className={"font-heading font-bold leading-snug tabular-nums text-primary " +
+                  <dd className={"font-heading font-bold leading-snug tabular-nums text-primary underline-offset-4 group-has-[button:hover]:underline " +
                     (item.title === "Monthly rent" || item.title === "Security deposit" ? "text-xl" : "text-base")}>
                     {item.refs.length ? (
                       <>{value}<button type="button" className="absolute inset-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -59,7 +61,8 @@ export function Overview({ report, model, onOpen, onFindings, onQuestions }: {
         </div>
         {priority.length === 0 && <p className="mt-3">Check the lease for any costs or deadlines the review may have missed.</p>}
         {priority.map(item => (
-          <article key={item.id} className="border-b border-border py-3">
+          <article key={item.id} className={"border-b border-border py-3 " +
+            (selectedSource === "priority-" + item.id ? "-mx-3 bg-evidence-surface px-3 shadow-[inset_3px_0_var(--evidence)]" : "")}>
             <div className="flex flex-wrap items-center justify-between gap-x-2">
               <h3 className="font-heading text-base font-bold">{item.title}</h3>
               <SourceLink item={item} onOpen={onOpen} prefix="priority" />

@@ -62,7 +62,7 @@ export function LeaseFindings({ items, filter, expanded, selectedId, onFilter, o
           {item.fact?.timing && <p className="mt-1 text-xs font-semibold text-muted-foreground">
             {item.fact.timing === "unknown" ? "Timing unclear" : item.fact.timing[0].toUpperCase() + item.fact.timing.slice(1)}
           </p>}
-          {item.fact && item.origin === "AI interpretation and pattern scan" && (
+          {item.fact && item.combined && (
             <p className="mt-1 font-medium">{item.fact.label} {factValue(item.fact)} {item.fact.condition}</p>
           )}
           <p className="mt-2 whitespace-pre-line">{item.meaning}</p>
