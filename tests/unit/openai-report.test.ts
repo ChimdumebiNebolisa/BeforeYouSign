@@ -15,7 +15,7 @@ describe("requestLeaseEvidence", () => {
         model: OPENAI_ANALYSIS_MODEL,
         store: false,
         service_tier: "default",
-        max_output_tokens: 8_192,
+        max_output_tokens: 1_264,
         reasoning: { effort: "none" },
         text: { format: { type: "json_schema", name: "interpret_lease", strict: true } },
       });

@@ -96,4 +96,17 @@ describe("AI interpretation and evidence", () => {
     });
     expect(register("Rent").evidenceId).not.toBe(register("Rent is $900").evidenceId);
   });
+
+  it("keeps collection separate from a later condition on use of a deposit", async () => {
+    const page = "The owner may collect a deposit. (Limits may apply.)\nb. When the family moves out, deductions are permitted for damage.";
+    const result = await run([page], ({ drafts }) => drafts ? { accepted: [1, 2, 3], nonTerms: [] } : {
+      clauses: [
+        { ...term, refs: [1, 2], meaning: "When the family moves out, the owner may collect a deposit." },
+        { ...term, refs: [1], meaning: "The owner may collect a deposit." },
+        { ...term, refs: [2], meaning: "Deductions for damage are permitted at move-out." },
+      ],
+    });
+    expect(result.report?.review?.clauses.map(c => c.evidence[0]?.quote)).toEqual(page.split("\n"));
+    expect(result.groundingSummary?.droppedClaims).toBe(1);
+  });
 });

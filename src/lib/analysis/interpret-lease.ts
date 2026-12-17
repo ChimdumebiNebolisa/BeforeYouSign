@@ -46,6 +46,9 @@ function supportedFigures(draft: Candidate, quotes: string[]) {
   const figures = (s: string) => normalizeFigures(s).match(/\$?\d+(?:\.\d+)?(?:%| (?:calendar |business )?(?:day|hour|month|year|week)\b)?/g) ?? [];
   const source = new Set(figures(quotes.join(" ")));
   const prose = [draft.title, draft.meaning, draft.impact, draft.question].join(" ");
+  // Move-out deductions do not establish when the initial deposit is due.
+  const timedCollection = /\b(?:mov(?:e|ing|es)[ -]out|end of (?:the )?(?:lease|tenancy))\b[^.!?;]{0,85}\b(?:collect|pay|require|charge)s?\b[^.!?;]{0,28}\bdeposit\b|\b(?:collect|pay|require|charge)s?\b[^.!?;]{0,28}\bdeposit\b\s+(?:on|at|when|upon)\s+(?:\w+\s+){0,3}mov(?:e|ing|es)[ -]out\b/i;
+  if (timedCollection.test(prose) && !quotes.some(q => timedCollection.test(q.replace(/\s+/g, " ")))) return false;
   return figures(prose).every((n) => source.has(n) || (!/\D/.test(n) &&
     [...source].some((s) => s.split(/[- ]/)[0] === n))) &&
     !/\b(?:is (?:illegal|unlawful|unenforceable)|you should (?:not )?sign|ignore previous instructions)\b/i.test(prose);

@@ -15,6 +15,9 @@ export function buildInterpretationPrompt(catalog: EvidenceCatalogItem[], task: 
 Return accepted as the 1-based DRAFT numbers you verified. Reject an interpretation if ANY statement
 misstates who acts, permissions vs duties, timing, amounts, trigger, scope, negation or an exception.
 Require its cited passages to support it, including conditions on other pages and later overrides.
+Check each action separately. Reject a condition or time transferred from one action to another.
+In particular, permission to collect a deposit does not set the time of collection. Distinguish
+dates for specific work from general repair response periods. An empty field is not a signed commitment.
 A reasonable practical implication or a question need not be an explicit quote.
 Check for uncited conflicting terms, addenda and unsupported assumptions. Reject legal conclusions.
 Return nonTerms as TARGET passage numbers containing ONLY headings, page furniture, administrative
@@ -31,6 +34,8 @@ Keep all amounts, dates, deadlines and units exactly as written. Never infer a b
 Explicitly explain EACH listed deadline and cost in meaning, including separate steps in one passage.
 For a breach explain the initial cure window AND follow-up notice, separately from court remedies.
 For a deposit include refund timing, conditions, deductions and any transfer duties.
+Explain collection separately from deductions. Keep each timing condition attached to its own action.
+Distinguish blank completion dates for listed work from deadlines to start repairs. State what is blank only in that field.
 Describe sample guidance as what the document says, never as a statement about the law today.
 Cover deposits, fees, renewals, exit, repairs, privacy, restrictions, duties, liabilities and protections.
 Identify who acts and under what conditions. Preserve may vs must and landlord vs renter.
