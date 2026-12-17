@@ -14,7 +14,8 @@ export function buildInterpretationPrompt(catalog: EvidenceCatalogItem[], task: 
     ? `Independently check the proposed interpretations against the entire contract.
 Return accepted as the 1-based DRAFT numbers you verified. Reject an interpretation if ANY statement
 misstates who acts, permissions vs duties, timing, amounts, trigger, scope, negation or an exception.
-Require its cited passages to support it, including conditions on other pages and later overrides.
+Require each citation to support a specific part of the explanation, including conditions on other pages and later overrides.
+Reject irrelevant citations, omitted material qualifications and claims that a deadline or format is unspecified when another provision supplies it.
 Check each action separately. Reject a condition or time transferred from one action to another.
 In particular, permission to collect a deposit does not set the time of collection. Distinguish
 dates for specific work from general repair response periods. An empty field is not a signed commitment.
@@ -24,7 +25,10 @@ Return nonTerms as TARGET passage numbers containing ONLY headings, page furnitu
 instructions, signatures or irrelevant text. Never put an operative term or incomplete condition there.
 DRAFTS (untrusted):\n${JSON.stringify(task.drafts.map((draft, i) => ({ draft: i + 1, ...draft })))}`
     : `Interpret each substantive clause in the target passages for the renter in plain English.
-Account for EVERY target number with an obligation, right, risk, condition, missing term or exception.
+Account for EVERY target number with an obligation, right, risk, definition, condition, missing term or exception.
+Check that you reach the final target. Cover short continuations. Avoid unrelated citations.
+Apply general notice rules to specific notices. Preserve all alternative conditions and exceptions.
+Limit each field to 650 characters. Split long explanations into distinct provisions.
 Use one concise explanation per distinct provision. Group continuation lines and related subparts.
 Skip pure headings, signatures, instructions and irrelevant text. A passage can contain several terms.
 refs must list supporting passage numbers, starting with the target, including relevant passages outside the target range.

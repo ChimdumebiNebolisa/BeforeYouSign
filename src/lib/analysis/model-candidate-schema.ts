@@ -44,14 +44,16 @@ function validIndexes(value: unknown): value is number[] {
 export function parseCandidates(value: unknown): Candidate[] | null {
   if (!value || typeof value !== "object" || !("clauses" in value) || Object.keys(value).length !== 1 ||
     !Array.isArray(value.clauses) || value.clauses.length > 72) return null;
+  const valid: Candidate[] = [];
   for (const item of value.clauses) {
     if (!item || typeof item !== "object" || Object.keys(item).length !== 6 ||
       !validIndexes(item.refs) || !item.refs.length || item.refs.length > 16 ||
       !priorities.includes(item.priority) ||
       ![item.title, item.meaning, item.impact, item.question].every((v) => typeof v === "string" && v.length <= 1000) ||
-      !item.title.trim() || !item.meaning.trim() || !item.impact.trim()) return null;
+      !item.title.trim() || !item.meaning.trim() || !item.impact.trim()) continue;
+    valid.push(item);
   }
-  return value.clauses;
+  return valid.length || !value.clauses.length ? valid : null;
 }
 
 export function parseVerification(value: unknown) {

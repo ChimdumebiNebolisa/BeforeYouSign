@@ -28,6 +28,27 @@ const term = { refs: [1], priority: "high", title: "Monthly rent", meaning: "Ren
   impact: "Set aside the monthly amount.", question: "How do I pay?" };
 
 describe("AI interpretation and evidence", () => {
+  it("recovers lost batches and unrelated omissions without counting unchecked claims", async () => {
+    const pages = Array.from({ length: 65 }, () => "Rent is $900.");
+    const result = await run(pages, ({ targets, drafts, focused }) => {
+      if (drafts) return { accepted: drafts.map((_, i) => i + 1), nonTerms: [] };
+      if (!focused && targets.includes(1)) return {};
+      return { clauses: targets.filter(n => focused || n < 42).map(n => ({ ...term, refs: [n] })) };
+    });
+    expect(result.report?.review?.reviewed).toBe(65);
+    expect(result.report?.review?.clauses).toHaveLength(65);
+    expect(result.mode).toBe("ai_interpreted");
+  });
+
+  it("retains valid siblings when one explanation is oversized", async () => {
+    const result = await run(["Rent is $900.", "Give notice."], ({ drafts, focused }) =>
+      drafts ? { accepted: [1], nonTerms: [] } : { clauses: focused ? [] : [
+        term, { ...term, refs: [2], meaning: "x".repeat(1001) },
+      ] });
+    expect(result.report?.review?.reviewed).toBe(1);
+    expect(result.report?.review?.incompletePages).toEqual([2]);
+  });
+
   it("reviews every passage in order through both passes, including repeated wording", async () => {
     const pages = Array.from({ length: 42 }, (_, i) => "Section " + (i + 1) + ". Monthly rent is $900.");
     const result = await run(pages, ({ targets, drafts }) => drafts
