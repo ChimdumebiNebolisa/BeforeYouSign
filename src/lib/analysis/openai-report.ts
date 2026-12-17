@@ -15,7 +15,7 @@ function analysisTimeoutMs(): number {
 function responseOutputText(value: unknown): string {
   if (!value || typeof value !== "object") return "";
   const response = value as Record<string, unknown>;
-  if (response.status && response.status !== "completed") return "";
+  if (response.status !== "completed") return "";
   if (typeof response.output_text === "string") return response.output_text;
   if (!Array.isArray(response.output)) return "";
 
@@ -66,7 +66,7 @@ export function buildLeaseEvidenceRequest(evidenceCatalog: EvidenceCatalogItem[]
 export async function requestLeaseEvidence(input: {
   apiKey: string;
   evidenceCatalog: EvidenceCatalogItem[];
-  reserve?: () => Promise<boolean>;
+  reserve: () => Promise<boolean>;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<
@@ -80,7 +80,7 @@ export async function requestLeaseEvidence(input: {
 
   try {
     signal.throwIfAborted();
-    if (input.reserve && !(await input.reserve())) return { ok: false, failureStage: "capacity" };
+    if (!(await input.reserve())) return { ok: false, failureStage: "capacity" };
     signal.throwIfAborted();
     const response = await (input.fetchImpl ?? fetch)("https://api.openai.com/v1/responses", {
       method: "POST",

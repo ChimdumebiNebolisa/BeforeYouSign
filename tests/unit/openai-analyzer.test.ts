@@ -42,6 +42,18 @@ describe("createOpenAiAnalyzer", () => {
     expect(requestLeaseEvidence).not.toHaveBeenCalled();
   });
 
+  it("does not silently review just the first 500 excerpts", async () => {
+    const text = (quote + "\n\n").repeat(501);
+    const pages = [{ page: 1, text }];
+    requestLeaseEvidence.mockResolvedValue({ ok: true, rawCandidate: { evidenceIds: [] } });
+    const result = await createOpenAiAnalyzer()({
+      document: { ...document, pages }, deterministic: runDeterministicAnalysis(pages, "TX"), allowAi: true,
+    });
+    expect(requestLeaseEvidence).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ mode: "rules_only", aiStatus: "request_size" });
+    expect(result.report).toBeTruthy();
+  });
+
   it("publishes an exact lease excerpt while keeping the deterministic report and score", async () => {
     requestLeaseEvidence.mockImplementation(async (request) => ({
       ok: true,

@@ -37,7 +37,12 @@ it("sends a lease only after explicit consent and a successful shared reservatio
   const provider = vi.fn((body: string) => {
     const payload = JSON.parse(body) as { input: string };
     const catalog = JSON.parse(payload.input.split("EVIDENCE_CATALOG:\n")[1]!) as { id: string }[];
-    return Response.json({ output_text: JSON.stringify({ evidenceIds: [catalog[0]!.id] }) });
+    return Response.json({
+      status: "completed",
+      output: [{ type: "message", content: [
+        { type: "output_text", text: JSON.stringify({ evidenceIds: [catalog[0]!.id] }) },
+      ] }],
+    });
   });
   vi.mocked(reserveAiReview).mockResolvedValue(true);
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {

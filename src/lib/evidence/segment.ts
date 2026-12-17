@@ -4,7 +4,6 @@ import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
 import type { EvidenceChunk } from "@/lib/evidence/types";
 
 const MAX_CHUNK_CHARS = 800;
-const MIN_CHUNK_CHARS = 40;
 
 function hashChunkId(documentId: string, page: number, start: number, end: number): string {
   const payload = `${documentId}:${page}:${start}:${end}`;
@@ -13,21 +12,23 @@ function hashChunkId(documentId: string, page: number, start: number, end: numbe
 
 function splitParagraphs(text: string): string[] {
   return text
-    .split(/\n{2,}/)
+    // Intake collapses blank lines. Retain boundaries after complete sentences.
+    .split(/\n{2,}|(?<=[.!?])\n/)
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
 }
 
 function splitLongParagraph(paragraph: string): string[] {
   if (paragraph.length <= MAX_CHUNK_CHARS) return [paragraph];
-  const sentences = paragraph.split(/(?<=[.!?])\s+/);
+  // Split before the separator so joining sentences preserves the source offsets.
+  const sentences = paragraph.split(/(?<=[.!?])(?=\s)/);
   const out: string[] = [];
   let current = "";
   for (const sentence of sentences) {
-    const next = current ? `${current} ${sentence}` : sentence;
+    const next = current + sentence;
     if (next.length > MAX_CHUNK_CHARS && current) {
       out.push(current);
-      current = sentence;
+      current = sentence.trimStart();
     } else {
       current = next;
     }
@@ -48,7 +49,6 @@ export function segmentDocument(
     let searchFrom = 0;
     for (const paragraph of paragraphs) {
       for (const segment of splitLongParagraph(paragraph)) {
-        if (segment.length < MIN_CHUNK_CHARS) continue;
         // Search forward from the previous match so repeated clauses receive
         // their own offsets and stable IDs instead of all pointing at the first
         // occurrence on the page.

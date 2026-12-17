@@ -10,14 +10,15 @@ import { createEvidenceRegistry } from "@/lib/evidence/registry";
 export function createOpenAiAnalyzer(): AnalysisEngine {
   return async ({ document, deterministic, allowAi, signal }) => {
     const registry = createEvidenceRegistry(document.documentId, document.pages);
-    const evidenceCatalog = registry.chunks
-      .slice(0, ANALYSIS_LIMITS.maxEvidenceChunks)
-      .map(({ id, page, text }) => ({ id, page, text }));
+    // The rule report appends citations to the registry. Send only the original chunks.
+    const sourceCount = registry.chunks.length;
     const fallback = buildRuleOnlyAnalysisResult({ document, deterministic }, registry);
     if (!allowAi) return fallback;
     const apiKey = process.env.OPENAI_API_KEY?.trim();
     if (!apiKey || !aiReviewConfigured()) return { ...fallback, aiStatus: "unavailable" };
-    if (!evidenceCatalog.length) return { ...fallback, aiStatus: "no_excerpts" };
+    if (!sourceCount) return { ...fallback, aiStatus: "no_excerpts" };
+    if (sourceCount > ANALYSIS_LIMITS.maxEvidenceChunks) return { ...fallback, aiStatus: "request_size" };
+    const evidenceCatalog = registry.chunks.slice(0, sourceCount).map(({ id, page, text }) => ({ id, page, text }));
 
     const result = await requestLeaseEvidence({
       apiKey,

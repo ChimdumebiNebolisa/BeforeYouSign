@@ -9,6 +9,7 @@ import {
   requestLeaseEvidence,
 } from "@/lib/analysis/openai-report";
 import { createEvidenceRegistry } from "@/lib/evidence/registry";
+import { normalizeLeasePageText } from "@/lib/pdf/normalize";
 
 const LIVE_FIXTURES = [
   "Tenant shall pay monthly rent of $1,450 on the first day of each month.",
@@ -54,12 +55,15 @@ describeLiveModel("live model evaluation", () => {
     expect(apiKey, "The shared OPENAI_API_KEY is required").toBeTruthy();
     let recalled = 0;
     let unsupported = 0;
+    const durationsMs: number[] = [];
     for (let run = 0; run < 3; run += 1) {
       for (const [index, quote] of LIVE_FIXTURES.entries()) {
-        const pages = [{ page: 1, text: "This document is a residential rental agreement.\n\n" + quote }];
+        const pages = [{ page: 1, text: normalizeLeasePageText("This document is a residential rental agreement.\n\n" + quote) }];
         const registry = createEvidenceRegistry(`live-fixture-${index}`, pages);
         const evidenceCatalog = registry.chunks.map(({ id, page, text }) => ({ id, page, text }));
+        const started = performance.now();
         const result = await requestLeaseEvidence({ apiKey, evidenceCatalog, reserve: reserveAiReview });
+        durationsMs.push(Math.round(performance.now() - started));
         expect(result.ok, `Provider failure for fixture ${index + 1}, run ${run + 1}`).toBe(true);
         if (!result.ok) continue;
         const ids = parseModelEvidenceIds(result.rawCandidate);
@@ -73,8 +77,13 @@ describeLiveModel("live model evaluation", () => {
     }
 
     const recall = recalled / (LIVE_FIXTURES.length * 3);
-    console.info(JSON.stringify({ recall, unsupported, runs: 3 }));
+    durationsMs.sort((a, b) => a - b);
+    console.info(JSON.stringify({
+      recall, unsupported, runs: 3,
+      p50Ms: durationsMs[Math.ceil(durationsMs.length * 0.5) - 1],
+      p95Ms: durationsMs[Math.ceil(durationsMs.length * 0.95) - 1],
+    }));
     expect(unsupported).toBe(0);
     expect(recall).toBeGreaterThanOrEqual(0.8);
-  }, 180_000);
+  }, 480_000);
 });
