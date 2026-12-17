@@ -92,7 +92,8 @@ function resolveHighlight(
   if (indexed && indexed.page === highlight.page) {
     const pageStart = indexed.startIndex;
     const pageEnd = indexed.endIndex;
-    if (pageStart >= 0 && pageEnd > pageStart && pageEnd <= text.length) {
+    if (pageStart >= 0 && pageEnd > pageStart && pageEnd <= text.length &&
+      text.slice(pageStart, pageEnd) === highlight.quote && indexed.quote === highlight.quote) {
       return makeHighlightMatch(text, pageStart, pageEnd);
     }
   }
@@ -107,12 +108,12 @@ function resolveHighlight(
     const slice = text.slice(highlight.startIndex, highlight.endIndex);
     const normalizedSlice = slice.replace(/\s+/g, " ").trim();
     const normalizedQuote = highlight.quote.replace(/\s+/g, " ").trim();
-    if (highlight.exact || normalizedSlice === normalizedQuote || slice === highlight.quote) {
+    if (slice === highlight.quote || (!highlight.exact && normalizedSlice === normalizedQuote)) {
       return makeHighlightMatch(text, highlight.startIndex, highlight.endIndex);
     }
   }
 
-  return splitHighlight(text, highlight.quote);
+  return highlight.exact ? null : splitHighlight(text, highlight.quote);
 }
 
 function splitHighlight(text: string, quote: string): HighlightMatch | null {

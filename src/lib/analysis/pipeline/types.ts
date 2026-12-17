@@ -9,10 +9,10 @@ import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
 import type { AnalysisStage } from "@/lib/analysis/pipeline/stages";
 import type { StateCode, StateGuidanceStatus } from "@/lib/jurisdiction/states";
 
-export type AnalysisMode = "model_grounded" | "rules_only";
+export type AnalysisMode = "model_grounded" | "rules_only" | "ai_interpreted" | "ai_partial";
 
 export type AiReviewStatus =
-  | "excerpts_selected" | "no_excerpts" | "unavailable" | "capacity"
+  | "interpreted" | "partial" | "excerpts_selected" | "no_excerpts" | "unavailable" | "capacity"
   | "request_size" | "network" | "response" | "json_parse" | "invalid_selection";
 
 export type GroundingSummary = {
@@ -141,6 +141,7 @@ export type AnalysisEngine = (input: {
   deterministic: DeterministicAnalysis;
   allowAi?: boolean;
   signal?: AbortSignal;
+  progress?: (stage: number) => void;
 }) => Promise<AnalysisEngineResult>;
 
 export type PdfExtractor = (

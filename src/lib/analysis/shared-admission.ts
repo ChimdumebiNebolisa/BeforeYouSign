@@ -5,10 +5,10 @@ import postgres, { type Sql } from "postgres";
 import { ANALYSIS_LIMITS, createAnalysisProblem, type AnalysisProblem } from "@/lib/analysis/limits";
 import { stateLawReadyForPublicLaunch } from "@/lib/legal-reference/state-law-review";
 
-const LEASE_MS = 75_000;
+const LEASE_MS = 300_000;
 const PRODUCTION_AI_RESERVATION_LIMIT = 23_000_000;
 const STAGING_AI_RESERVATION_LIMIT = 1_000_000;
-const AI_RESERVATION = 20_000; // USD $0.02 per bounded OpenAI request.
+const AI_RESERVATION = 20_000;
 
 let sql: Sql | undefined;
 
@@ -84,13 +84,14 @@ export async function acquireSharedAdmission(request: Request, id: string): Prom
   }
 }
 
-export async function reserveAiReview(): Promise<boolean> {
+export async function reserveAiReview(micros = AI_RESERVATION): Promise<boolean> {
+  if (!Number.isSafeInteger(micros) || micros < 1 || micros > 40_000) return false;
   try {
     const limit = process.env.VERCEL_ENV === "production"
       ? PRODUCTION_AI_RESERVATION_LIMIT
       : STAGING_AI_RESERVATION_LIMIT;
     const [budget] = await admissionDatabase()<{ reserved: boolean }[]>`
-      SELECT bys_admission.reserve_ai(${AI_RESERVATION}, ${limit}) AS reserved
+      SELECT bys_admission.reserve_ai(${micros}, ${limit}) AS reserved
     `;
     return budget?.reserved === true;
   } catch {

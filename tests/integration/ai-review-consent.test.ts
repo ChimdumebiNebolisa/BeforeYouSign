@@ -36,11 +36,15 @@ it("sends a lease only after explicit consent and a successful shared reservatio
 
   const provider = vi.fn((body: string) => {
     const payload = JSON.parse(body) as { input: string };
-    const catalog = JSON.parse(payload.input.split("EVIDENCE_CATALOG:\n")[1]!) as { id: string }[];
+    const verify = payload.input.includes("DRAFTS (untrusted)");
+    const value = verify ? { accepted: [1], nonTerms: [] } : { clauses: [{
+      refs: [1], priority: "routine", title: "Repairs", meaning: "The landlord reimburses approved plumbing repairs.",
+      impact: "Keep receipts.", question: "How do I get approval?",
+    }] };
     return Response.json({
       status: "completed",
       output: [{ type: "message", content: [
-        { type: "output_text", text: JSON.stringify({ evidenceIds: [catalog[0]!.id] }) },
+        { type: "output_text", text: JSON.stringify(value) },
       ] }],
     });
   });
@@ -57,8 +61,8 @@ it("sends a lease only after explicit consent and a successful shared reservatio
   expect(provider).not.toHaveBeenCalled();
 
   const optedIn = await POST(paste(true));
-  expect(await optedIn.json()).toMatchObject({ ok: true, mode: "model_grounded", aiEvidence: [{ quote: clause }] });
-  expect(provider).toHaveBeenCalledTimes(1);
+  expect(await optedIn.json()).toMatchObject({ ok: true, mode: "ai_interpreted", report: { review: { clauses: [{ evidence: [{ quote: clause }] }] } } });
+  expect(provider).toHaveBeenCalledTimes(2);
 
   vi.mocked(reserveAiReview).mockResolvedValue(false);
   const exhausted = await POST(paste(true));
@@ -72,11 +76,13 @@ it("sends a lease only after explicit consent and a successful shared reservatio
   form.set("stateCode", "CO");
   form.set("allowAi", "true");
   vi.mocked(reserveAiReview).mockResolvedValue(true);
-  const upload = await POST(new Request(endpoint, { method: "POST", body: form }));
-  expect(await upload.json()).toMatchObject({ ok: true, mode: "model_grounded", aiEvidence: [{ quote: clause }] });
+  const upload = await POST(new Request(endpoint, { method: "POST", headers: { Accept: "application/x-ndjson" }, body: form }));
+  const messages = (await upload.text()).trim().split("\n").map((line) => JSON.parse(line));
+  expect(messages.slice(0, -1).map((m) => m.stage)).toEqual([1, 2, 3, 4, 5]);
+  expect(messages.at(-1).response).toMatchObject({ ok: true, mode: "ai_partial", report: { review: { clauses: [{ evidence: [{ quote: clause }] }] } } });
 
   vi.stubEnv("BYS_AI_ENABLED", "0");
   const disabled = await POST(paste(true));
   expect(await disabled.json()).toMatchObject({ ok: true, mode: "rules_only", aiStatus: "unavailable" });
-  expect(provider).toHaveBeenCalledTimes(2);
+  expect(provider).toHaveBeenCalledTimes(4);
 }, 30_000);

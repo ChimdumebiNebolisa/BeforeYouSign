@@ -4,6 +4,14 @@ const ANALYSIS_MODE_LABELS: Record<
   AnalysisMode,
   { bannerTitle: string; exportLabel: string }
 > = {
+  ai_interpreted: {
+    bannerTitle: "AI lease review",
+    exportLabel: "AI lease review with source citations",
+  },
+  ai_partial: {
+    bannerTitle: "Partial AI lease review",
+    exportLabel: "Partial AI lease review",
+  },
   model_grounded: {
     bannerTitle: "Rule-based summary with AI-selected excerpts",
     exportLabel: "Rule-based review with verified AI-selected excerpts",

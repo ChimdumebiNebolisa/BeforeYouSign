@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ClauseReviewPanel } from "@/components/beforeyousign/clause-review";
 import type { GroundedEvidenceRef } from "@/lib/evidence/types";
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
 import type { EvidenceNavigationTarget } from "@/lib/analysis/api-schema";
@@ -88,11 +89,19 @@ export function LeaseReportView({
   const hasStateSpecificGuidance = stateGuidance === "supported";
   const hasMissing = report.missingOrUnclear.length > 0;
 
+  const selectSection = (id: ReportSectionId) => {
+    if (id === activeSectionId) return;
+    focusAfterSelectionRef.current = true;
+    setActiveSectionId(id);
+  };
+
   const sections: ReportSection[] = [
     {
       id: "summary",
       label: "Summary",
       content: (
+        report.review ? <ClauseReviewPanel review={report.review} source={evidenceSourceLabel}
+          onOpenEvidence={onOpenEvidence} showAll={() => selectSection("terms")} /> :
         <SummarySection
           report={report}
           summaryIntro={summaryIntro}
@@ -103,8 +112,10 @@ export function LeaseReportView({
     },
     {
       id: "terms",
-      label: "Terms to review",
+      label: report.review ? "Clause walkthrough" : "Terms to review",
       content: (
+        report.review ? <ClauseReviewPanel review={report.review} source={evidenceSourceLabel}
+          onOpenEvidence={onOpenEvidence} /> :
         <RedFlagsSection
           aiEvidence={aiEvidence}
           report={report}
@@ -210,12 +221,6 @@ export function LeaseReportView({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeSectionId]);
-
-  const selectSection = (id: ReportSectionId) => {
-    if (id === activeSectionId) return;
-    focusAfterSelectionRef.current = true;
-    setActiveSectionId(id);
-  };
 
   return (
     <section className="space-y-3 sm:space-y-4" aria-label="Lease analysis report" data-report-section={activeSection.id}>

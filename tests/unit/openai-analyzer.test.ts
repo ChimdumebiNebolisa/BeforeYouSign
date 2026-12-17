@@ -42,29 +42,17 @@ describe("createOpenAiAnalyzer", () => {
     expect(requestLeaseEvidence).not.toHaveBeenCalled();
   });
 
-  it("does not silently review just the first 500 excerpts", async () => {
-    const text = (quote + "\n\n").repeat(501);
-    const pages = [{ page: 1, text }];
-    requestLeaseEvidence.mockResolvedValue({ ok: true, rawCandidate: { evidenceIds: [] } });
-    const result = await createOpenAiAnalyzer()({
-      document: { ...document, pages }, deterministic: runDeterministicAnalysis(pages, "TX"), allowAi: true,
-    });
-    expect(requestLeaseEvidence).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ mode: "rules_only", aiStatus: "request_size" });
-    expect(result.report).toBeTruthy();
-  });
-
-  it("publishes an exact lease excerpt while keeping the deterministic report and score", async () => {
-    requestLeaseEvidence.mockImplementation(async (request) => ({
-      ok: true,
-      rawCandidate: { evidenceIds: [request.evidenceCatalog[0].id] },
-    }));
+  it("verifies meaning independently and keeps the score and exact text", async () => {
+    requestLeaseEvidence.mockResolvedValueOnce({ ok: true, rawCandidate: { clauses: [{
+      refs: [1], priority: "medium", title: "Plumbing", meaning: "Landlord pays unless you caused the damage.",
+      impact: "You need approval first.", question: "Who authorizes the repair?",
+    }] } }).mockResolvedValueOnce({ ok: true, rawCandidate: { accepted: [1], nonTerms: [] } });
     const analyze = createOpenAiAnalyzer();
     const fallback = await analyze({ document, deterministic });
     const selected = await analyze({ document, deterministic, allowAi: true });
-    expect(selected.mode).toBe("model_grounded");
-    expect(selected.report).toEqual(fallback.report);
-    expect(selected.aiEvidence).toMatchObject([{ quote, page: 1 }]);
+    expect(selected.mode).toBe("ai_interpreted");
+    expect(selected.report?.riskLevel).toEqual(fallback.report?.riskLevel);
+    expect(selected.report?.review?.clauses).toMatchObject([{ evidence: [{ quote, page: 1 }] }]);
   });
 
   it("keeps rule-based results on exhausted budget, provider errors, and reversed claims", async () => {

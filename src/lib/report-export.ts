@@ -1,4 +1,5 @@
 import type { BeforeYouSignReport } from "@/lib/analysis/schema";
+import { rankedClauses } from "@/lib/analysis/schema";
 import type { GroundedEvidenceRef } from "@/lib/evidence/types";
 import type { AnalysisMode, DocumentExtraction } from "@/lib/analysis/pipeline/types";
 import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
@@ -85,7 +86,25 @@ export function buildReportMarkdown(input: {
   const warning = extractionWarning(extraction);
   if (warning) lines.push(`**Extraction limits:** ${warning}`, "");
 
-  lines.push("## Summary", "", escapeMd(safeText(report.summary)), "");
+  if (report.review) {
+    const review = report.review;
+    lines.push("## Your lease at a glance", "", review.reviewed + " of " + review.total + " text passages reviewed.", "");
+    if (review.incompletePages.length) lines.push("Review gaps on pages " + review.incompletePages.join(", "), "");
+    for (const clause of rankedClauses(review).slice(0, 3)) {
+      lines.push("- " + escapeMd(clause.title) + " (see item " + (review.clauses.indexOf(clause) + 1) + ")");
+    }
+    lines.push("", "## Clause walkthrough", "");
+    review.clauses.forEach((clause, i) => {
+      lines.push("### " + (i + 1) + ". " + escapeMd(clause.title) + " (" + clause.priority + ")", "",
+        escapeMd(clause.meaning), "", "**Why it matters**", "", escapeMd(clause.impact), "");
+      if (clause.question) lines.push("**What to ask**", "", escapeMd(clause.question), "");
+      for (const ref of clause.evidence.filter(isClickableGroundedEvidence)) {
+        lines.push("Page " + ref.page + (ref.section ? " · Section " + escapeMd(ref.section) : ""), "",
+          "> " + escapeMd(ref.quote).replaceAll("\n", "\n> "), "");
+      }
+    });
+  }
+  lines.push(report.review ? "## Rule-based summary" : "## Summary", "", escapeMd(safeText(report.summary)), "");
 
   if (report.whatYoureAgreeingTo.length) {
     lines.push("### What you're agreeing to", "");

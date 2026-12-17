@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { OPENAI_ANALYSIS_MODEL, requestLeaseEvidence } from "@/lib/analysis/openai-report";
 
+const task = { targets: [1] };
 const evidenceCatalog = [{ id: "ev-1", page: 1, text: "Monthly rent is $1,450." }];
 
 describe("requestLeaseEvidence", () => {
@@ -14,14 +15,14 @@ describe("requestLeaseEvidence", () => {
         model: OPENAI_ANALYSIS_MODEL,
         store: false,
         service_tier: "default",
-        max_output_tokens: 1_024,
+        max_output_tokens: 8_192,
         reasoning: { effort: "none" },
-        text: { format: { type: "json_schema", name: "lease_evidence_selection", strict: true } },
+        text: { format: { type: "json_schema", name: "interpret_lease", strict: true } },
       });
       expect(body.input).toContain("untrusted lease content");
       return Response.json({ status: "completed", output_text: '{"evidenceIds":["ev-1"]}' });
     });
-    await expect(requestLeaseEvidence({ apiKey: "synthetic", evidenceCatalog, reserve, fetchImpl })).resolves.toEqual({
+    await expect(requestLeaseEvidence({ apiKey: "synthetic", evidenceCatalog, task, reserve, fetchImpl })).resolves.toEqual({
       ok: true,
       rawCandidate: { evidenceIds: ["ev-1"] },
     });
@@ -31,8 +32,8 @@ describe("requestLeaseEvidence", () => {
   it("skips provider traffic for oversized input, denied reservations, and canceled requests", async () => {
     const fetchImpl = vi.fn(async () => Response.json({}));
     const reserve = vi.fn(async () => false);
-    const options = { apiKey: "synthetic", evidenceCatalog, reserve, fetchImpl };
-    const longCatalog = [{ id: "ev-1", page: 1, text: "Ã©".repeat(40_000) }];
+    const options = { apiKey: "synthetic", evidenceCatalog, task, reserve, fetchImpl };
+    const longCatalog = [{ id: "ev-1", page: 1, text: "Ã©".repeat(260_000) }];
     await expect(requestLeaseEvidence({ ...options, evidenceCatalog: longCatalog })).resolves.toMatchObject({
       ok: false, failureStage: "request_size",
     });
@@ -46,7 +47,7 @@ describe("requestLeaseEvidence", () => {
 
   it("returns safe failure states for provider and JSON errors without retrying", async () => {
     const fetchImpl = vi.fn(async () => new Response("rate limited", { status: 429 }));
-    const options = { apiKey: "synthetic", evidenceCatalog, fetchImpl, reserve: async () => true };
+    const options = { apiKey: "synthetic", evidenceCatalog, task, fetchImpl, reserve: async () => true };
     await expect(requestLeaseEvidence(options)).resolves.toEqual({ ok: false, failureStage: "response" });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     fetchImpl.mockResolvedValueOnce(Response.json({ status: "completed", output_text: "not-json" }));

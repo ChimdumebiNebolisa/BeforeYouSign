@@ -1,8 +1,11 @@
+import type { Candidate } from "@/lib/analysis/model-candidate-schema";
+
 export type RiskLevel = "low" | "medium" | "high";
 
 export type SupportStatus = "grounded" | "unknown" | "unsupported";
 
 export type EvidenceRef = {
+  section?: string;
   evidenceId?: string;
   page: number;
   quote: string;
@@ -39,7 +42,22 @@ export type Finding = {
   evidence: EvidenceRef[];
 };
 
+export type ClauseInterpretation = Omit<Candidate, "refs"> & { evidence: EvidenceRef[] };
+
+export type ClauseReview = {
+  clauses: ClauseInterpretation[];
+  total: number;
+  reviewed: number;
+  incompletePages: number[];
+};
+
+export function rankedClauses(review: ClauseReview) {
+  const order = { high: 0, medium: 1, routine: 2 };
+  return [...review.clauses].sort((a, b) => order[a.priority] - order[b.priority]);
+}
+
 export type BeforeYouSignReport = {
+  review?: ClauseReview;
   summary: string;
   whatYoureAgreeingTo: string[];
   riskLevel: RiskLevel;
@@ -90,6 +108,7 @@ function parseEvidenceRef(v: unknown): EvidenceRef | null {
     return null;
   }
   const ref: EvidenceRef = { page: o.page, quote: o.quote.trim() };
+  if (typeof o.section === "string") ref.section = o.section;
   if (typeof o.evidenceId === "string" && o.evidenceId.trim()) {
     ref.evidenceId = o.evidenceId.trim();
   }
@@ -173,6 +192,29 @@ function parseStringArray(v: unknown, allowEmpty = true): string[] | null {
   return out;
 }
 
+function parseReview(raw: unknown): ClauseReview | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (!Array.isArray(r.clauses) || !r.clauses.length || typeof r.total !== "number" ||
+    typeof r.reviewed !== "number" || !Array.isArray(r.incompletePages) ||
+    !r.incompletePages.every(Number.isSafeInteger)) return null;
+  const clauses: ClauseInterpretation[] = [];
+  for (const c of r.clauses) {
+    if (!c || !["high", "medium", "routine"].includes(c.priority) ||
+      ![c.title, c.meaning, c.impact].every(isNonEmptyString) || typeof c.question !== "string" ||
+      !Array.isArray(c.evidence) || !c.evidence.length) return null;
+    const evidence: EvidenceRef[] = [];
+    for (const entry of c.evidence) {
+      const ref = parseEvidenceRef(entry);
+      if (!ref || ref.supportStatus !== "grounded" || !ref.evidenceId ||
+        ref.startIndex === undefined || ref.endIndex === undefined) return null;
+      evidence.push(ref);
+    }
+    clauses.push({ ...c, evidence });
+  }
+  return { clauses, total: r.total, reviewed: r.reviewed, incompletePages: r.incompletePages };
+}
+
 export function parseBeforeYouSignReportJson(raw: unknown): BeforeYouSignReport | null {
   if (!raw || typeof raw !== "object") {
     return null;
@@ -209,8 +251,11 @@ export function parseBeforeYouSignReportJson(raw: unknown): BeforeYouSignReport 
   const missingOrUnclear = parseStringArray(o.missingOrUnclear, true);
   if (!missingOrUnclear) return null;
   if (!isNonEmptyString(o.disclaimer)) return null;
+  const review = parseReview(o.review);
+  if (o.review !== undefined && !review) return null;
 
   return {
+    ...(review ? { review } : {}),
     summary: o.summary.trim(),
     whatYoureAgreeingTo,
     riskLevel: o.riskLevel,

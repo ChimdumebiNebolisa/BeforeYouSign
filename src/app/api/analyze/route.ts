@@ -4,7 +4,7 @@ import { runAnalysisPipeline } from "@/lib/analysis/pipeline/run-analysis";
 import type { PdfExtractor } from "@/lib/analysis/pipeline/types";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 let cachedExtractPdfTextPages: PdfExtractor | null = null;
 
@@ -20,10 +20,39 @@ async function getExtractPdfTextPages(): Promise<PdfExtractor> {
 
 export async function POST(request: Request) {
   const extractPdfTextPages = await getExtractPdfTextPages();
-  const { response, httpStatus } = await runAnalysisPipeline({
-    request,
-    extractPdfTextPages,
-  });
+  if (request.headers.get("accept") === "application/x-ndjson") {
+    // Do not commit a streaming response until admission and extraction succeed.
+    const encoder = new TextEncoder();
+    let sink: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const started = Promise.withResolvers<Response>();
+    const send = (value: unknown) => sink?.enqueue(encoder.encode(JSON.stringify(value) + "\n"));
+    const result = runAnalysisPipeline({
+      request, extractPdfTextPages,
+      progress(stage) {
+        if (stage === 1) {
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) { sink = controller; },
+            cancel() { sink = undefined; },
+          });
+          started.resolve(new Response(stream, {
+            headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" },
+          }));
+        }
+        send({ stage });
+      },
+    }).then(({ response, httpStatus }) => {
+      if (!sink) return jsonResponse(response, httpStatus);
+      send({ response });
+      sink.close();
+      return started.promise;
+    });
+    return Promise.race([started.promise, result]);
+  }
+  const { response, httpStatus } = await runAnalysisPipeline({ request, extractPdfTextPages });
+  return jsonResponse(response, httpStatus);
+}
+
+function jsonResponse(response: Awaited<ReturnType<typeof runAnalysisPipeline>>["response"], httpStatus: number) {
 
   const retryAfterSeconds =
     !response.ok && typeof response.error === "object" && response.error.code === "rate_limited"

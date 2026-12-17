@@ -1,14 +1,14 @@
-import { MAX_AI_EXCERPTS } from "@/lib/analysis/model-candidate-schema";
-import { buildEvidenceSelectionPrompt, type EvidenceCatalogItem } from "@/lib/analysis/model-prompt";
+import { interpretationSchema, verificationSchema } from "@/lib/analysis/model-candidate-schema";
+import { buildInterpretationPrompt, type EvidenceCatalogItem, type ReviewTask } from "@/lib/analysis/model-prompt";
 
 export const OPENAI_ANALYSIS_MODEL = "gpt-6-luna";
-export const MAX_OPENAI_REQUEST_BYTES = 64 * 1024;
+export const MAX_OPENAI_REQUEST_BYTES = 240 * 1024;
 
-const MAX_TIMEOUT_MS = 30_000;
+const MAX_TIMEOUT_MS = 105_000;
 
 function analysisTimeoutMs(): number {
   const configured = Number(process.env.BYS_AI_TIMEOUT_MS);
-  if (!Number.isFinite(configured) || configured <= 0) return process.env.VERCEL ? 12_000 : 20_000;
+  if (!Number.isFinite(configured) || configured <= 0) return MAX_TIMEOUT_MS;
   return Math.min(Math.floor(configured), MAX_TIMEOUT_MS);
 }
 
@@ -33,54 +33,51 @@ function responseOutputText(value: unknown): string {
     .join("");
 }
 
-export function buildLeaseEvidenceRequest(evidenceCatalog: EvidenceCatalogItem[]) {
+export function buildLeaseEvidenceRequest(catalog: EvidenceCatalogItem[], task: ReviewTask) {
   return {
     model: OPENAI_ANALYSIS_MODEL,
     reasoning: { effort: "none" },
     service_tier: "default",
-    max_output_tokens: 1_024,
+    max_output_tokens: task.drafts ? 2_048 : 8_192,
     store: false,
-    input: buildEvidenceSelectionPrompt(evidenceCatalog),
+    input: buildInterpretationPrompt(catalog, task),
     text: {
       format: {
         type: "json_schema",
-        name: "lease_evidence_selection",
+        name: task.drafts ? "verify_interpretations" : "interpret_lease",
         strict: true,
-        schema: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            evidenceIds: {
-              type: "array",
-              maxItems: MAX_AI_EXCERPTS,
-              items: { type: "string", maxLength: 160 },
-            },
-          },
-          required: ["evidenceIds"],
-        },
+        schema: task.drafts ? verificationSchema : interpretationSchema,
       },
     },
   } as const;
 }
 
+// Charge the ledger for one input token per serialized UTF-8 byte plus framing,
+// cache writes, maximum output and a 10% margin. Stay below the long-context tier.
+export function reservationMicros(bytes: number, outputTokens: number): number {
+  return Math.ceil(((bytes + 4096) * 0.125 + outputTokens * 0.5) * 1.1);
+}
+
 export async function requestLeaseEvidence(input: {
   apiKey: string;
   evidenceCatalog: EvidenceCatalogItem[];
-  reserve: () => Promise<boolean>;
+  task: ReviewTask;
+  reserve: (micros: number) => Promise<boolean>;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<
   | { ok: true; rawCandidate: unknown }
   | { ok: false; failureStage: "request_size" | "capacity" | "network" | "response" | "json_parse" }
 > {
-  const body = JSON.stringify(buildLeaseEvidenceRequest(input.evidenceCatalog));
+  const request = buildLeaseEvidenceRequest(input.evidenceCatalog, input.task);
+  const body = JSON.stringify(request);
   if (Buffer.byteLength(body) > MAX_OPENAI_REQUEST_BYTES) return { ok: false, failureStage: "request_size" };
   const timeout = AbortSignal.timeout(analysisTimeoutMs());
   const signal = input.signal ? AbortSignal.any([timeout, input.signal]) : timeout;
 
   try {
     signal.throwIfAborted();
-    if (!(await input.reserve())) return { ok: false, failureStage: "capacity" };
+    if (!(await input.reserve(reservationMicros(Buffer.byteLength(body), request.max_output_tokens)))) return { ok: false, failureStage: "capacity" };
     signal.throwIfAborted();
     const response = await (input.fetchImpl ?? fetch)("https://api.openai.com/v1/responses", {
       method: "POST",

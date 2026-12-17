@@ -48,6 +48,20 @@ const minimalReport: BeforeYouSignReport = {
 };
 
 describe("buildReportMarkdown", () => {
+  it("exports reviewed clauses with questions, exact sources and coverage gaps", () => {
+    const ref = minimalReport.moneyAndFees[0]!.evidence![0]!;
+    const clause = { title: "Monthly payment", priority: "high" as const, meaning: "Pay rent.",
+      impact: "Budget for rent.", question: "Which payment methods?", evidence: [{ ...ref, section: "2" }, ref] };
+    const report = { ...minimalReport, review: {
+      total: 2, reviewed: 1, incompletePages: [2], clauses: [clause, { ...clause, question: "" }],
+    } };
+    const md = buildReportMarkdown({ report, texasRenterFindings: [], mode: "ai_partial" });
+    expect(md).toContain("Page 1 · Section 2");
+    expect(md).toContain("Which payment methods?");
+    expect(md).toContain("Review gaps on pages 2");
+    report.review.incompletePages = [];
+    expect(buildReportMarkdown({ report, texasRenterFindings: [] })).not.toContain("Review gaps");
+  });
   it("includes disclaimer, mode, and summary sections", () => {
     const md = buildReportMarkdown({
       report: minimalReport,

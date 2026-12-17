@@ -67,10 +67,17 @@ function readySubtitle(intake: Intake): string {
   return `READY FOR ANALYSIS • ${n.toLocaleString()} characters`;
 }
 
-export function AnalysisInProgressView({ intake, onCancel }: { intake: Intake; onCancel: () => void }) {
+const AI_STEPS = [
+  "Reading your lease", "Interpreting clauses", "Identifying risks and obligations",
+  "Checking related provisions", "Verifying exact citations", "Preparing your report",
+].map((title) => ({ title, subDone: "", subActive: "", subPending: "" }));
+
+export function AnalysisInProgressView({ intake, onCancel, stage }: { intake: Intake; onCancel: () => void; stage?: number }) {
   const variant = intake.kind === "upload" ? "upload" : "text";
-  const steps = useMemo(() => (variant === "upload" ? STEPS_UPLOAD : STEPS_TEXT), [variant]);
-  const [stepIndex, setStepIndex] = useState(0);
+  const live = stage !== undefined;
+  const steps = useMemo(() => live ? AI_STEPS : (variant === "upload" ? STEPS_UPLOAD : STEPS_TEXT), [variant, live]);
+  const [estimate, setStepIndex] = useState(0);
+  const stepIndex = stage ?? estimate;
   const [stepProgress, setStepProgress] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -83,14 +90,15 @@ export function AnalysisInProgressView({ intake, onCancel }: { intake: Intake; o
   }, []);
 
   useEffect(() => {
+    if (live) return;
     const id = window.setInterval(() => {
       setStepIndex((i) => Math.min(i + 1, steps.length - 1));
     }, ANALYSIS_MIN_DISPLAY_MS / steps.length);
     return () => window.clearInterval(id);
-  }, [steps.length]);
+  }, [steps.length, live]);
 
   useEffect(() => {
-    if (reduceMotion) {
+    if (live || reduceMotion) {
       return;
     }
     const resetId = window.setTimeout(() => {
@@ -103,7 +111,7 @@ export function AnalysisInProgressView({ intake, onCancel }: { intake: Intake; o
       window.clearTimeout(resetId);
       window.clearInterval(id);
     };
-  }, [reduceMotion, stepIndex]);
+  }, [reduceMotion, stepIndex, live]);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-3 font-sans sm:px-4">
@@ -131,7 +139,7 @@ export function AnalysisInProgressView({ intake, onCancel }: { intake: Intake; o
               </h1>
               <p className="max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
                 We&apos;re extracting key terms, checking notable clauses, and generating a plain-English report.
-                Progress below is estimated. It is not a live server stage.
+                {!live && "Progress below is estimated. It is not a live server stage."}
               </p>
             </div>
 
@@ -153,7 +161,7 @@ export function AnalysisInProgressView({ intake, onCancel }: { intake: Intake; o
 
             <div className="flex items-start gap-3 text-sm text-muted-foreground">
               <Clock className="mt-0.5 h-5 w-5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden />
-              <p className="leading-snug">This usually finishes in under a minute.</p>
+              <p className="leading-snug">{live ? "Detailed reviews can take a few minutes. Keep this tab open." : "This usually finishes in under a minute."}</p>
             </div>
           </div>
 
@@ -163,7 +171,7 @@ export function AnalysisInProgressView({ intake, onCancel }: { intake: Intake; o
               aria-hidden
             />
 
-            <div aria-live="polite" aria-busy="true">
+            <div aria-live="polite" aria-busy={!live}>
               <ol className="relative space-y-0">
                 {steps.map((step, i) => {
                   const done = i < stepIndex;
@@ -223,7 +231,7 @@ export function AnalysisInProgressView({ intake, onCancel }: { intake: Intake; o
                           >
                             {step.title}
                           </p>
-                          {current && !reduceMotion ? (
+                          {current && !reduceMotion && !live ? (
                             <span className="text-xs font-bold tabular-nums text-primary">
                               {Math.min(99, Math.round(stepProgress))}%
                             </span>
@@ -237,7 +245,7 @@ export function AnalysisInProgressView({ intake, onCancel }: { intake: Intake; o
                         >
                           {sub}
                         </p>
-                        {current && !reduceMotion ? (
+                        {current && !reduceMotion && !live ? (
                           <div className="mt-3 h-2 w-full max-w-md overflow-hidden rounded-full bg-border">
                             <div
                               className="h-full rounded-full bg-gradient-to-r from-primary to-evidence transition-[width] duration-300 ease-out motion-reduce:transition-none"

@@ -18,7 +18,7 @@ export function assembleSuccessResponse(input: {
 }): AnalysisSuccessResponse {
   return {
     ok: true,
-    analysisVersion: 3,
+    analysisVersion: 4,
     stage: "completed",
     mode: input.engine.mode,
     requestId: input.requestId,
