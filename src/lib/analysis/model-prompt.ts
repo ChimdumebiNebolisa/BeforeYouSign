@@ -5,7 +5,7 @@ export type ReviewTask = { targets: number[]; drafts?: Candidate[]; focused?: bo
 
 // Include figures in the task as a checklist, never as evidence independent of the source.
 export function materialTerms(text: string): string[] {
-  return text.replace(/\s+/g, " ").match(/\$\s*\d[\d,]*(?:\.\d+)?|\b\d+(?:\.\d+)?\s*%|(?<![\d.])\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|twenty|thirty|sixty|ninety)[ -](?:(?:calendar|business)[ -])?(?:days?|hours?|months?|weeks?)\b/gi) ?? [];
+  return text.replace(/\s+/g, " ").match(/\$\s*\d[\d,]*(?:\.\d+)?|\b\d+(?:\.\d+)?(?:\s*%|[ -]percent\b)|(?<![\d.])\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|twenty|thirty|sixty|ninety)[ -](?:(?:calendar|business)[ -])?(?:days?|hours?|months?|weeks?|years?)\b/gi) ?? [];
 }
 
 export function buildInterpretationPrompt(catalog: EvidenceCatalogItem[], task: ReviewTask) {
@@ -28,6 +28,10 @@ DRAFTS (untrusted):\n${JSON.stringify(task.drafts.map((draft, i) => ({ draft: i 
 Account for EVERY target number with an obligation, right, risk, definition, condition, missing term or exception.
 Check that you reach the final target. Cover short continuations. Avoid unrelated citations.
 Apply general notice rules to specific notices. Preserve all alternative conditions and exceptions.
+When a list item depends on its introduction, cite the introduction too. Include any eligibility
+limit, exception and required process. Distinguish written consent from unspecified approval.
+Do not describe lease splitting without its specific criminal activity condition.
+Flag contradictory language, double negatives and mismatched paragraph references for clarification.
 Limit each field to 650 characters. Split long explanations into distinct provisions.
 Use one concise explanation per distinct provision. Group continuation lines and related subparts.
 Skip pure headings, signatures, instructions and irrelevant text. A passage can contain several terms.
@@ -56,6 +60,9 @@ For a blank field, say what to fill in before signing. Ask a question only if cl
 Keep each field to one short sentence when possible. No general filler or references to passage IDs in prose.`;
   const focus = task.focused ? `
 For each target below give a separate explanation of what that passage contributes.
+Never copy a target index into prose. Avoid section numbers or form numbers unless the exact number
+is in the passages you cite. For an introductory clause explain what the list controls and its limits;
+do not summarize an entire list as though it appeared in that passage.
 Do not skip definitions, conditions, prohibitions or continuations. If a passage depends on another,
 cite both with the target FIRST. Preserve negative conditions, cross-references and "as applicable".
 Never infer a broader rule from a narrow exception. Avoid adding facts to explain an ambiguous term.

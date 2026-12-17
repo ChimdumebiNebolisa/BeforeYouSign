@@ -28,6 +28,29 @@ const term = { refs: [1], priority: "high", title: "Monthly rent", meaning: "Ren
   impact: "Set aside the monthly amount.", question: "How do I pay?" };
 
 describe("AI interpretation and evidence", () => {
+  it("recognizes a bare list marker and the same deadline restated without calendar", async () => {
+    const result = await run(["d.", "You have 10 calendar days to meet. The 10-day period starts on delivery."],
+      ({ drafts }) => drafts ? { accepted: [1], nonTerms: [] } : { clauses: [
+        { ...term, refs: [2], meaning: "You have 10 calendar days from delivery to meet." },
+      ] });
+    expect(result.report?.review?.reviewed).toBe(2);
+    expect(result.report?.review?.clauses).toHaveLength(1);
+  });
+
+  it("recovers missing percent thresholds and rejects lease splitting without its trigger", async () => {
+    const result = await run(["Report a change of 10 percent or more immediately.",
+      "If a member engages in criminal activity related to violence, the owner may bifurcate the lease.",
+      "Remaining residents have 30 calendar days to find other housing."],
+      ({ drafts, focused }) => drafts ? { accepted: drafts.map((_, i) => i + 1), nonTerms: [] } : { clauses: [
+        { ...term, meaning: focused ? "Report a change of 10% or more immediately." : "Report changes." },
+        { ...term, refs: [2], meaning: focused ? "The owner may split the lease for criminal activity related to violence." : "The owner may split the lease." },
+        { ...term, refs: [3, 2], meaning: "Remaining residents get 30 calendar days to relocate after the split." },
+      ] });
+    expect(result.groundingSummary?.recovery?.grouped.map(g => g.passage)).toEqual([1, 2]);
+    expect(result.report?.review?.clauses.some(c => c.meaning === "The owner may split the lease.")).toBe(false);
+    expect(result.report?.review?.reviewed).toBe(3);
+  });
+
   it("recovers lost batches and unrelated omissions without counting unchecked claims", async () => {
     const pages = Array.from({ length: 65 }, () => "Rent is $900.");
     const result = await run(pages, ({ targets, drafts, focused }) => {
