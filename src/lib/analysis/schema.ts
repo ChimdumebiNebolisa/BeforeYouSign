@@ -56,14 +56,22 @@ export function rankedClauses(review: ClauseReview) {
   return [...review.clauses].sort((a, b) => order[a.priority] - order[b.priority]);
 }
 
+export type LeaseFact = {
+  label: string;
+  value: string;
+  evidence?: EvidenceRef[];
+  timing?: "recurring" | "one-time" | "conditional" | "unknown";
+  condition?: string;
+};
+
 export type BeforeYouSignReport = {
   review?: ClauseReview;
   summary: string;
   whatYoureAgreeingTo: string[];
   riskLevel: RiskLevel;
   riskReason: string;
-  moneyAndFees: { label: string; value: string; evidence?: EvidenceRef[] }[];
-  deadlinesAndNotice: { label: string; value: string; evidence?: EvidenceRef[] }[];
+  moneyAndFees: LeaseFact[];
+  deadlinesAndNotice: LeaseFact[];
   responsibilities: string[];
   potentialRedFlags: Finding[];
   questionsToAsk: string[];
@@ -154,18 +162,27 @@ function parseFinding(v: unknown): Finding | null {
     evidence,
   };
 }
-function parseLabeledRows(v: unknown): { label: string; value: string; evidence?: EvidenceRef[] }[] | null {
+function parseLabeledRows(v: unknown): LeaseFact[] | null {
   if (!Array.isArray(v)) return null;
-  const out: { label: string; value: string; evidence?: EvidenceRef[] }[] = [];
+  const out: LeaseFact[] = [];
   for (let i = 0; i < v.length; i++) {
     const row = v[i];
     if (!row || typeof row !== "object") return null;
     const o = row as Record<string, unknown>;
     if (!isNonEmptyString(o.label) || !isNonEmptyString(o.value)) return null;
-    const item: { label: string; value: string; evidence?: EvidenceRef[] } = {
+    const item: LeaseFact = {
       label: o.label.trim(),
       value: o.value.trim(),
     };
+    if (o.timing !== undefined) {
+      if (o.timing !== "recurring" && o.timing !== "one-time" &&
+        o.timing !== "conditional" && o.timing !== "unknown") return null;
+      item.timing = o.timing;
+    }
+    if (o.condition !== undefined) {
+      if (!isNonEmptyString(o.condition)) return null;
+      item.condition = o.condition.trim();
+    }
     if (o.evidence !== undefined) {
       if (!Array.isArray(o.evidence)) return null;
       const ev: EvidenceRef[] = [];

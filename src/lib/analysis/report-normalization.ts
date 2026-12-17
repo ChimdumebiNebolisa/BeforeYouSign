@@ -35,7 +35,7 @@ function dedupeEvidence(evidence: EvidenceRef[] | undefined): EvidenceRef[] | un
   const out: EvidenceRef[] = [];
 
   for (const ev of evidence) {
-    const key = `${ev.page}::${normalizeTextKey(ev.quote)}`;
+    const key = ev.evidenceId ?? `${ev.page}::${normalizeTextKey(ev.quote)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(ev);
@@ -56,6 +56,9 @@ export function classifyLeaseMoneyLabel(text: string): string | null {
   if (/\bholdover\b[^.]{0,160}\brent\b/.test(q)) {
     return "Holdover rent";
   }
+  if (/\bmarketing fee\b/.test(q)) return "Marketing fee";
+  if (/\bservice charge\b/.test(q)) return "Service charge";
+  if (/\brenewal charge\b/.test(q)) return "Renewal charge";
   if (/\bearly\s+(?:termination|move-?out)\b|\bbreak(?:ing)?\s+(?:the\s+)?lease\b/.test(q)) {
     return "Early termination fee";
   }
@@ -128,6 +131,7 @@ function normalizeMoneyAndFees(rows: LabeledRow[]): LabeledRow[] {
 }
 
 function deadlineKind(row: LabeledRow): DeadlineKind {
+  if (row.label === "Lease start" || row.label === "Lease end" || row.label === "Rent due") return "other";
   const text = normalizeTextKey(`${row.label} ${row.value} ${evidenceText(row.evidence)}`);
 
   if (/\brent increase\b|\bincrease (?:in (?:the )?(?:tenant[’']?s )?)?rent\b|\brent may be adjusted\b/.test(text)) {
@@ -201,6 +205,7 @@ function normalizedDeadlineValue(row: LabeledRow): string {
 
 function deadlineDedupeKey(row: LabeledRow): string {
   const kind = deadlineKind(row);
+  if (kind === "other") return row.label + "::" + row.value;
   const dayWindow = normalizedDayWindow(row);
   const quoteKey = normalizedEvidenceQuoteKey(row);
   const isRenewalWithoutConcreteWindow =

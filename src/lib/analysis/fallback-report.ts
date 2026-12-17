@@ -1,5 +1,5 @@
 import { classifyLeaseMoneyLabel, normalizeReportForCredibility } from "@/lib/analysis/report-normalization";
-import type { BeforeYouSignReport, FindingCategory } from "@/lib/analysis/schema";
+import type { BeforeYouSignReport, FindingCategory, LeaseFact } from "@/lib/analysis/schema";
 import { SPELLED_NUMBER_PATTERN, type RuleBasedFinding } from "@/lib/analysis/rules";
 import type { DeterministicLeaseRisk } from "@/lib/analysis/scoring";
 import { FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
@@ -15,7 +15,13 @@ function extractCurrencyValue(text: string): string | null {
   return match ? match[0] : null;
 }
 
+function depositFormula(text: string) {
+  return text.match(/\b(?:\d+(?:\.\d+)?\s*(?:%|percent) of (?:the )?monthly (?:rent|rental rate)|(?:one(?:[ -]and[ -](?:one[ -]|a )?half)?|two|\d+(?:\.\d+)?)(?: \(\d+\))? (?:month|week)s?['’]?s? rent)\b/i)?.[0];
+}
+
 function extractFeeValue(text: string): string | null {
+  const cappedDaily = text.match(/\$[\d,]+(?:\.\d{2})?,? plus (?:an additional )?\$[\d,]+(?:\.\d{2})? (?:for each|per) day[^.\n;]{0,90}not to exceed \$[\d,]+(?:\.\d{2})?(?: total)?\b/i);
+  if (cappedDaily) return cappedDaily[0];
   const cap = text.match(/^[^$]*?\b((?:not to exceed|will not exceed|up to)\s+\$[\d,]+(?:\.\d{2})?\b)/i);
   if (cap) return cap[1];
   const greaterOf = text.match(
@@ -26,7 +32,10 @@ function extractFeeValue(text: string): string | null {
   const percentageOfRent = text.match(
     /\b\d+(?:\.\d+)?\s*%\s+of\s+(?:the\s+)?(?:(?:(?:then[-\s])?current|monthly|daily|past-due|unpaid)\s+){0,3}(?:rental\s+rate|rent|balance|amount\s+due)(?:\s+per\s+(?:annum|year|month))?\b/i,
   );
-  if (percentageOfRent) return percentageOfRent[0];
+  if (percentageOfRent) {
+    const daily = text.match(/,\s*plus\s+\$[\d,]+(?:\.\d{2})?\s+for each additional day\b/i);
+    return percentageOfRent[0] + (daily?.[0] ?? "");
+  }
 
   const percentageRate = text.match(
     /\b\d+(?:\.\d+)?\s*%(?:\s+per\s+(?:annum|year|month))?/i,
@@ -34,7 +43,7 @@ function extractFeeValue(text: string): string | null {
   if (percentageRate) return percentageRate[0];
 
   const monthsOfRent = text.match(
-    /\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s*\(\s*\d{1,2}\s*\))?|\d{1,2})\s+months?'?\s+rent\b/i,
+    /\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s*\(\s*\d{1,2}\s*\))?|\d{1,2})\s+months?'?\s+(?:of\s+)?(?:base\s+)?rent\b/i,
   );
   if (monthsOfRent) return monthsOfRent[0];
 
@@ -51,7 +60,7 @@ function extractFeeValue(text: string): string | null {
 
 function extractDeadlineValue(text: string): string | null {
   const dayWindow = text.match(
-    /\b(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)\b/i,
+    /\b(?:[a-z]+(?:-[a-z]+)?\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)\b/i,
   );
   if (dayWindow) return dayWindow[0];
 
@@ -140,6 +149,95 @@ function feeLabelFromQuote(quote: string): string {
   return classifyLeaseMoneyLabel(quote) ?? "Additional fee";
 }
 
+// Several fee patterns can match the same amount. Keep its conditions without
+// including a separate charge from the same sentence.
+function feeClauses(findings: RuleBasedFinding[], pages: Map<number, string>) {
+  const seen = new Set<string>();
+  return findings.flatMap((finding) => {
+    const { page, quote } = finding;
+    const text = pages.get(page) ?? "";
+    const start = text.indexOf(quote);
+    if (start < 0) return [finding];
+    const end = start + quote.length;
+    const before = text.slice(Math.max(0, start - 180), start).split(/[.;!?\n]|,\s+(?:but|and)\s+/i).at(-1) ?? "";
+    const after = text.slice(end, end + 180).match(/^(?:[^.;!?\n]|\.(?=\d))*/)?.[0] ?? "";
+    const clause = (before + quote + after).trim();
+    const split = clause.split(/\s+and\s+(?=(?:a |an )?(?:one-time|pet|parking|administrative|application|processing|cleaning) fee\b)/i);
+    const separateCharges = split.length > 1 && split.every(part => /\bfee\b/i.test(part) && /\$/.test(part));
+    const compound = /\bplus (?:an additional )?\$[\d,.]+ (?:for each|per) day\b/i.test(clause);
+    const unrelated = !compound && /[$%]|\bdeposit\b/i.test(before + after);
+    const clauses = separateCharges ? split : [unrelated ? quote : clause];
+    return clauses.flatMap((part) => {
+      const key = page + ":" + part;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{ ...finding, quote: part }];
+    });
+  });
+}
+
+function feeTerms(label: string, quote: string): Pick<LeaseFact, "timing" | "condition"> {
+  const condition = quote.match(/\b(?:if|when|unless)\b[^,]*/i)?.[0] ??
+    quote.match(/\b(?:after|per (?:approved )?pet|per occurrence|for each(?! day)|due at (?:lease )?signing)\b.*/i)?.[0];
+  const contingent = ["Late fee", "Holdover rent", "Returned payment fee", "Payment convenience fee",
+    "Early termination fee", "Past-due interest", "Renewal charge", "Pet fee"].includes(label);
+  let timing: LeaseFact["timing"] = "unknown";
+  if (contingent || /\b(?:if|when|unless|early termination|may (?:be charged|apply|condition consent)|per occurrence)\b/i.test(quote)) {
+    timing = "conditional";
+  } else if (/\b(?:monthly|per month|each month)\b|\/mo\b/i.test(quote)) {
+    timing = "recurring";
+  } else if (/\b(?:one[- ]time|at (?:lease )?signing|upon execution)\b/i.test(quote)) {
+    timing = "one-time";
+  }
+  return { timing, ...(condition ? { condition: condition.trim() } : {}) };
+}
+
+// These facts have no corresponding risk detector. Only use explicit, exact
+// lease wording, and register its original offsets before publishing it.
+function explicitFacts(
+  pages: ExtractedTextPage[],
+  registry: EvidenceRegistry,
+  documentId: string,
+  money: LeaseFact[],
+  deadlines: LeaseFact[],
+) {
+  const date = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{4}/;
+  const onDate = /(?: at \d{1,2}:\d{2} [ap]\.?m\.?)?(?: on)? /.source + "(" + date.source + ")";
+  const term = new RegExp("\\blease(?: term)? (?:shall )?(?:begins?|starts?|commences?)" + onDate +
+    ",? and (?:shall )?(?:ends?|expires?)" + onDate + "\\b", "gi");
+  const due = /\b(?:monthly )?rent(?: is|:)?(?: \$[\d,]+(?:\.\d{2})?(?: per month)?,?)? (?:is )?due (?:in advance )?(?:on )?(?:the )?((?:first(?: \(1st\))?|(?:[1-9]|[12]\d|3[01])(?:st|nd|rd|th))(?: calendar)?(?: day)?(?: of (?:the|each|every) month)?)\b/gi;
+  const unspecified = /\b(?:administrative|processing|application|parking|pet) fees? may apply\b[^.\n;]*/gi;
+  const dailyLateCharge = /\bif rent remains unpaid\b[^.\n;]{0,100}\bdaily charge of (\$[\d,]+(?:\.\d{2})?\b)[^.\n;]*/gi;
+  for (const { page, text } of pages) {
+    const cite = (match: RegExpExecArray) => [registerSpanEvidence(registry, {
+      documentId, page, startIndex: match.index, endIndex: match.index + match[0].length, text: match[0],
+    })];
+    for (const match of text.matchAll(term)) {
+      const evidence = cite(match);
+      deadlines.push(
+        { label: "Lease start", value: match[1].replace(/\s+/g, " "), evidence },
+        { label: "Lease end", value: match[2].replace(/\s+/g, " "), evidence },
+      );
+    }
+    for (const match of text.matchAll(due)) {
+      deadlines.push({ label: "Rent due", value: match[1], evidence: cite(match) });
+    }
+    for (const match of text.matchAll(dailyLateCharge)) {
+      money.push({
+        label: "Daily late charge", value: match[1], evidence: cite(match),
+        ...feeTerms("Daily late charge", match[0]),
+      });
+    }
+    for (const match of text.matchAll(unspecified)) {
+      if (/[$%]|\d+ (?:dollars|percent)/i.test(match[0])) continue;
+      const label = feeLabelFromQuote(match[0]);
+      const existing = money.find(row => row.label === label && row.value === "Amount not specified");
+      if (existing) existing.evidence?.push(...cite(match));
+      else money.push({ label, value: "Amount not specified", timing: "conditional", evidence: cite(match) });
+    }
+  }
+}
+
 function noticeLabelFromQuote(quote: string): string {
   const q = quote.toLowerCase();
   if (/\brent increase\b|\bincrease rent\b|\brent may be adjusted\b/.test(q)) {
@@ -209,7 +307,7 @@ function classifyFallbackClause(
     case "Utility billing fee":
       return "utility-billing-fee";
     case "Administrative fee":
-      return "admin-open-ended-fee";
+      return extractFeeValue(quote) ? "general-fee" : "admin-open-ended-fee";
     case "Application fee":
     case "Processing fee":
       return "application-processing-fee";
@@ -510,34 +608,39 @@ export function buildRuleOnlyFallbackReport(input: {
     byCategory[finding.category].push(finding);
   }
 
-  const moneyAndFees: { label: string; value: string; evidence?: GroundedEvidenceRef[] }[] = [];
-  const rentFinding = byCategory.rent[0];
-  if (rentFinding) {
+  const moneyAndFees: LeaseFact[] = [];
+  for (const category of ["rent", "deposit"] as const) {
+    const amounts = new Map<string, RuleBasedFinding>();
+    for (const finding of byCategory[category]) {
+      const amount = extractCurrencyValue(finding.quote);
+      if (!amount) continue;
+      const key = amount.replace(/[$,]/g, "").replace(/\.00$/, "");
+      if (!amounts.has(key)) amounts.set(key, finding);
+    }
+    const sources = amounts.size ? [...amounts.values()] : byCategory[category].slice(0, 1);
+    if (!sources.length) continue;
+    const formula = category === "deposit" ? depositFormula(sources[0].quote) : undefined;
     moneyAndFees.push({
-      label: "Monthly rent",
-      value: extractCurrencyValue(rentFinding.quote) ?? "See lease clause",
-      evidence: toEvidence(input.evidenceRegistry, input.documentId, rentFinding, pageTexts, "fees"),
+      label: category === "rent" ? "Monthly rent" : "Security deposit",
+      value: amounts.size > 1 ? "Multiple amounts. Check the lease." :
+        extractCurrencyValue(sources[0].quote) ?? formula ?? "See lease clause",
+      timing: category === "rent" ? "recurring" : amounts.size || formula ? "one-time" : "unknown",
+      evidence: sources.flatMap(source => toEvidence(input.evidenceRegistry, input.documentId, source, pageTexts, "fees")),
     });
   }
 
-  const depositFinding = byCategory.deposit[0];
-  if (depositFinding) {
+  byCategory.fees = feeClauses(byCategory.fees, pageTexts);
+  for (const feeFinding of byCategory.fees) {
+    const label = feeLabelFromQuote(feeFinding.quote);
     moneyAndFees.push({
-      label: "Security deposit",
-      value: extractCurrencyValue(depositFinding.quote) ?? "See lease clause",
-      evidence: toEvidence(input.evidenceRegistry, input.documentId, depositFinding, pageTexts, "fees"),
-    });
-  }
-
-  for (const feeFinding of byCategory.fees.slice(0, 4)) {
-    moneyAndFees.push({
-      label: feeLabelFromQuote(feeFinding.quote),
+      label,
       value: extractFeeValue(feeFinding.quote) ?? "See lease clause",
+      ...feeTerms(label, feeFinding.quote),
       evidence: toEvidence(input.evidenceRegistry, input.documentId, feeFinding, pageTexts, "fees"),
     });
   }
 
-  const deadlinesAndNotice: { label: string; value: string; evidence?: GroundedEvidenceRef[] }[] = [];
+  const deadlinesAndNotice: LeaseFact[] = [];
   for (const noticeFinding of byCategory.notice.slice(0, 6)) {
     deadlinesAndNotice.push({
       label: noticeLabelFromQuote(noticeFinding.quote),
@@ -553,6 +656,10 @@ export function buildRuleOnlyFallbackReport(input: {
         : (extractDeadlineValue(renewalFinding.quote) ?? "Review renewal clause"),
       evidence: toEvidence(input.evidenceRegistry, input.documentId, renewalFinding, pageTexts, "renewal"),
     });
+  }
+
+  if (input.pages && input.evidenceRegistry) {
+    explicitFacts(input.pages, input.evidenceRegistry, input.documentId, moneyAndFees, deadlinesAndNotice);
   }
 
   const responsibilities = [
