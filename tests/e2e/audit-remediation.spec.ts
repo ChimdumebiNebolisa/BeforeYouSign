@@ -224,6 +224,14 @@ test.describe("audit remediation", () => {
     await expect(protections).toBeInViewport();
     await protections.press("Home");
     await expect(overview).toBeFocused();
+    // Check every committed DOM change, including an outgoing panel during a switch.
+    await page.evaluate(() => {
+      const pane = document.querySelector<HTMLElement>("[data-analysis-scroll]")!;
+      const watch = new MutationObserver(() => {
+        if (pane.querySelectorAll('[role="tabpanel"]').length > 1) pane.dataset.overlap = "true";
+      });
+      watch.observe(pane, { childList: true, subtree: true });
+    });
     await overview.press("ArrowRight");
     await expect(findings).toBeFocused();
     await findings.press("Enter");
@@ -257,6 +265,7 @@ test.describe("audit remediation", () => {
     await questions.click();
     await expect(question).toBeChecked();
 
+    await expect(page.locator("[data-analysis-scroll]")).not.toHaveAttribute("data-overlap", "true");
     const reset = page.getByRole("button", { name: /New review/i });
     page.once("dialog", (dialog) => dialog.dismiss());
     await reset.click();

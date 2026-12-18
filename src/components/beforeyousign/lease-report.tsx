@@ -143,31 +143,29 @@ export function ReviewWorkspace({ receipt, onNewReview }: {
               {report?.review && <p className="mb-3 text-sm text-muted-foreground">
                 {report.review.reviewed} of {report.review.total} text passages reviewed. AI can make mistakes.
               </p>}
-              {views.map(([id]) => (
-                <Tabs.Panel key={id} value={id} data-active-report-panel={view === id ? id : undefined} className="rounded-sm">
-                  {id === "overview" && (report ?
-                    <Overview report={report} model={model} onOpen={openSource} selectedSource={selection?.returnFocusId}
-                      onFindings={() => navigate("findings", true)} onQuestions={() => navigate("questions", true)} /> :
-                    <p role="alert">The report is unavailable. Check the extracted text or start a new review.</p>)}
-                  {id === "findings" && <LeaseFindings items={model.findings} filter={filter} selectedId={selection?.findingId}
-                    expanded={expanded} onFilter={setFilter} onOpen={openSource}
-                    onExpand={(key, next) => setExpanded(prev => {
-                      if (next === prev.has(key)) return prev;
-                      const copy = new Set(prev);
-                      if (next) copy.add(key);
-                      else copy.delete(key);
-                      return copy;
-                    })} />}
-                  {id === "questions" && <Questions questions={model.questions} reviewed={reviewed}
-                    onOpen={openSource} onToggle={text => setReviewed(prev => {
-                      const copy = new Set(prev);
-                      if (copy.has(text)) copy.delete(text);
-                      else copy.add(text);
-                      return copy;
-                    })} />}
-                  {id === "protections" && <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />}
-                </Tabs.Panel>
-              ))}
+              <Tabs.Panel key={view} value={view} data-active-report-panel={view} className="rounded-sm">
+                {view === "overview" && (report ?
+                  <Overview report={report} model={model} onOpen={openSource} selectedSource={selection?.returnFocusId}
+                    onFindings={() => navigate("findings", true)} onQuestions={() => navigate("questions", true)} /> :
+                  <p role="alert">The report is unavailable. Check the extracted text or start a new review.</p>)}
+                {view === "findings" && <LeaseFindings items={model.findings} filter={filter} selectedId={selection?.findingId}
+                  expanded={expanded} onFilter={setFilter} onOpen={openSource}
+                  onExpand={(key, next) => setExpanded(prev => {
+                    if (next === prev.has(key)) return prev;
+                    const copy = new Set(prev);
+                    if (next) copy.add(key);
+                    else copy.delete(key);
+                    return copy;
+                  })} />}
+                {view === "questions" && <Questions questions={model.questions} reviewed={reviewed}
+                  onOpen={openSource} onToggle={text => setReviewed(prev => {
+                    const copy = new Set(prev);
+                    if (copy.has(text)) copy.delete(text);
+                    else copy.add(text);
+                    return copy;
+                  })} />}
+                {view === "protections" && <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />}
+              </Tabs.Panel>
               <footer className="mt-7 space-y-3 border-t border-border pt-5 text-xs leading-relaxed text-muted-foreground">
                 <TechnicalDetailsPanel receipt={receipt} />
                 <p>{FIXED_REPORT_DISCLAIMER}</p>
