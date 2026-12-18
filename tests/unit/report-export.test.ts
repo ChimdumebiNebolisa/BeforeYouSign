@@ -295,3 +295,105 @@ describe("buildChecklistMarkdown", () => {
     expect(md).toContain("Origin: Pattern scan");
   });
 });
+
+describe("workspace downloads", () => {
+  const quote = "Parking costs $25 per vehicle.";
+  const ref = { page: 1, evidenceId: "ev-parking", startIndex: 0, endIndex: quote.length,
+    quote, supportStatus: "grounded" as const };
+  const mismatched = { ...ref, evidenceId: "ev-wrong", quote: "This passage is not in the lease." };
+  const input = {
+    extractedPages: [{ page: 1, text: quote }],
+    evidenceIndex: { "ev-parking": ref },
+    mode: "ai_partial" as const,
+    texasRenterFindings: [],
+    report: {
+      ...minimalReport,
+      moneyAndFees: [{ label: "Parking fee", value: "$25", timing: "conditional" as const,
+        condition: "per vehicle", evidence: [ref, mismatched] }],
+      deadlinesAndNotice: [{ label: "Notice", value: "Review notice clause", evidence: [mismatched] }],
+      review: { total: 3, reviewed: 2, incompletePages: [2], clauses: [{
+        title: "Parking", priority: "medium" as const, meaning: "Check parking charges.",
+        impact: "Some spaces cost extra.", question: "Which space?", evidence: [ref, mismatched],
+      }] },
+    },
+    aiEvidence: [mismatched],
+    questions: [
+      { text: "Which space?", refs: [ref, mismatched] },
+      { text: "Are visitor passes available?", refs: [] },
+    ],
+    reviewed: new Set(["Which space?"]),
+  };
+
+  const downloads = [
+    { name: "report", build: buildReportMarkdown },
+    { name: "checklist", build: buildChecklistMarkdown },
+  ];
+
+  it.each(downloads)("exports only verified wording and all workspace questions in $name", ({ build }) => {
+    const md = build(input);
+    expect(md).toContain("Partial AI review");
+    expect(md).toContain("Review gaps on pages 2");
+    expect(md).toContain("Some citations could not be verified");
+    expect(md).toContain("Source unavailable");
+    expect(md).toContain("conditional");
+    expect(md).toContain("per vehicle");
+    expect(md).toContain(quote);
+    expect(md).not.toContain(mismatched.quote);
+    expect(md).not.toContain(mismatched.evidenceId);
+    expect(md).not.toContain("## AI-selected lease excerpts");
+    const questions = md.split("## Questions to ask")[1].split("## ")[0];
+    expect(questions).toContain("Which space?");
+    expect(questions).toContain("Are visitor passes available?");
+    expect(questions).toContain("Page 1 — " + quote);
+  });
+
+  it.each(downloads)("checks every registry field for older index-only callers in $name", ({ build }) => {
+    const legacy = { ...input, extractedPages: undefined };
+    expect(build(legacy)).toContain(quote);
+    for (const override of [{ page: 3 }, { startIndex: 2 }, { endIndex: 1 }, { quote: "Other wording." }]) {
+      const markdown = build({ ...legacy, evidenceIndex: { [ref.evidenceId]: { ...ref, ...override } } });
+      expect(markdown).not.toContain(quote);
+      expect(markdown).toContain("Some citations could not be verified");
+    }
+  });
+
+  it.each(downloads)("includes a fully matched fallback question and its quote in $name", ({ build }) => {
+    const clause = { ...input.report.review.clauses[0], evidence: [ref] };
+    const md = build({ ...input, questions: undefined, report: {
+      ...input.report, review: { ...input.report.review, clauses: [clause] },
+    } });
+    const section = md.split("## Questions to ask")[1].split("## ")[0];
+    expect(section).toContain(clause.question);
+    expect(section).toContain(quote);
+  });
+
+  it("retains reviewed and unreviewed checklist entries", () => {
+    const md = buildChecklistMarkdown(input);
+    expect(md).toContain("[x] Which space?");
+    expect(md).toContain("[ ] Are visitor passes available?");
+  });
+
+  it.each(downloads)("keeps questions but withholds incomplete clause citations in $name", ({ build }) => {
+    const md = build({ ...input, questions: undefined });
+    const questions = md.split("## Questions to ask")[1].split("## ")[0];
+    expect(questions).toContain("When is rent due?");
+    expect(questions).toContain("Which space?");
+    expect(questions).not.toContain(quote);
+  });
+
+  it.each(downloads)("rejects a different indexed occurrence but keeps state citations in $name", ({ build }) => {
+    const md = build({
+      ...input, evidenceIndex: { "ev-parking": { ...ref, startIndex: 5 } },
+      stateLawCoverage: [{ topic: "repairs", status: "rule_available", limits: [] }],
+      stateLawFindings: [{
+        ...ref, ruleId: "test", state: "TX", topic: "repairs", outcome: "question_to_verify",
+        excerpt: quote, summary: "Check the repair process.", question: "Who handles a repair?",
+        sources: [{ citation: "Test source", url: "https://example.org/reference" }], verifiedOn: "2026-12-01",
+      }],
+    });
+    expect(md).not.toContain(quote);
+    expect(md).toContain("Exact passage unavailable.");
+    expect(md).toContain("https://example.org/reference");
+    expect(md).toContain("2026-12-01");
+  });
+});

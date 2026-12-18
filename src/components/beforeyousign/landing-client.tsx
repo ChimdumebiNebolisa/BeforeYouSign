@@ -2,18 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { LeaseTextViewer } from "@/components/beforeyousign/lease-text-viewer";
-import { LeaseReportView } from "@/components/beforeyousign/lease-report";
-import { parseBeforeYouSignReportJson, type BeforeYouSignReport } from "@/lib/analysis/schema";
-import type { EvidenceNavigationTarget } from "@/lib/analysis/api-schema";
+import { LandingShell } from "@/components/beforeyousign/landing-shell";
+import { ReviewWorkspace } from "@/components/beforeyousign/lease-report";
+import { parseBeforeYouSignReportJson } from "@/lib/analysis/schema";
 import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
-import type { TexasRenterFinding } from "@/lib/legal-reference/texas-renter-scan";
 import {
   ANALYSIS_MIN_DISPLAY_MS,
   AnalysisInProgressView,
 } from "@/components/beforeyousign/analysis-in-progress";
 import { IntakeDocumentPreview } from "@/components/beforeyousign/intake-document-preview";
-import { TechnicalDetailsPanel } from "@/components/beforeyousign/technical-details-panel";
 import { LandingHero } from "@/components/beforeyousign/landing-hero";
 import { LandingIntakeCard, RentalStateSelect } from "@/components/beforeyousign/landing-intake-card";
 import { LandingPreviewSection } from "@/components/beforeyousign/landing-preview-section";
@@ -21,12 +18,8 @@ import { LandingHowItWorks } from "@/components/beforeyousign/landing-how-it-wor
 import { LandingLimitations } from "@/components/beforeyousign/landing-limitations";
 import { LandingFaq } from "@/components/beforeyousign/landing-faq";
 import { LandingFooter } from "@/components/beforeyousign/landing-footer";
-import { FixedReportDisclaimer, LocalLawBanner } from "@/components/beforeyousign/lease-report-slides";
-import type { EvidenceIndex } from "@/lib/evidence/index";
-import { AI_PROCESSING_NOTICE, extractionWarning, PRIVACY_CONTINUE_LINE } from "@/lib/public-copy";
-import { getStateGuidanceStatus, getStateName, type StateCode } from "@/lib/jurisdiction/states";
-import { ReportDownloadButton } from "@/components/beforeyousign/report-download-button";
-import { ChecklistDownloadButton } from "@/components/beforeyousign/checklist-download-button";
+import { AI_PROCESSING_NOTICE, PRIVACY_CONTINUE_LINE } from "@/lib/public-copy";
+import { getStateName, type StateCode } from "@/lib/jurisdiction/states";
 
 type IntakeState =
   | { kind: "upload"; file: File }
@@ -82,45 +75,10 @@ async function fetchAnalysis(
 export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   const [intake, setIntake] = useState<IntakeState | null>(null);
   const [pasteOpenNonce, setPasteOpenNonce] = useState(0);
-  const [uploadReceipt, setUploadReceipt] = useState<{
-    fileName: string;
-    fileSizeBytes: number;
-    contentType: string | null;
-    extractedPages?: { page: number; text: string }[];
-    rentSnippets?: { page: number; quote: string }[];
-    depositSnippets?: { page: number; quote: string }[];
-    feeSnippets?: { page: number; quote: string }[];
-    noticeSnippets?: { page: number; quote: string }[];
-    renewalSnippets?: { page: number; quote: string }[];
-    maintenanceSnippets?: { page: number; quote: string }[];
-    utilitiesSnippets?: { page: number; quote: string }[];
-    ruleBasedFindings?: { category: string; page: number; quote: string }[];
-    unclearLeasePhrases?: { page: number; quote: string }[];
-    texasRenterFindings?: TexasRenterFinding[];
-    stateLawFindings?: AnalysisSuccessResponse["stateLawFindings"];
-    stateLawCoverage?: AnalysisSuccessResponse["stateLawCoverage"];
-    deterministicRiskScore?: number;
-    deterministicRiskBand?: "low" | "medium" | "high";
-    deterministicRiskReasons?: string[];
-    report?: BeforeYouSignReport | null;
-    reportError?: string | null;
-     analysisVersion?: number;
-    mode?: AnalysisSuccessResponse["mode"];
-    aiEvidence?: AnalysisSuccessResponse["aiEvidence"];
-    aiStatus?: AnalysisSuccessResponse["aiStatus"];
-    groundingSummary?: AnalysisSuccessResponse["groundingSummary"];
-    requestId?: string;
-    evidenceIndex?: EvidenceIndex;
-    document?: AnalysisSuccessResponse["document"];
-    stateCode: StateCode;
-    stateGuidance?: AnalysisSuccessResponse["stateGuidance"];
-  } | null>(null);
+  const [uploadReceipt, setUploadReceipt] = useState<AnalysisSuccessResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [stage, setStage] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [viewerHighlight, setViewerHighlight] = useState<EvidenceNavigationTarget | null>(null);
-  const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
-  const [leaseTextPanelExpanded, setLeaseTextPanelExpanded] = useState(true);
   const [intakeTab, setIntakeTab] = useState<"upload" | "paste" | "sample">("upload");
   const [stateCode, setStateCode] = useState<StateCode | null>(null);
   const [stateConfirmed, setStateConfirmed] = useState(false);
@@ -129,7 +87,6 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const activeAnalysisControllerRef = useRef<AbortController | null>(null);
   const analysisRequestIdRef = useRef(0);
-  const completionHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const errorHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const continueButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -148,6 +105,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   };
 
   useEffect(() => {
+    if (uploadReceipt) return;
     const handleGoHome = () => {
       activeAnalysisControllerRef.current?.abort();
       activeAnalysisControllerRef.current = null;
@@ -155,9 +113,6 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
       setUploadReceipt(null);
       setIsSubmitting(false);
       setErrorMessage(null);
-      setViewerHighlight(null);
-      setSelectedFindingId(null);
-      setLeaseTextPanelExpanded(true);
       setIntake(null);
       setIntakeTab("upload");
       setStateCode(null);
@@ -171,17 +126,11 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
 
     window.addEventListener("bys:go-home", handleGoHome);
     return () => window.removeEventListener("bys:go-home", handleGoHome);
-  }, []);
+  }, [uploadReceipt]);
 
   useEffect(() => {
     return () => activeAnalysisControllerRef.current?.abort();
   }, []);
-
-  useEffect(() => {
-    if (!uploadReceipt) return;
-    const frame = window.requestAnimationFrame(() => completionHeadingRef.current?.focus({ preventScroll: true }));
-    return () => window.cancelAnimationFrame(frame);
-  }, [uploadReceipt]);
 
   useEffect(() => {
     if (!errorMessage) return;
@@ -217,9 +166,6 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
     setUploadReceipt(null);
     setIsSubmitting(false);
     setErrorMessage(null);
-    setViewerHighlight(null);
-    setSelectedFindingId(null);
-    setLeaseTextPanelExpanded(true);
     setStateConfirmed(false);
     setAllowAi(false);
     setAiChoiceLocked(false);
@@ -241,7 +187,6 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
       report,
       reportError: typeof data.reportError === "string" ? data.reportError : null,
     });
-    setLeaseTextPanelExpanded(window.matchMedia("(min-width: 1280px)").matches);
     setStatusMessage(null);
   }, []);
 
@@ -267,8 +212,6 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
       setStage(0);
       setErrorMessage(null);
       setUploadReceipt(null);
-      setViewerHighlight(null);
-      setSelectedFindingId(null);
       setStatusMessage(null);
 
       let res: Response;
@@ -352,222 +295,32 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   }, []);
 
   if (intake && isSubmitting) {
-    return <AnalysisInProgressView intake={intake} onCancel={cancelAnalysis} stage={allowAi ? stage : undefined} />;
+    return (
+      <LandingShell>
+        <AnalysisInProgressView intake={intake} onCancel={cancelAnalysis} stage={allowAi ? stage : undefined} />
+      </LandingShell>
+    );
   }
 
   if (intake && uploadReceipt) {
-    const completedStateCode = uploadReceipt.stateCode;
-    const coverageWarning = extractionWarning(uploadReceipt.document?.extraction);
-    const aiStatus = uploadReceipt.aiStatus;
-    const reviewSteps =
-      uploadReceipt.report?.nextSteps.slice(0, 3).filter(Boolean) ?? [];
-    const fallbackReviewSteps = [
-      "Review the terms marked for attention and compare them with the lease wording.",
-      "Ask the report questions and request written clarification before signing.",
-      "Save your report and consult a tenant resource or attorney if an important term remains unclear.",
-    ];
-    const displayedReviewSteps = reviewSteps.length > 0 ? reviewSteps : fallbackReviewSteps;
-    const reviewAnotherLease = () => {
-      if (!window.confirm("Start another review? This in-memory report will be cleared.")) return;
-      resetIntakeUi();
-      setIntake(null);
-      setStateCode(null);
-    };
-
     return (
-      <div className="mx-auto w-full max-w-[88rem] px-4 font-sans">
-        <section
-          aria-labelledby="completed-review-title"
-          className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-8"
-        >
-          <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-start sm:justify-between sm:pb-6">
-            <div>
-              <p className="inline-flex rounded-full bg-success-surface px-3 py-1 text-xs font-semibold text-success">
-                {aiStatus === "partial" || coverageWarning ? "Partial review" : "Analysis complete"}
-              </p>
-              <h1
-                ref={completionHeadingRef}
-                id="completed-review-heading"
-                aria-label={coverageWarning ? `Your lease review. ${coverageWarning}` : undefined}
-                tabIndex={-1}
-                className="mt-1 w-fit rounded-sm font-[family-name:var(--font-headline)] text-3xl font-extrabold tracking-[-0.03em] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-4xl"
-              >
-                <span id="completed-review-title">Your lease review</span>
-              </h1>
-              <p className="mt-2 hidden max-w-2xl text-sm leading-relaxed text-muted-foreground sm:block">
-                Start with the report, then open the source text when you want to verify a specific finding.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              className="hidden h-11 shrink-0 rounded-xl sm:inline-flex"
-              onClick={reviewAnotherLease}
-            >
-              Start a new review
-            </Button>
-          </header>
-
-          <dl className="mt-4 grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] gap-2 border-y border-border bg-secondary px-3 py-3 text-xs sm:px-4">
-            <div className="min-w-0">
-              <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Document</dt>
-              <dd className="mt-0.5 truncate font-semibold text-foreground">{uploadReceipt.fileName}</dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Rental property</dt>
-              <dd className="mt-0.5 truncate font-semibold text-foreground">{getStateName(completedStateCode)}</dd>
-            </div>
-            <div>
-              <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Source</dt>
-              <dd className="mt-0.5 font-semibold text-foreground">
-                {uploadReceipt.extractedPages?.length ?? 0} page{uploadReceipt.extractedPages?.length === 1 ? "" : "s"}
-              </dd>
-            </div>
-          </dl>
-
-          {coverageWarning ? (
-            <p className="mt-4 rounded-lg border border-warning/35 bg-warning-surface px-4 py-3 text-sm leading-relaxed text-warning">
-              {coverageWarning}
-            </p>
-          ) : null}
-
-          {aiStatus && aiStatus !== "interpreted" && aiStatus !== "excerpts_selected" ? (
-            <p className="mt-4 text-sm text-muted-foreground">
-              {aiStatus === "partial"
-                ? "Partial AI review. Some passages could not be read or verified. Check the original lease for missing details."
-                : aiStatus === "capacity"
-                ? "AI review is paused or has reached its limit. Your rule-based review is ready."
-                : aiStatus === "request_size"
-                  ? "This lease is too long for AI review. Your rule-based review is ready."
-                  : aiStatus === "no_excerpts"
-                    ? "AI could not verify any interpretations. Your rule-based review is ready."
-                    : "AI review is unavailable. Your rule-based review is ready."}
-            </p>
-          ) : null}
-
-          <div className="mt-5 grid min-w-0 gap-6 sm:mt-8 xl:grid-cols-[minmax(0,1.45fr)_minmax(30rem,1fr)] xl:items-start xl:gap-6">
-            <div className="min-w-0">
-              {uploadReceipt.reportError ? (
-                <div className="rounded-xl bg-warning-surface p-4 text-sm text-warning">{uploadReceipt.reportError}</div>
-              ) : null}
-              {uploadReceipt.report ? (
-                <LeaseReportView
-                  aiEvidence={uploadReceipt.aiEvidence}
-                  report={uploadReceipt.report}
-                  texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
-                  stateLawFindings={uploadReceipt.stateLawFindings}
-                  stateLawCoverage={uploadReceipt.stateLawCoverage}
-                  stateCode={completedStateCode}
-                  stateGuidance={uploadReceipt.stateGuidance}
-                  selectedFindingId={selectedFindingId}
-                  evidenceSourceLabel={
-                    intake.kind === "sample" ? "sample lease" : intake.kind === "paste" ? "pasted text" : undefined
-                  }
-                  onOpenEvidence={(target) => {
-                    setSelectedFindingId(target.findingId ?? null);
-                    setViewerHighlight(target);
-                    setLeaseTextPanelExpanded(true);
-                  }}
-                />
-              ) : null}
-
-            </div>
-
-            {uploadReceipt.extractedPages && uploadReceipt.extractedPages.length > 0 ? (
-              <div className="min-w-0 xl:sticky xl:top-28">
-                <LeaseTextViewer
-                  pages={uploadReceipt.extractedPages}
-                  highlight={viewerHighlight}
-                  evidenceLinked={Boolean(viewerHighlight)}
-                  evidenceIndex={uploadReceipt.evidenceIndex}
-                  fileLabel={uploadReceipt.fileName}
-                  textPanelExpanded={leaseTextPanelExpanded}
-                  onTextPanelExpandedChange={setLeaseTextPanelExpanded}
-                  returnToFindingLabel={viewerHighlight?.originLabel}
-                  onReturnToFinding={
-                    viewerHighlight
-                      ? () => document.getElementById(viewerHighlight.returnFocusId)?.focus({ preventScroll: false })
-                      : null
-                  }
-                  extractedFromPdf={intake.kind === "upload"}
-                />
-              </div>
-            ) : null}
-          </div>
-
-          {uploadReceipt.report ? (
-            <section
-              aria-labelledby="review-ready-heading"
-              className="mt-8 rounded-xl border border-border bg-secondary px-5 py-6 text-primary sm:px-7 sm:py-7 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-10"
-            >
-              <div>
-                <h2 id="review-ready-heading" className="font-[family-name:var(--font-headline)] text-2xl font-bold">
-                  Review ready
-                </h2>
-                <ol className="mt-4 grid gap-3 md:grid-cols-3">
-                  {displayedReviewSteps.map((step, index) => (
-                    <li key={`${index}-${step.slice(0, 24)}`} className="flex gap-3 text-sm leading-relaxed text-foreground">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-foreground tabular-nums">
-                        {index + 1}
-                      </span>
-                      <span>{step}</span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-              <div className="mt-6 flex flex-wrap gap-3 border-t border-border pt-5 lg:mt-0 lg:flex-col lg:border-t-0 lg:pt-0">
-                <ReportDownloadButton
-                  extraction={uploadReceipt.document?.extraction}
-                  aiEvidence={uploadReceipt.aiEvidence}
-                  report={uploadReceipt.report}
-                  texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
-                  stateLawFindings={uploadReceipt.stateLawFindings}
-                  stateLawCoverage={uploadReceipt.stateLawCoverage}
-                  stateCode={completedStateCode}
-                  stateGuidance={uploadReceipt.stateGuidance}
-                  fileName={uploadReceipt.fileName}
-                  mode={uploadReceipt.mode}
-                  deterministicRiskBand={uploadReceipt.deterministicRiskBand}
-                  deterministicRiskReasons={uploadReceipt.deterministicRiskReasons}
-                />
-                <ChecklistDownloadButton
-                  extraction={uploadReceipt.document?.extraction}
-                  report={uploadReceipt.report}
-                  texasRenterFindings={uploadReceipt.texasRenterFindings ?? []}
-                  stateLawFindings={uploadReceipt.stateLawFindings}
-                  stateLawCoverage={uploadReceipt.stateLawCoverage}
-                  stateCode={completedStateCode}
-                  stateGuidance={uploadReceipt.stateGuidance}
-                  fileName={uploadReceipt.fileName}
-                />
-              </div>
-            </section>
-          ) : null}
-
-          <div className="mt-8 space-y-4 border-t border-border pt-6">
-            <TechnicalDetailsPanel receipt={uploadReceipt} />
-            <div className="rounded-lg border border-border/35 bg-secondary px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
-              {(uploadReceipt.stateGuidance ?? getStateGuidanceStatus(completedStateCode)) === "supported"
-                ? `See the ${getStateName(completedStateCode)} renter check for the statewide rules and coverage limits used in this report.`
-                : `State-specific renter guidance is not currently available for ${getStateName(completedStateCode)}. This report contains general lease review only.`}
-            </div>
-            <LocalLawBanner />
-            {uploadReceipt.report ? <FixedReportDisclaimer report={uploadReceipt.report} /> : null}
-            <Button
-              variant="outline"
-              className="h-11 w-full rounded-xl sm:hidden"
-              onClick={reviewAnotherLease}
-            >
-              Start a new review
-            </Button>
-          </div>
-        </section>
-      </div>
+      <ReviewWorkspace
+        receipt={uploadReceipt}
+        onNewReview={() => {
+          if (!window.confirm("Start another review? This in-memory report and checklist will be cleared.")) return;
+          resetIntakeUi();
+          setIntake(null);
+          setIntakeTab("upload");
+          setStateCode(null);
+          window.scrollTo(0, 0);
+        }}
+      />
     );
   }
 
   if (intake) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 font-sans">
+      <LandingShell contentClassName="mx-auto w-full max-w-3xl px-4 font-sans">
         <section
           aria-labelledby="lease-intake-heading"
           className="bys-float-shadow flex min-w-0 flex-col gap-6 rounded-2xl border border-border bg-card p-5 sm:p-8"
@@ -693,7 +446,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
             </div>
           ) : null}
         </section>
-      </div>
+      </LandingShell>
     );
   }
 
@@ -714,7 +467,7 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
   };
 
   return (
-    <div className="bys-landing w-full font-sans">
+    <LandingShell contentClassName="bys-landing w-full font-sans">
       <section className="bys-landing-hero">
         <div className="bys-landing-container bys-hero-layout">
           <div className="bys-hero-copy">
@@ -747,6 +500,6 @@ export function LandingClient({ aiAvailable }: { aiAvailable: boolean }) {
       <LandingLimitations />
       <LandingFaq />
       <LandingFooter />
-    </div>
+    </LandingShell>
   );
 }

@@ -35,9 +35,10 @@ test("warns about an unreadable addendum in the mobile review and both downloads
     .toBeFocused({ timeout: 30_000 });
   await expect(page.getByText(warning, { exact: false })).toBeVisible({ timeout: 30_000 });
   for (const name of ["Download full report", "Download question checklist"]) {
+    await page.getByRole("button", { name: "Export" }).click();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name }).click(),
+      page.getByRole("menuitem", { name }).click(),
     ]);
     expect(await readFile(await download.path(), "utf8")).toContain(warning);
   }

@@ -70,7 +70,8 @@ function dedupeSnippets(items: RentSnippet[]): RentSnippet[] {
 
 export function findDepositSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
-    /\bsecurity\s+deposit\b[^.\n]{0,180}\$[\d,]+(?:\.\d{2})?\b/gi,
+    /\bsecurity deposit in the amount of [a-z\s-]{1,100}dollars \(\$[\d,]+(?:\.\d{2})?\)/gi,
+    /\bsecurity\s+deposit\b[^.;$\n]{0,180}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\bsecurity\s+deposit\b[^.\n]{0,180}\b(?:one[\s-]+and[\s-]+(?:(?:one|a)[\s-]+)?half|1(?:\.5|\s+and\s+1\/2))\s+months?['’]?\s+rent\b[^.\n]{0,120}/gi,
     /\bsecurity\s+deposit\b[^.\n]{0,180}\b\d{1,3}(?:\.\d+)?\s*(?:%|percent)\s+of\s+(?:(?:the|current)\s+)?monthly\s+(?:rent|rental\s+rate)\b[^.\n]{0,120}/gi,
     new RegExp(`\\bsecurity\\s+deposit\\b[^.\\n]{0,180}\\b(?:${SPELLED_NUMBER_PATTERN}(?:\\s*\\(\\s*\\d{1,2}\\s*\\))?|\\d{1,2})\\s+weeks?['’]?\\s+rent\\b[^.\\n]{0,120}`, "gi"),
@@ -79,7 +80,7 @@ export function findDepositSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
     /\b(?:security\s+)?deposit\b[^.\n]{0,100}\b(?:return(?:ed)?|refund(?:ed)?)\b[^.\n]{0,80}\bwithin\s+(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?\s+days?\b/gi,
     new RegExp(`\\b(?:return(?:ed)?|refund(?:ed)?)\\b[^.\\n]{0,100}\\b(?:security\\s+)?deposit\\b[^.\\n]{0,100}${NO_LATER_DEPOSIT_DEADLINE}`, "gi"),
     new RegExp(`\\b(?:security\\s+)?deposit\\b[^.\\n]{0,100}\\b(?:return(?:ed)?|refund(?:ed)?)\\b[^.\\n]{0,100}${NO_LATER_DEPOSIT_DEADLINE}`, "gi"),
-    /\bdeposit\b[^.\n]{0,120}\$[\d,]+(?:\.\d{2})?\b/gi,
+    /\bdeposit\b[^.;$\n]{0,120}\$[\d,]+(?:\.\d{2})?\b/gi,
     /\$[\d,]+(?:\.\d{2})?\b[^.\n]{0,120}\b(?:as\s+(?:a\s+)?)?(?:security\s+)?deposit\b/gi,
   ];
 
@@ -93,8 +94,17 @@ export function findDepositSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
       pattern.lastIndex = 0;
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(text)) !== null) {
-        const quote = match[0].replace(/\s+/g, " ").trim();
+        const quote = match[0].trim();
         if (quote.length < 10) continue;
+        // Waivers and non-security deposits can use formulas as well as currency.
+        const prefix = text.slice(Math.max(0, match.index - 30), match.index);
+        if (/\b(?:no|pet|key|utility|parking)[\s-]+(?:security\s+)?$/i.test(prefix)) continue;
+        if (/\b(?:waived|not required)\b/i.test(quote) ||
+          /^\s+(?:(?:is|will be|has been) )?(?:waived|not required)\b/i.test(text.slice(pattern.lastIndex, pattern.lastIndex + 35))) continue;
+        if (quote.includes("$")) {
+          if (/\b(?:rent|fees?|charges?|pet|utilities|parking|deductions?)\b|[;$].*\$/i.test(quote)) continue;
+          if (quote.startsWith("$") && !/^\$[\d,.]+\s+(?:as\s+)?(?:a\s+)?(?:security\s+)?deposit\b/i.test(quote)) continue;
+        }
         matches.push({ page: page.page, quote });
       }
     }
@@ -163,8 +173,8 @@ export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
 
 export function findNoticeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
-    /\b(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)['’]?\s+(?:prior\s+)?(?:written\s+)?notice\b[^.\n]{0,120}/gi,
-    /\b(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)['’]?\s+(?:advance|prior)\s+(?:written\s+)?notice\b[^.\n]{0,120}/gi,
+    /\b(?:[a-z]+(?:-[a-z]+)?\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)['’]?\s+(?:prior\s+)?(?:written\s+)?notice\b[^.\n]{0,120}/gi,
+    /\b(?:[a-z]+(?:-[a-z]+)?\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)['’]?\s+(?:advance|prior)\s+(?:written\s+)?notice\b[^.\n]{0,120}/gi,
     /\bwritten\s+notice\b[^.\n]{0,160}\b(?:at\s+least\s+)?(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)(?:\b|['’](?=\s|[.,;:]|$))/gi,
     /\b(?:notify|notifies|notified)\b[^.\n]{0,100}\b(?:in\s+writing|written)\b[^.\n]{0,100}\b(?:(?:at\s+least|no\s+fewer\s+than|no\s+less\s+than|not\s+less\s+than)\s+)?(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?days?\b[^.\n]{0,100}\b(?:before|prior\s+to)\b[^.\n]{0,80}/gi,
     /\b(?:written\s+)?notice\b[^.\n]{0,160}\b(?:no\s+later\s+than|on\s+or\s+before|by)\s+(?:(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])\/\d{2,4}|(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\s+day\s+of\s+(?:the\s+)?month)\b/gi,
@@ -306,6 +316,7 @@ export function findUtilitiesSnippets(pages: ExtractedTextPage[]): RentSnippet[]
 
 export function findRentSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
+    /\bmonthly (?:base )?rent in the amount of [a-z\s-]{1,100}dollars \(\$[\d,]+(?:\.\d{2})?\)/gi,
     /\bmonthly\s+installments?\s+(?:of|at)\s+\$[\d,]+(?:\.\d{2})?\b/gi,
     /\bmonthly\s+rental\b[^.;\n]{0,80}\$[\d,]+(?:\.\d{2})?\b/gi,
     /(?<!pet[\s-])\brent\b[^.;\n$]{0,200}\$[\d,]+(?:\.\d{2})?\b/gi,
@@ -322,7 +333,7 @@ export function findRentSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
       pattern.lastIndex = 0;
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(text)) !== null) {
-        const quote = match[0].replace(/\s+/g, " ").trim();
+        const quote = match[0].trim();
         if (quote.length < 8) continue;
         const amountMatch = /\$[\d,]+(?:\.\d{2})?\b/.exec(match[0]);
         const amountIndex = amountMatch ? match.index + amountMatch.index : -1;
@@ -334,13 +345,17 @@ export function findRentSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
           /\b(?:annual(?:ly)?|yearly|per\s+annum)\b[^.!?\n]{0,40}$/i.test(beforeAmount) ||
           /^[^.!?\n]{0,40}\b(?:per\s+year|a\s+year|annually|yearly|per\s+annum)\b/i.test(afterAmount);
         if (annualRate) continue;
+        if (/\b(?:weekly|daily|biweekly|fortnightly|holdover)\b[^.;\n]{0,40}$/i.test(beforeAmount) ||
+          /^\s*(?:(?:per|a|each|every|\/)\s*(?:day|week|fortnight)|weekly|daily|biweekly)\b/i.test(afterAmount)) continue;
         // A missed rent payment may trigger a separate charge.
         if (/\b(?:fees?|charges?|penalt(?:y|ies)|deposits?|assessment|interest)\b/i.test(match[0].split("$")[0])) continue;
-        if (/\brent\s+credit\b/i.test(quote)) continue;
+        if (/\brent\s+(?:credits?|increases?|adjustments?|remains|unpaid|arrears)\b[^.;\n]*$/i.test(beforeAmount) ||
+          /\b(?:not (?:to )?exceed|up to|capped at|less than|more than)\s*$/i.test(beforeAmount)) continue;
         const previousPeriod = text.lastIndexOf(".", Math.max(0, match.index - 1));
         const previousLineBreak = text.lastIndexOf("\n", Math.max(0, match.index - 1));
         const clausePrefix = text.slice(Math.max(previousPeriod, previousLineBreak) + 1, match.index);
         if (/\bassessment\b/i.test(clausePrefix)) continue;
+        if (quote.startsWith("$") && !/\brent\b/i.test(clausePrefix.slice(clausePrefix.lastIndexOf(";") + 1) + quote)) continue;
         if (!/\brent\b/i.test(quote) && /\b(?:fee|charge|deposit)\b/i.test(clausePrefix)) continue;
         if (/\bpet[-\s]+rent\b|\bper\s+(?:approved\s+)?pets?\b/i.test(quote)) continue;
         matches.push({ page: page.page, quote });

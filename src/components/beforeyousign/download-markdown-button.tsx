@@ -1,5 +1,6 @@
 "use client";
 
+import { Menu } from "@base-ui/react/menu";
 import { Download } from "lucide-react";
 
 export function DownloadMarkdownButton({
@@ -23,13 +24,12 @@ export function DownloadMarkdownButton({
   };
 
   return (
-    <button
-      type="button"
+    <Menu.Item
       onClick={handleDownload}
-      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-control-border bg-card px-4 text-sm font-semibold text-primary shadow-sm transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-sm font-medium text-primary data-highlighted:bg-accent"
     >
       <Download className="h-4 w-4" aria-hidden />
       {label}
-    </button>
+    </Menu.Item>
   );
 }

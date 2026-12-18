@@ -63,8 +63,13 @@ async function run() {
 
   const reportBody = await page.locator("body").innerText();
   note("Report appears", /Review priority/i.test(reportBody));
-  note("Texas renter check in report", /Texas renter check/i.test(reportBody));
-  note("Checklist download button", await page.getByRole("button", { name: "Download question checklist" }).isVisible());
+  note("Key lease facts appear", await page.getByRole("heading", { name: "Key lease facts" }).isVisible());
+  await page.getByRole("tab", { name: /Renter Protections/i }).click();
+  note("Texas renter check in report", await page.getByRole("heading", { name: "Texas renter check" }).isVisible());
+  await page.getByRole("button", { name: "Export" }).click();
+  const checklist = page.getByRole("menuitem", { name: "Download question checklist" });
+  await checklist.waitFor({ state: "visible" });
+  note("Checklist download in Export", await checklist.isVisible());
   checkBanned(reportBody, "report");
 
   await browser.close();
