@@ -1,6 +1,6 @@
 # BeforeYouSign Evaluation Harness
 
-Deterministic evaluation runs offline in CI. CI uses mocked provider responses. The live release evaluation uses synthetic leases and a dedicated staging key.
+Deterministic evaluation runs offline in CI. CI uses mocked provider responses. The [paid release evaluation](../docs/PUBLIC_AI_RELEASE.md) uses a synthetic lease, `OPENAI_API_KEY` and the staging database in `BYS_EVAL_ADMISSION_DATABASE_URL`.
 
 ## Fixture classes
 
