@@ -424,6 +424,14 @@ test.describe("audit remediation", () => {
     await page.keyboard.press("Escape");
     await expect(source).toBeFocused();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top);
+
+    // Even visually hidden labels in a long feed must scroll inside the analysis pane.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator("[data-workspace-layout]")).toHaveAttribute("data-workspace-layout", "split");
+    await source.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await expect(source).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(900);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test("keeps lease facts alongside priority interpretations and verifies every passage", async ({ page }) => {

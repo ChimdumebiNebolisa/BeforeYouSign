@@ -137,7 +137,7 @@ export function ReviewWorkspace({ receipt, onNewReview }: {
         <div ref={body} className={"mx-auto min-h-0 w-full max-w-[105rem] " + (split ? "grid flex-1" : "")}
           style={split ? { gridTemplateColumns: "minmax(0, " + layout.width + "fr) max(44px, 2.75rem) minmax(0, " + (100 - layout.width) + "fr)", gridTemplateRows: "minmax(0, 1fr)" } : undefined}>
           <div id="review-analysis" ref={analysis} data-analysis-scroll
-            className={"min-w-0 bg-card px-4 py-5 text-[0.9375rem] leading-relaxed [overflow-wrap:anywhere] sm:px-7 sm:py-6 lg:px-9 " +
+            className={"relative min-w-0 bg-card px-4 py-5 text-[0.9375rem] leading-relaxed [overflow-wrap:anywhere] sm:px-7 sm:py-6 lg:px-9 " +
               (split ? "overflow-y-auto overscroll-contain border-r border-border" : "mx-auto max-w-3xl")}>
             <div className="mx-auto max-w-[49rem]">
               {report?.review && <p className="mb-3 text-sm text-muted-foreground">
