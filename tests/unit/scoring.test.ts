@@ -86,6 +86,48 @@ describe("computeDeterministicLeaseRisk", () => {
     expect(risk.reasons).toContain("This lease may renew automatically unless notice is given.");
   });
 
+  it("flags renewal that continues unless a party gives notice", () => {
+    const text = "This Lease shall renew for successive one-year terms unless Tenant gives 60 days' notice of nonrenewal.";
+    const renewal = findRenewalSnippets([{ page: 1, text }]);
+    const findings = buildRuleBasedFindings({
+      rent: [],
+      deposit: [],
+      fees: [],
+      notice: [],
+      renewal,
+      maintenance: [],
+      utilities: [],
+    });
+    const risk = computeDeterministicLeaseRisk({
+      fullText: text,
+      findings,
+      unclearPhrases: [],
+    });
+
+    expect(risk.reasons).toContain("This lease may renew automatically unless notice is given.");
+  });
+
+  it("does not flag a renewal that only occurs at the tenant's option", () => {
+    const text = "Tenant may renew the Lease for one additional year at Tenant's option.";
+    const renewal = findRenewalSnippets([{ page: 1, text }]);
+    const findings = buildRuleBasedFindings({
+      rent: [],
+      deposit: [],
+      fees: [],
+      notice: [],
+      renewal,
+      maintenance: [],
+      utilities: [],
+    });
+    const risk = computeDeterministicLeaseRisk({
+      fullText: text,
+      findings,
+      unclearPhrases: [],
+    });
+
+    expect(risk.reasons).not.toContain("This lease may renew automatically unless notice is given.");
+  });
+
   it("flags broad landlord access without notice", () => {
     const risk = computeDeterministicLeaseRisk({
       fullText: "Landlord may access the Premises at any reasonable time without prior notice.",

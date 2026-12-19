@@ -21,11 +21,17 @@ export function computeDeterministicLeaseRisk(input: {
   let score = 0;
   const reasons: string[] = [];
 
-  const renewalAuto = input.findings.some(
-    (f) =>
-      f.category === "renewal" &&
-      /\b(?:automatic(?:ally)?|auto[\s-]?renew(?:al)?)\b/i.test(f.quote),
-  );
+  const hasRenewalFinding = input.findings.some((f) => f.category === "renewal");
+  const renewalAuto =
+    input.findings.some(
+      (f) =>
+        f.category === "renewal" &&
+        /\b(?:automatic(?:ally)?|auto[\s-]?renew(?:al)?)\b/i.test(f.quote),
+    ) ||
+    (hasRenewalFinding &&
+      /\b(?:lease|agreement|term)\b[^.\n]{0,80}\b(?:renew\w*|extend\w*)\b[^.\n]{0,160}\bunless\b[^.\n]{0,80}\b(?:notice|non[-\s]?renewal|terminat\w*)\b/i.test(
+        text,
+      ));
   if (renewalAuto) {
     score += 2;
     reasons.push("This lease may renew automatically unless notice is given.");
