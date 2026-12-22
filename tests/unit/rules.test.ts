@@ -657,6 +657,17 @@ describe("findUnclearLeasePhrases", () => {
     expect(hits.some((h) => /discretion/i.test(h.quote))).toBe(true);
   });
 
+  it("does not flag fees as open-ended when the next sentence caps those fees", () => {
+    expect(
+      findUnclearLeasePhrases([
+        {
+          page: 1,
+          text: "Additional service fees may apply. Such fees will not exceed $100 in total.",
+        },
+      ]),
+    ).toEqual([]);
+  });
+
   it("flags renewal rent tied to an unspecified market rate", () => {
     const hits = findUnclearLeasePhrases([
       {
