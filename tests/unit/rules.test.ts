@@ -624,6 +624,22 @@ describe("findMaintenanceSnippets", () => {
       },
     ]);
   });
+
+  it("finds resident yard-care duties stated as mowing and trimming", () => {
+    expect(
+      findMaintenanceSnippets([
+        {
+          page: 1,
+          text: "Resident shall mow the lawn and trim shrubs weekly.",
+        },
+      ]),
+    ).toEqual([
+      {
+        page: 1,
+        quote: "Resident shall mow the lawn and trim shrubs weekly",
+      },
+    ]);
+  });
 });
 
 describe("findUtilitiesSnippets", () => {
