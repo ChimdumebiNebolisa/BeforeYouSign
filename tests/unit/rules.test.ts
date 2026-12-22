@@ -399,6 +399,22 @@ describe("findFeeSnippets", () => {
     expect(hits[0]?.quote).toContain("$75 late-payment penalty");
   });
 
+  it("finds tenant-paid attorney fees without a stated amount", () => {
+    const text = "Tenant shall pay the Landlord's reasonable attorney's fees and court costs incurred to enforce this Lease.";
+
+    expect(findFeeSnippets([{ page: 1, text }])).toEqual([
+      {
+        page: 1,
+        quote: "Tenant shall pay the Landlord's reasonable attorney's fees and court costs incurred to enforce this Lease",
+      },
+    ]);
+    expect(
+      findFeeSnippets([
+        { page: 1, text: "Landlord shall pay its own attorney's fees and court costs." },
+      ]),
+    ).toEqual([]);
+  });
+
   it("finds a late fee expressed as a written percentage with a parenthetical numeral", () => {
     const hits = findFeeSnippets([
       {
