@@ -577,6 +577,17 @@ describe("findMaintenanceSnippets", () => {
     expect(findMaintenanceSnippets(pages)).toEqual([]);
   });
 
+  it("does not classify a renter's insurance requirement as property maintenance", () => {
+    expect(
+      findMaintenanceSnippets([
+        {
+          page: 1,
+          text: "Tenant shall maintain renter's insurance with personal liability coverage of at least $100,000 during the lease.",
+        },
+      ]),
+    ).toEqual([]);
+  });
+
   it("finds tenant obligations to replace HVAC filters", () => {
     const hits = findMaintenanceSnippets([
       {
