@@ -375,6 +375,18 @@ describe("findFeeSnippets", () => {
     ]);
   });
 
+  it("does not count one lease-break early-termination fee twice", () => {
+    const hits = findFeeSnippets([
+      {
+        page: 1,
+        text: "Tenant may break the lease early by paying an early termination fee of $2,000.",
+      },
+    ]);
+
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.quote).toContain("break the lease early");
+  });
+
   it("finds a late-payment penalty when the clause does not call it a fee or late charge", () => {
     const hits = findFeeSnippets([
       {

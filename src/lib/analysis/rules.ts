@@ -68,6 +68,43 @@ function dedupeSnippets(items: RentSnippet[]): RentSnippet[] {
   return out;
 }
 
+function dedupeContainedFeeSnippets(items: RentSnippet[]): RentSnippet[] {
+  const out: RentSnippet[] = [];
+
+  for (const item of dedupeSnippets(items)) {
+    const amounts = [...item.quote.matchAll(/\$([\d,]+(?:\.\d{2})?)/g)]
+      .map((match) => match[1].replace(/,/g, ""))
+      .sort();
+    if (amounts.length === 0) {
+      out.push(item);
+      continue;
+    }
+
+    const duplicateIndex = out.findIndex((existing) => {
+      if (existing.page !== item.page) return false;
+      const existingAmounts = [...existing.quote.matchAll(/\$([\d,]+(?:\.\d{2})?)/g)]
+        .map((match) => match[1].replace(/,/g, ""))
+        .sort();
+      const sameAmounts =
+        amounts.length === existingAmounts.length &&
+        amounts.every((amount, index) => amount === existingAmounts[index]);
+      const contained =
+        existing.quote.toLowerCase().includes(item.quote.toLowerCase()) ||
+        item.quote.toLowerCase().includes(existing.quote.toLowerCase());
+
+      return sameAmounts && contained;
+    });
+
+    if (duplicateIndex < 0) {
+      out.push(item);
+    } else if (item.quote.length > out[duplicateIndex].quote.length) {
+      out[duplicateIndex] = item;
+    }
+  }
+
+  return out;
+}
+
 export function findDepositSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\bsecurity deposit in the amount of [a-z\s-]{1,100}dollars \(\$[\d,]+(?:\.\d{2})?\)/gi,
@@ -168,7 +205,7 @@ export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
     }
   }
 
-  return dedupeSnippets(matches);
+  return dedupeContainedFeeSnippets(matches);
 }
 
 export function findNoticeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
