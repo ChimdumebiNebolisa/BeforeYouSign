@@ -399,6 +399,22 @@ describe("findFeeSnippets", () => {
     expect(hits[0]?.quote).toContain("$75 late-payment penalty");
   });
 
+  it("finds rent-concession repayment after a tenant default", () => {
+    const text = "If Tenant defaults on this Lease, Tenant must repay all rent concessions received under this Lease.";
+
+    expect(findFeeSnippets([{ page: 1, text }])).toEqual([
+      {
+        page: 1,
+        quote: "repay all rent concessions received under this Lease",
+      },
+    ]);
+    expect(
+      findFeeSnippets([
+        { page: 1, text: "Tenant will receive a rent concession for the first month of the Lease." },
+      ]),
+    ).toEqual([]);
+  });
+
   it("finds a late fee expressed as a written percentage with a parenthetical numeral", () => {
     const hits = findFeeSnippets([
       {
