@@ -58,18 +58,24 @@ export function reservationMicros(bytes: number, outputTokens: number): number {
   return Math.ceil(((bytes + 4096) * 0.125 + outputTokens * 0.5) * 1.1);
 }
 
-export async function requestLeaseEvidence(input: {
+type ProviderInput = {
   apiKey: string;
-  evidenceCatalog: EvidenceCatalogItem[];
-  task: ReviewTask;
   reserve: (micros: number) => Promise<boolean>;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
-}): Promise<
+};
+
+export function requestLeaseEvidence(input: ProviderInput & {
+  evidenceCatalog: EvidenceCatalogItem[];
+  task: ReviewTask;
+}) {
+  return requestStructured(input, buildLeaseEvidenceRequest(input.evidenceCatalog, input.task));
+}
+
+export async function requestStructured(input: ProviderInput, request: { max_output_tokens: number }): Promise<
   | { ok: true; rawCandidate: unknown }
   | { ok: false; failureStage: "request_size" | "capacity" | "network" | "response" | "json_parse" }
 > {
-  const request = buildLeaseEvidenceRequest(input.evidenceCatalog, input.task);
   const body = JSON.stringify(request);
   if (Buffer.byteLength(body) > MAX_OPENAI_REQUEST_BYTES) return { ok: false, failureStage: "request_size" };
   const timeout = AbortSignal.timeout(analysisTimeoutMs());

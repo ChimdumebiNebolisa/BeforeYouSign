@@ -1,0 +1,90 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST } from "@/app/api/ask/route";
+import { signedLease } from "@/lib/analysis/lease-assistant";
+import { finishReview } from "@/lib/analysis/finish-review";
+import { runAnalysisPipeline } from "@/lib/analysis/pipeline/run-analysis";
+import { buildReview } from "@/lib/review";
+import { topicsFor, moveInSubtotal } from "@/lib/lease-brief";
+import { buildReportMarkdown } from "@/lib/report-export";
+import { resolveVerifiedEvidence } from "@/lib/evidence/resolve-verified-evidence";
+
+vi.mock("@/lib/analysis/shared-admission", () => ({
+  usesSharedAdmission: () => false, reserveAiReview: async () => true, aiReviewConfigured: () => true,
+  acquireSharedAdmission: async () => ({ release: async () => undefined }),
+}));
+const leaseText = "Residential lease. Monthly rent is $1,250. Landlord may enter the premises at any time without notice. All rent for the remainder of the term becomes immediately due.";
+const pages = [{ page: 1, text: leaseText }];
+const history = [["How much do I pay?", "Rent is $1,250."]];
+const fetchModel = vi.fn();
+function respond(value: object) {
+  fetchModel.mockResolvedValueOnce(Response.json({ status: "completed", output_text: JSON.stringify(value) }));
+}
+async function analyze() {
+  const { response } = await runAnalysisPipeline({
+    request: new Request("http://localhost/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stateCode: "US", leaseText }) }),
+    extractPdfTextPages: async () => [],
+  });
+  if (!response.ok || !response.report) throw Error("Expected review");
+  return response;
+}
+function question(patch: object = {}) {
+  const token = signedLease(JSON.stringify([[1, leaseText]]), "US");
+  return POST(new Request("http://localhost/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, pages, question: "And if I leave early?", history, state: "US", ...patch }) }));
+}
+
+describe("lease follow-ups", () => {
+  beforeEach(() => {
+    vi.stubEnv("BYS_ADMISSION_HMAC_KEY", "test-session-only");
+    vi.stubGlobal("fetch", fetchModel);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); fetchModel.mockReset(); });
+
+  it("binds questions to one lease, state and lifetime and rejects oversized input", async () => {
+    expect((await question({ pages: [{ page: 1, text: "Different lease" }] })).status).toBe(403);
+    expect((await question({ state: "TX" })).status).toBe(403);
+    expect((await question({ token: signedLease(JSON.stringify([[1, leaseText]]), "US", 1) })).status).toBe(403);
+    expect((await question({ question: "x".repeat(701) })).status).toBe(400);
+    expect(fetchModel).not.toHaveBeenCalled();
+  });
+  it("verifies answers and returns clickable evidence for the current review", async () => {
+    const receipt = await analyze();
+    respond({ kind: "answer", answer: "Your monthly rent is $1,250.", refs: [1], laws: [] });
+    respond({ supported: true });
+    const res = await question({ question: "How much rent?" });
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const data = await res.json();
+    expect(data.answer).toContain("$1,250");
+    expect(resolveVerifiedEvidence(data.refs[0], receipt.extractedPages, receipt.evidenceIndex)).toBeTruthy();
+    const request = JSON.parse(fetchModel.mock.calls[0][1].body);
+    expect(request.store).toBe(false);
+    expect(JSON.parse(request.input).history).toEqual(history);
+  });
+  it("drops unsupported answers and absent source IDs", async () => {
+    for (const refs of [[999], [1]]) {
+      respond({ kind: "answer", answer: "You pay $999.", refs, laws: [] });
+      if (refs[0] === 1) respond({ supported: false });
+      expect(await (await question()).json()).toMatchObject({ refs: [], answer: expect.not.stringContaining("$999") });
+    }
+  });
+  it("keeps every risk once when a summary skips one, and excludes chat from the download", async () => {
+    const receipt = await analyze();
+    if (!receipt.report) throw Error("Expected report");
+    receipt.report.review = { reviewed: 1, total: 1, clauses: [], incompletePages: [] };
+    respond({ intro: "Your landlord can enter without notice.", topics: [
+      { title: "Unannounced entry", text: "Your landlord can come in without telling you.", risks: [1, 2] },
+    ], suggestions: ["Can I change the locks?"] });
+    respond({ acceptIntro: true, rejectedTopics: [], missingRisks: [2] });
+    await finishReview(receipt, new AbortController().signal);
+    const model = buildReview(receipt);
+    expect(model.priority.length).toBeGreaterThanOrEqual(2);
+    const topics = topicsFor(model, receipt.brief);
+    expect(topics.flatMap(g => g.items).map(i => i.id).sort()).toEqual(model.priority.map(i => i.id).sort());
+    expect(topics.length).toBeGreaterThanOrEqual(2);
+    const report = buildReportMarkdown({ ...receipt, report: receipt.report, questions: [] });
+    expect(report).toContain("Unannounced entry");
+    expect(report).not.toMatch(/Message for your landlord|Questions to ask|Can I change the locks/);
+    expect(moveInSubtotal(model.costs)).toBeUndefined();
+  });
+});

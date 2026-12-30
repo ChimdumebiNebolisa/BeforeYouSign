@@ -209,12 +209,22 @@ test.describe("audit remediation", () => {
     expect(requests).toBe(1);
   });
 
+  async function askDraft(page: Page) {
+    await page.route("**/api/analyze", route => route.fulfill({ json: { ...interpretedResponse(), askToken: "test" } }));
+    await page.route("**/api/ask", route => route.fulfill({ json: {
+      answer: "Hi! Which address should I use? Thanks!", message: true, refs: [analysisResponse().evidenceIndex["page-1-notice"]],
+    } }));
+    await openCompletedReview(page);
+    await expect(page.getByRole("button", { name: "Copy message" })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Ask about your lease" }).fill("Write a message asking which address to use.");
+    await page.getByRole("button", { name: "Send question" }).click();
+  }
+
   test("copies the short draft without a second list of questions", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async (text: string) => { document.body.dataset.copied = text; } },
     }));
-    await page.route("**/api/analyze", route => route.fulfill({ json: interpretedResponse() }));
-    await openCompletedReview(page);
+    await askDraft(page);
     await page.getByRole("button", { name: "Copy message" }).click();
     await expect(page.locator("body")).toHaveAttribute("data-copied", "Hi! Which address should I use? Thanks!");
     await expect(page.getByText(/Individual questions/)).toHaveCount(0);
@@ -222,8 +232,7 @@ test.describe("audit remediation", () => {
 
   test("selects the landlord message for manual copying when clipboard access fails", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
-    await page.route("**/api/analyze", route => route.fulfill({ json: interpretedResponse() }));
-    await openCompletedReview(page);
+    await askDraft(page);
     await page.getByRole("button", { name: "Copy message" }).click();
     const area = page.getByLabel("Select and copy");
     await expect(area).toBeFocused();

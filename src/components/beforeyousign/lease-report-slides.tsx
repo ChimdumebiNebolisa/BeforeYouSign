@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { BookOpen, Copy, MessageCircle } from "lucide-react";
+import { BookOpen } from "lucide-react";
+import { topicsFor, everyday, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
 import { factValue, type buildReview, type ReviewItem } from "@/lib/review";
 import type { OpenSource } from "./review-source";
 
@@ -9,7 +9,7 @@ type Model = ReturnType<typeof buildReview>;
 const title = "font-heading text-2xl font-extrabold tracking-tight text-primary";
 const action = "inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm font-semibold text-link hover:underline";
 
-function SourceLink({ item, onOpen, prefix, index = 0 }: {
+export function SourceLink({ item, onOpen, prefix, index = 0 }: {
   item: Pick<ReviewItem, "title" | "id" | "refs">;
   onOpen: OpenSource;
   prefix: string;
@@ -24,7 +24,7 @@ function SourceLink({ item, onOpen, prefix, index = 0 }: {
   );
 }
 
-function Evidence({ item, onOpen }: { item: ReviewItem; onOpen: OpenSource }) {
+function Evidence({ item, onOpen, items = [item] }: { item: ReviewItem; onOpen: OpenSource; items?: ReviewItem[] }) {
   if (!item.refs.length) return null;
   return (
     <details className="text-sm">
@@ -38,13 +38,13 @@ function Evidence({ item, onOpen }: { item: ReviewItem; onOpen: OpenSource }) {
             <SourceLink item={item} index={index} prefix="proof" onOpen={onOpen} />
           </blockquote>
         ))}
-        {item.law && <div className="border-t border-border pt-2">
+        {items.map(item => item.law && <div key={item.id} className="border-t border-border pt-2">
           {item.meaning !== item.law.summary && <p className="mb-2">{item.law.summary}</p>}
           {item.law.sources.map(source => (
             <a key={source.citation} className="block py-1 text-link underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.citation}</a>
           ))}
           <p className="mt-1 text-xs text-muted-foreground">Sources checked {item.law.verifiedOn}</p>
-        </div>}
+        </div>)}
       </div>
     </details>
   );
@@ -72,14 +72,14 @@ function FactList({ heading, items, onOpen }: { heading: string; items: ReviewIt
         {items.map(item => {
           const fact = item.fact!;
           const petConflict = fact.condition?.startsWith("Another part says some pets");
-          const note = petConflict ? item.meaning : fact.condition ||
+          const note = petConflict ? item.meaning : (item.priority >= 3 ? "" : fact.condition) ||
             (item.category === "Deadlines" && item.priority < 3 ? item.impact : "");
           return (
             <div key={item.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2 py-1 sm:gap-x-4">
               <dt>{petConflict ? "Pet charges" : item.title}</dt>
               <dd className="contents">
                 <span className="max-w-[35vw] text-right font-bold tabular-nums text-primary sm:max-w-80">
-                  {petConflict ? "Terms disagree" : factValue(fact)}
+                  {petConflict ? "Terms disagree" : factValue(fact) + (item.title === "Daily late charge" ? " per day" : "")}
                 </span>
                 <SourceLink item={item} prefix="fact" onOpen={onOpen} />
                 {note && <span className="col-span-3 pb-2 text-sm leading-snug text-muted-foreground">{note}</span>}
@@ -92,39 +92,61 @@ function FactList({ heading, items, onOpen }: { heading: string; items: ReviewIt
   );
 }
 
-export function Overview({ model, onOpen, limited }: {
-  model: Model; onOpen: OpenSource; limited: boolean;
+export function Overview({ model, onOpen, limited, brief, ask }: {
+  model: Model; onOpen: OpenSource; limited: boolean; brief?: LeaseBrief; ask?: (topic: string) => void;
 }) {
   const { costs, deadlines, responsibilities, overview } = model;
-  const priority = model.priority.filter(row => row !== overview);
+  const groups = topicsFor(model, brief);
+  const bits = everyday(model);
+  const subtotal = moveInSubtotal(costs);
   const hasRent = costs.some(item => item.title === "Monthly rent");
-  const heading = model.priority.length ? "What you’re getting into" :
-    limited ? "Here’s what we could check" : !hasRent ? "We couldn’t confirm the rent" :
-    model.questions.length ? "A few things to clarify" : "Nothing major stood out";
+  const intro = brief?.intro || (!model.priority.length && !limited && hasRent && !model.questions.length
+    ? "Nothing major stood out" : groups.length && !overview ? groups[0].items[0].law
+      ? "Some terms may conflict with the rules we checked." : "Here’s what could affect your money or your stay." : "");
   return (
     <>
       <section aria-labelledby="main-takeaway">
-        <h2 id="main-takeaway" className="font-heading text-3xl leading-tight font-extrabold tracking-tight text-primary sm:text-4xl">{heading}</h2>
-        {model.summary && <p className="mt-3 text-lg leading-relaxed">{model.summary}</p>}
-        {overview && <Evidence item={overview} onOpen={onOpen} />}
-        {priority.length > 0 && <nav aria-label="In this review" className="mt-2 flex flex-wrap gap-x-5 text-sm font-semibold">
-          <a className={action} href="#concerns">What to watch for</a>
-          <a className={action} href="#dates" onClick={() => document.getElementById("dates")?.setAttribute("open", "")}>Dates</a>
-          {model.message && <a className={action} href="#message">Message</a>}
-        </nav>}
+        <h2 id="main-takeaway" className="font-heading text-3xl leading-tight font-extrabold tracking-tight text-primary sm:text-4xl">Your lease, explained</h2>
+        {intro && <p className="mt-3 text-lg leading-relaxed">{intro}</p>}
+        {ask && <a className={action} href="#ask">Ask about your lease ↓</a>}
       </section>
-      <section id="costs" className="mt-4 scroll-mt-5 border-t border-border py-6">
-        <h2 className={title}>What you’ll pay</h2>
+      <section id="costs" className="mt-4 border-t border-border py-5">
+        <h2 className={title}>What you’re paying</h2>
         {!hasRent && <p className="mt-2 text-warning">We couldn’t verify the monthly rent in this text.</p>}
-        <FactList heading="Monthly" items={costs.filter(r => r.fact?.timing === "recurring")} onOpen={onOpen} />
-        <FactList heading="Deposit and one-time costs" items={costs.filter(r => r.fact?.timing === "one-time")} onOpen={onOpen} />
+        {deadlines.some(i => /^Lease (start|end)$/.test(i.title)) && <p className="mt-1 text-sm text-muted-foreground">
+          {deadlines.filter(i => /^Lease (start|end)$/.test(i.title)).map(i => i.title + " · " + i.fact?.value).join("  /  ")}
+        </p>}
+        <FactList heading="" items={costs.filter(r => r.fact?.timing === "recurring")} onOpen={onOpen} />
+        <FactList heading="One-time costs" items={costs.filter(r => r.fact?.timing === "one-time")} onOpen={onOpen} />
         <FactList heading="Other charges" items={costs.filter(r => !["recurring", "one-time"].includes(r.fact?.timing ?? ""))} onOpen={onOpen} />
+        {subtotal && <p className="mt-3 font-bold">Due by move-in for {subtotal.due.map(i => i.title.toLowerCase()).join(" and ")} · {subtotal.amount}</p>}
+        {overview && <div className="mt-4 rounded-xl bg-warning-surface px-4 pt-3 text-warning">
+          <p>{model.summary}</p>
+          <Evidence item={overview} onOpen={onOpen} />
+        </div>}
       </section>
-      {priority.length > 0 && <section id="concerns" className="scroll-mt-4 border-t border-border py-6">
-        <h2 className={title}>What to watch for</h2>
-        <ul className="mt-2 divide-y divide-border">
-          {priority.map(item => <Finding key={item.id} item={item} serious onOpen={onOpen} />)}
+      {!!groups.length && <section id="concerns" className="border-t border-border py-5">
+        <h2 className={title}>What could hurt you</h2>
+        <ul className="mt-1 divide-y divide-border">
+          {groups.map(({ title, text, items }) => {
+            const law = items.find(item => item.law)?.law;
+            const refs = [...new Map(items.flatMap(i => i.refs).map(r => [r.evidenceId, r])).values()];
+            const item = { ...items[0], title, meaning: text, refs, law };
+            return <li key={item.id} className="py-4" data-finding={item.id}>
+              <h3 className="font-heading text-lg font-extrabold">{title}</h3>
+              {law && <p className="text-sm font-semibold text-destructive">May conflict with law</p>}
+              <p className="mt-1 leading-relaxed">{text}</p>
+              <div className="flex flex-wrap items-start justify-between gap-x-4">
+                <Evidence item={item} items={items} onOpen={onOpen} />
+                {ask && <button type="button" className={action} onClick={() => ask(title)}>Ask about this</button>}
+              </div>
+            </li>;
+          })}
         </ul>
+      </section>}
+      {bits.length > 0 && <section className="border-t border-border py-5">
+        <h2 className={title}>Other things to know</h2>
+        <ul className="mt-2 list-disc pl-5">{bits.map(i => <li key={i.id}>{i.meaning} <SourceLink item={i} prefix="bit" onOpen={onOpen} /></li>)}</ul>
       </section>}
       {responsibilities.length > 0 && <details className="border-t border-border py-2">
         <summary className="cursor-pointer py-3 font-bold text-primary">Who pays for what</summary>
@@ -147,52 +169,4 @@ export function OtherFindings({ model, onOpen }: { model: Model; onOpen: OpenSou
       ? <li key={item.id} className="py-3 text-sm">{item.meaning}</li>
       : <Finding key={item.id} item={item} onOpen={onOpen} />)}</ul>
   </details>;
-}
-
-export function Questions({ draft, additions, selected, onToggle }: {
-  draft: string;
-  additions: ReviewItem[];
-  selected: Set<string>;
-  onToggle: (text: string) => void;
-}) {
-  const [message, setMessage] = useState("");
-  const [manual, setManual] = useState("");
-  const fallback = useRef<HTMLTextAreaElement>(null);
-  async function copy(text: string) {
-    setMessage("");
-    try {
-      await navigator.clipboard.writeText(text);
-      setManual("");
-      setMessage("Copied to clipboard.");
-    } catch {
-      setManual(text);
-      setMessage("Clipboard unavailable. Select and copy the text below.");
-      requestAnimationFrame(() => {
-        fallback.current?.focus();
-        fallback.current?.select();
-      });
-    }
-  }
-
-  return (
-    <section id="message" className="mb-6 scroll-mt-5 rounded-2xl bg-secondary p-5 sm:p-7">
-      <h2 className={title + " flex items-center gap-2"}><MessageCircle aria-hidden size={22} /> What to text your landlord</h2>
-      <p className="my-4 whitespace-pre-line rounded-2xl rounded-bl-sm bg-card p-4 leading-relaxed">{draft}</p>
-      <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white hover:bg-primary/90" onClick={() => copy(draft)}>
-        <Copy size={16} aria-hidden /> Copy message
-      </button>
-      <p role="status" className="text-sm font-medium text-primary">{message}</p>
-      {manual && <textarea className="mt-2 w-full rounded-md border border-control-border p-2" rows={5} aria-label="Select and copy" ref={fallback} readOnly value={manual} />}
-      {additions.length > 0 && <details className="mt-3">
-        <summary className="cursor-pointer py-3 font-semibold text-link">Add another concern</summary>
-        <div className="flex flex-wrap gap-2">
-          {additions.map(item => <button key={item.id} type="button" aria-pressed={selected.has(item.question!)}
-            className="min-h-11 rounded-xl border border-control-border bg-card px-3 text-sm font-semibold aria-pressed:bg-primary aria-pressed:text-white"
-            onClick={() => { onToggle(item.question!); setManual(""); setMessage(""); }}>
-            {selected.has(item.question!) ? "✓ " : "+ "}{item.title}
-          </button>)}
-        </div>
-      </details>}
-    </section>
-  );
 }

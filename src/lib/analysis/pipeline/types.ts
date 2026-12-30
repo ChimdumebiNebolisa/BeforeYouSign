@@ -78,6 +78,8 @@ export type DeterministicAnalysis = {
 export type AnalysisSuccessResponse = {
   ok: true;
   analysisVersion: number;
+  brief?: import("@/lib/lease-brief").LeaseBrief;
+  askToken?: string;
   mode: AnalysisMode;
   stage: AnalysisStage;
   requestId: string;

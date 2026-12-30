@@ -10,12 +10,13 @@ import { isClickableGroundedEvidence, type ClickableGroundedEvidence } from "@/l
 import { resolveVerifiedEvidence } from "@/lib/evidence/resolve-verified-evidence";
 import { getStateGuidanceStatus, getStateName } from "@/lib/jurisdiction/states";
 import { buildReview, factValue, stateEvidence, type ReviewQuestion } from "@/lib/review";
+import { topicsFor, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
 import { reviewWarnings } from "@/lib/review-warnings";
 
 export type ReviewExportInput = {
   report: BeforeYouSignReport;
   questions?: ReviewQuestion[];
-  draft?: string;
+  brief?: LeaseBrief;
   extraction?: DocumentExtraction;
   texasRenterFindings: TexasRenterFinding[];
 } & Partial<Pick<AnalysisSuccessResponse, "aiEvidence" | "extractedPages" | "evidenceIndex" |
@@ -42,7 +43,7 @@ export function sanitizeExportFilename(fileName: string): string {
   return base.length > 0 ? `${base}-report.md` : "beforeyousign-report.md";
 }
 
-function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: EvidenceRef[]) => string[], draft = model.message) {
+function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: EvidenceRef[]) => string[], brief?: LeaseBrief) {
   const lines: string[] = [];
   function section(label: string, items: typeof model.findings) {
     if (!items.length) return;
@@ -62,9 +63,16 @@ function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: E
     }
     lines.push("");
   }
-  if (model.summary) lines.push(escapeMd(model.summary), ...(model.overview ? sources(model.overview.refs) : []), "");
-  section("What to watch for", model.priority.filter(row => row !== model.overview));
-  if (draft) lines.push("## Message for your landlord", "", escapeMd(draft), "");
+  if (brief?.intro) lines.push(escapeMd(brief.intro), "");
+  if (model.summary) lines.push(escapeMd(model.summary), "");
+  const subtotal = moveInSubtotal(model.costs);
+  if (subtotal) lines.push("Due by move-in for " + subtotal.due.map(i => escapeMd(i.title)).join(" and ") + " · " + subtotal.amount, "");
+  for (const group of topicsFor(model, brief)) {
+    lines.push("### " + escapeMd(group.title), "", escapeMd(group.text), "");
+  }
+  lines.push("## Lease passages and sources", "");
+  section("What to watch for", model.priority);
+
   section("Your responsibilities", model.responsibilities);
   section("Other lease details", model.other);
   return lines;
@@ -187,7 +195,7 @@ export function buildReportMarkdown(input: ReviewExportInput): string {
   lines.push(...warnings);
 
   if (model) {
-    lines.push(...reviewSections(model, sources, input.draft), ...factLines, ...questionLines, ...stateLines);
+    lines.push(...reviewSections(model, sources, input.brief), ...factLines, ...questionLines, ...stateLines);
     return lines.join("\n");
   }
   if (report.review) {

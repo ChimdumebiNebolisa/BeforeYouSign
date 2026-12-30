@@ -1,3 +1,4 @@
+import { finishReview } from "@/lib/analysis/finish-review";
 import type { AnalysisProblem } from "@/lib/analysis/limits";
 import { analyzeDocument } from "@/lib/analysis/pipeline/analyze-document";
 import { assembleSuccessResponse } from "@/lib/analysis/pipeline/assemble-response";
@@ -135,6 +136,14 @@ export async function runAnalysisPipeline(input: {
       progress: input.progress,
     });
 
+    const response = assembleSuccessResponse({
+      requestId, fileName: parsed.input.fileName, fileSizeBytes: parsed.fileSizeBytes,
+      contentType: documentResult.contentType, stateCode: parsed.input.stateCode,
+      document: documentResult.document, deterministic, engine,
+    });
+    if (parsed.input.allowAi && response.report && !input.analyzer) {
+      await finishReview(response, input.request.signal).catch(() => undefined);
+    }
     input.progress?.(5);
     emitSafeAnalysisEvent({
       requestId,
@@ -150,16 +159,7 @@ export async function runAnalysisPipeline(input: {
 
     return {
       httpStatus: 200,
-      response: assembleSuccessResponse({
-        requestId,
-        fileName: parsed.input.fileName,
-        fileSizeBytes: parsed.fileSizeBytes,
-        contentType: documentResult.contentType,
-        stateCode: parsed.input.stateCode,
-        document: documentResult.document,
-        deterministic,
-        engine,
-      }),
+      response,
     };
   } catch {
     emitSafeAnalysisEvent({

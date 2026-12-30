@@ -102,8 +102,8 @@ describe("plain-language review of a multi-clause lease", () => {
       ],
     } } });
     expect(augmented.priority).toEqual(result.priority);
-    expect(result.message).toContain("Is my rent $1,300.00 after the $75.00 discount, and is it due on the 1st or the 5th?");
-    expect(result.message).toContain("locking me out and taking my belongings");
+    expect(result.summary).toContain("$1,300.00");
+    expect(result).not.toHaveProperty("message");
     expect(repayment?.meaning).toContain("even once");
     expect(repayment?.meaning).toContain("right away");
     const noTrigger = await analyze("TX", lease);
@@ -124,7 +124,7 @@ describe("plain-language review of a multi-clause lease", () => {
     const result = await analyze("WA", "Rent is $900. " + clauses.join(" "));
     if (!result.ok || !result.report) throw new Error("Expected a report");
     const model = buildReview(result);
-    expect(model.message).toContain("remaining rent");
+    expect(model.priority.some(item => item.meaning.includes("remaining rent"))).toBe(true);
     for (const text of clauses) {
       expect(model.priority.some(item => !item.law && item.refs.some(r => r.quote.includes(text)))).toBe(true);
     }
@@ -159,7 +159,7 @@ describe("plain-language review of a multi-clause lease", () => {
   it("does not invent questions for a clear lease", async () => {
     const receipt = await analyze("CA", "Monthly rent is $1,250, due on the 1st of every month. Tenant will pay a security deposit of $900. Quiet hours begin at 10 pm.");
     if (!receipt.ok) throw new Error("Expected a report");
-    expect(buildReview(receipt)).toMatchObject({ priority: [], questions: [], message: "" });
+    expect(buildReview(receipt)).toMatchObject({ priority: [], questions: [] });
   });
 
   it("does not warn about ordinary terms or reverse protections", () => {

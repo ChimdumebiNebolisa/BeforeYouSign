@@ -37,7 +37,7 @@ export function aiReviewConfigured(): boolean {
       process.env.BYS_ADMISSION_HMAC_KEY);
 }
 
-export async function acquireSharedAdmission(request: Request, id: string): Promise<
+export async function acquireSharedAdmission(request: Request, id: string, kind: "review" | "question" = "review"): Promise<
   { release: () => Promise<void> } | { problem: AnalysisProblem }
 > {
   try {
@@ -49,11 +49,12 @@ export async function acquireSharedAdmission(request: Request, id: string): Prom
     const client = forwarded && isIP(forwarded)
       ? createHmac("sha256", secret).update(forwarded).digest("hex")
       : "unknown";
+    const question = kind === "question";
     const database = admissionDatabase();
     const [admission] = await database<{ retry_after: number }[]>`
       SELECT bys_admission.admit(
-        ${id}::uuid, ${client}, ${ANALYSIS_LIMITS.globalWindowMs}, ${ANALYSIS_LIMITS.clientWindowMs}, ${LEASE_MS},
-        ${ANALYSIS_LIMITS.maxRequestsPerGlobalWindow}, ${ANALYSIS_LIMITS.maxRequestsPerClientWindow},
+        ${id}::uuid, ${question ? createHmac("sha256", secret).update("ask:" + client).digest("hex") : client}, ${ANALYSIS_LIMITS.globalWindowMs}, ${ANALYSIS_LIMITS.clientWindowMs}, ${LEASE_MS},
+        ${ANALYSIS_LIMITS.maxRequestsPerGlobalWindow}, ${question ? 15 : ANALYSIS_LIMITS.maxRequestsPerClientWindow},
         ${ANALYSIS_LIMITS.maxConcurrentAnalyses}, ${ANALYSIS_LIMITS.maxConcurrentPerClient}
       ) AS retry_after
     `;

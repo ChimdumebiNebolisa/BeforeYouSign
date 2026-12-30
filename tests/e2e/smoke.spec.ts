@@ -74,7 +74,7 @@ test.describe("landing smoke", () => {
     await expect(page.getByText(/pay back all/)).toBeVisible();
     await expect(page.locator("#costs")).toContainText("$1,250");
     await expect(page.locator("#dates")).toContainText("60 days");
-    await expect(page.getByRole("button", { name: "Copy message" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ask about your lease" })).toBeVisible();
     expect(requests).toBe(0);
     await page.getByRole("button", { name: "New review" }).click();
     await expect(page.getByRole("button", { name: /Choose PDF/ })).toBeVisible();

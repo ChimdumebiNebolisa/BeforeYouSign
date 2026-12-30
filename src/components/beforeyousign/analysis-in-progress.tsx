@@ -2,10 +2,10 @@ import { LoaderCircle } from "lucide-react";
 
 const steps = [
   "Reading your lease…",
-  "Looking for costs, deadlines and conflicting terms…",
-  "Matching explanations to the lease…",
+  "Checking costs and deadlines…",
+  "Looking for risks…",
   "Checking the wording against the original…",
-  "Putting your review together…",
+  "Writing your explanation…",
   "Opening your review…",
 ];
 

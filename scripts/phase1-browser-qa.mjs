@@ -50,7 +50,7 @@ try {
     await expect(page.getByRole("tablist")).toHaveCount(0);
     await expect(page.locator("#costs")).toContainText("$1,250");
     await expect(page.locator("#dates")).toContainText("60 days");
-    await expect(page.locator("#message")).toContainText("repay");
+    await expect(page.locator("#ask")).toContainText("Ask about your lease");
     const body = await page.locator("body").innerText();
     for (const re of BANNED) expect(body).not.toMatch(re);
     await capture("review-" + name);

@@ -75,10 +75,6 @@ function factImpact(label: string) {
 type ReviewInput = Pick<AnalysisSuccessResponse, "report" | "extractedPages" | "evidenceIndex" |
   "aiEvidence" | "stateLawFindings" | "stateLawCoverage" | "texasRenterFindings" | "stateCode">;
 
-export function landlordMessage(asks: string[]) {
-  return asks.length ? "Hi! " + asks.join(" ") + " Thanks!" : "";
-}
-
 // Verifier links can be absent. Within a single source, match a specific
 // consequence in both explanations, never a shared subject such as "rent".
 const consequences = [
@@ -395,19 +391,6 @@ export function buildReview(input: ReviewInput) {
     questions.set(text, { text, refs: union(questions.get(text)?.refs ?? [], refs) });
   }
   const prompts = [...questions.values()];
-  const draft = prompts.slice(0, 2);
-  const both = draft.some(q => q.text === alerts.find(item => item.law?.topic === "lockouts")?.question) &&
-    draft.some(q => q.text === alerts.find(item => item.law?.topic === "personal_property")?.question);
-  const asks = both
-    ? ["Could you remove the parts about locking me out and taking my belongings?"]
-    : draft.map(q => q.text);
-  if (conflict?.question && questions.has(conflict.question) && !asks.includes(conflict.question)) {
-    asks[1] = conflict.question;
-  }
-  const message = landlordMessage(asks);
-  const additions = ranked.filter(item => item.priority > 0 && item.question && questions.has(item.question) &&
-    !asks.includes(item.question) && !(both && ["lockouts", "personal_property"].includes(item.law?.topic ?? "")) &&
-    (item.priority >= 3 || item.uncertain));
   const costs = facts.filter(row => row.category === "Money" && !row.unavailable && !hiddenFacts.has(row));
   const deadlines = facts.filter(row => row.category === "Deadlines" && terms.includes(row) && !row.unavailable && !hiddenFacts.has(row));
   if (differentDates && conflict === rent) {
@@ -420,6 +403,6 @@ export function buildReview(input: ReviewInput) {
   const overview = conflict?.priority === 5 ? conflict : undefined;
   const summary = overview ? [overview.meaning, overview.impact].filter(Boolean).join(" ") :
     rent && !rent.uncertain ? "Your rent is " + rent.fact!.value + " a month." : "";
-  return { findings, priority, costs, deadlines, other, responsibilities, questions: prompts, message,
-    overview, summary, asks, additions, unavailable };
+  return { findings, priority, costs, deadlines, other, responsibilities, questions: prompts,
+    overview, summary, unavailable };
 }
