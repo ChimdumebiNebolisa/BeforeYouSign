@@ -250,6 +250,28 @@ test.describe("audit remediation", () => {
     await expect(page.getByText("Other things worth knowing")).toHaveCount(0);
   });
 
+  test("shows the payment deadline once and keeps a separate notice from the same passage", async ({ page }) => {
+    const base = analysisResponse();
+    const text = "Landlord can change the payment method on 24 hours’ notice. Entry requires 48 hours’ notice.";
+    const ref = { ...base.evidenceIndex["page-1-notice"], startIndex: 0, endIndex: text.length, quote: text };
+    const meaning = "Your landlord can change the payment method with 24 hours’ notice.";
+    await page.route("**/api/analyze", route => route.fulfill({ json: {
+      ...base, extractedPages: [{ page: 1, text }], evidenceIndex: { [ref.evidenceId]: ref },
+      report: { ...base.report, moneyAndFees: [], potentialRedFlags: [], deadlinesAndNotice: [
+        { label: "Payment method change", value: "24 hours", evidence: [ref] },
+        { label: "Entry notice", value: "48 hours", evidence: [ref] },
+      ], review: { reviewed: 1, total: 1, incompletePages: [], clauses: [
+        { title: "Payment method", priority: "medium", meaning, impact: "", question: "", evidence: [ref] },
+      ] } },
+    } }));
+    await openCompletedReview(page, text);
+    await showFindings(page);
+    const extras = page.locator("#review-analysis > details");
+    await expect(extras.getByText(meaning)).toBeVisible();
+    expect((await extras.innerText()).match(/24 hours/g)).toHaveLength(1);
+    await expect(extras).toContainText("48 hours");
+  });
+
   test("shows every verified risk, keeps built-in costs and returns to the active source by keyboard", async ({ page }) => {
     const reading = "Give written notice 30 days before moving out.";
     const response = interpretedResponse(true);
