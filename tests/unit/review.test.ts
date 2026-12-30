@@ -101,6 +101,14 @@ describe("review presentation", () => {
     expect(data.findings.at(-1)).toMatchObject({ unavailable: false, refs: [] });
     expect(data.unavailable).toBe(false);
   });
+  it("keeps the shorter warning when a matched rewrite adds extra wording", () => {
+    const flag = { id: "risk", category: "other" as const, title: "Notice", severity: "critical" as const,
+      explanation: "Give 30 days of notice.", whyItMatters: "Plan ahead.", evidence: [noticeRef] };
+    const longer = { ...clause, warningId: "risk", evidence: [noticeRef],
+      meaning: "The lease says you are required to give advance notice of 30 days.", impact: "" };
+    const result = model({ ...base, potentialRedFlags: [flag], review: { ...review, clauses: [longer] } });
+    expect(result.priority.map(item => item.meaning)).toEqual([flag.explanation]);
+  });
   it("edits a verified warning while keeping a second risk in the same passage", () => {
     const flag = { id: "risk", category: "other" as const, title: "Original warning", severity: "critical" as const,
       explanation: "Original text", whyItMatters: "Original impact", evidence: [noticeRef] };

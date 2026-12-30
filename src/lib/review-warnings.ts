@@ -12,8 +12,8 @@ export function reviewWarnings(receipt: ReviewStatus, unavailable: boolean) {
   if (receipt.mode === "ai_partial" || aiStatus === "partial" || report?.review?.incompletePages.length) {
     const pages = report?.review?.incompletePages;
     warnings.push("Partial AI review. " +
-      (pages?.length ? "Review gaps on pages " + pages.join(", ") + ". " : "") +
-      "Check the original lease for missing terms.");
+      (pages?.length ? "We couldn’t verify everything on " + (pages.length === 1 ? "page " : "pages ") + pages.join(", ") + ". " : "") +
+      "Check the original lease.");
   } else if (aiStatus && aiStatus !== "interpreted" && aiStatus !== "excerpts_selected") {
     const reason = aiStatus === "capacity" ? "AI review is paused or has reached its limit." :
       aiStatus === "request_size" ? "This lease is too long for AI review." :
