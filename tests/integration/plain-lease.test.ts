@@ -103,6 +103,13 @@ describe("plain-language review of a multi-clause lease", () => {
     expect(repayment?.refs.some(ref => ref.quote.includes("pays late even once"))).toBe(true);
     expect(repayment?.meaning).toContain("$75");
     expect(repayment?.impact).toContain("$450");
+    const shortened = topicsFor(result, { intro: "", suggestions: [], topics: [{
+      ids: [repayment!.id], title: "Moving out", text: "Moving out early costs money.",
+    }] });
+    const warning = shortened.find(g => g.items.includes(repayment!))!;
+    expect(warning.text).toMatch(/late (even )?once/i);
+    expect(warning.text).toContain("$450");
+    expect(shortened.flatMap(g => g.items).filter(i => i.id === repayment!.id)).toHaveLength(1);
     expect(result.findings.filter(row => row.title === "Rent due")).toHaveLength(0);
     expect(result.priority.find(row => row.title === "Monthly rent")?.meaning).toMatch(/1st.*5th/);
     expect(result.priority.length).toBeGreaterThanOrEqual(8);
