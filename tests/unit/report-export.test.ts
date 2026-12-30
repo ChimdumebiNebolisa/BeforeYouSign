@@ -48,6 +48,26 @@ const minimalReport: BeforeYouSignReport = {
 };
 
 describe("buildReportMarkdown", () => {
+  it("keeps the move-in subtotal separate from conditional charges", () => {
+    const rows = [
+      ["Security deposit", "$800", "Security deposit of $800 due at signing."],
+      ["Application fee", "$35", "Application fee of $35 due before move-in."],
+      ["Parking fee", "$25", "Parking fee of $25 due at signing if you need a space."],
+    ];
+    const moneyAndFees = rows.map(([label, value, quote], i) => ({
+      label, value, evidence: [{ page: i + 1, quote, startIndex: 0, endIndex: quote.length,
+        evidenceId: "ev-cost-" + i, supportStatus: "grounded" as const }],
+    }));
+    const md = buildReportMarkdown({
+      report: { ...minimalReport, moneyAndFees }, texasRenterFindings: [], stateCode: "US",
+      extractedPages: rows.map(([, , text], i) => ({ page: i + 1, text })),
+      fileName: "pasted-lease.txt",
+    });
+    expect(md).toContain("Due by move-in for Security deposit and Application fee · $835.00");
+    expect(md).toContain("Parking fee");
+    expect(md).not.toContain("pasted-lease.txt");
+  });
+
   it("keeps verification counts in the download", () => {
     const entry = { id: "rent", page: 1, name: "Rent", required: [], missing: [] };
     const md = buildReportMarkdown({

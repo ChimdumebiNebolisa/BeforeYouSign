@@ -45,12 +45,6 @@ export function sanitizeExportFilename(fileName: string): string {
 
 function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: EvidenceRef[]) => string[], brief?: LeaseBrief) {
   const lines: string[] = [];
-  function lawNotes(item: typeof model.findings[number], explanation = item.meaning) {
-    if (!item.law) return;
-    if (!explanation.includes(item.law.summary)) lines.push("  - " + escapeMd(item.law.summary));
-    for (const source of item.law.sources) lines.push("  - " + escapeMd(source.citation) + " " + source.url);
-    lines.push("  - Sources checked " + item.law.verifiedOn);
-  }
   function section(label: string, items: typeof model.findings) {
     if (!items.length) return;
     lines.push("## " + label, "");
@@ -60,12 +54,9 @@ function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: E
         lines.push("- " + escapeMd(item.meaning));
         continue;
       }
-      if (item.title !== previousTitle || item.law) {
-        lines.push("- **" + escapeMd(item.title) + "**" + (item.law ? " · May conflict with law" : ""));
-      }
-      previousTitle = item.law ? "" : item.title;
-      lines.push("  - " + escapeMd([item.meaning, item.impact].filter(Boolean).join(" ")), ...(item.refs.length ? sources(item.refs) : []));
-      lawNotes(item);
+      if (item.title !== previousTitle) lines.push("- **" + escapeMd(item.title) + "**");
+      previousTitle = item.title;
+      lines.push("  - " + escapeMd([item.meaning, item.impact].filter(Boolean).join(" ")), ...sources(item.refs));
     }
     lines.push("");
   }
@@ -78,7 +69,12 @@ function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: E
     const law = group.items.some(item => item.law);
     lines.push("### " + escapeMd(group.title) + (law ? " · May conflict with law" : ""), "",
       escapeMd(group.text), "", ...sources(group.items.flatMap(item => item.refs)));
-    for (const item of group.items) lawNotes(item, group.text);
+    for (const { law } of group.items) {
+      if (!law) continue;
+      if (!group.text.includes(law.summary)) lines.push("  - " + escapeMd(law.summary));
+      for (const source of law.sources) lines.push("  - " + escapeMd(source.citation) + " " + source.url);
+      lines.push("  - Sources checked " + law.verifiedOn);
+    }
     lines.push("");
   }
   section("Your responsibilities", model.responsibilities.filter(item => !model.priority.includes(item) && !item.repeated));
