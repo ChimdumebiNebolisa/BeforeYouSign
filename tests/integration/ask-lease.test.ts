@@ -61,6 +61,16 @@ describe("lease follow-ups", () => {
     expect(request.store).toBe(false);
     expect(JSON.parse(request.input).history).toEqual(history);
   });
+  it("shows both sides when a pet answer quotes only the free addendum", async () => {
+    const text = [
+      "No animals of any kind are permitted without payment of a $350.00 non-refundable animal fee and $40.00 monthly animal rent.",
+      "Tenant may keep up to two dogs or cats with no fee and no monthly pet rent.",
+    ].join("\n");
+    const token = signedLease(JSON.stringify([[1, text]]), "US");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "You can bring a dog for free.", refs: [1], laws: [] });
+    const result = await question({ token, pages: [{ page: 1, text }], question: "Can I bring a dog?" });
+    expect((await result.json()).answer).toContain("pet terms disagree");
+  });
   it("drops unsupported answers and absent source IDs", async () => {
     for (const refs of [[999], [1]]) {
       respond({ kind: "answer", answer: "You pay $999.", refs, laws: [] });

@@ -83,6 +83,8 @@ Use synthetic fixtures for testing. The [CI workflow](.github/workflows/ci.yml) 
 
 The [question route](src/app/api/ask/route.ts) accepts a question, up to four previous turns, the reviewed pages, state and a one-hour token tied to the pages and state. It rebuilds passage references on the server. Long leases use a selection of passages. An independent check can withhold unsupported answers. The browser holds the conversation in memory.
 
+The AI interpretation stage has a 70-second deadline. If it stalls, the review can still show verified findings or the built-in report.
+
 ### Local checks
 
 **Database tests are optional locally.** Without `BYS_TEST_ADMISSION_DATABASE_URL`, Vitest skips the [Postgres integration suite](tests/integration/shared-analysis-admission.test.ts). For CI parity, create a disposable database named `bys_admission_test` on `localhost` or `127.0.0.1`. Set the variable in your shell to its connection URL before running tests and coverage. The suite applies the schema and **truncates admission and budget tables**. Never point it at a shared database.

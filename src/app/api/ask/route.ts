@@ -6,7 +6,10 @@ import { computeContentIntegrityKey } from "@/lib/analysis/pipeline/content-inte
 import { readRequestBody } from "@/lib/analysis/pipeline/validate-intake";
 import { containsBannedWording } from "@/lib/analysis/model-safety";
 import { createEvidenceRegistry, hydrateEvidence } from "@/lib/evidence/registry";
-import { scanStateLaw } from "@/lib/legal-reference/state-law-review";
+import { runDeterministicAnalysis } from "@/lib/analysis/pipeline/deterministic";
+import { buildRuleOnlyFallbackReport } from "@/lib/analysis/fallback-report";
+import { buildEvidenceIndex } from "@/lib/evidence/index";
+import { buildReview } from "@/lib/review";
 import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
 
 export const runtime = "nodejs";
@@ -21,6 +24,9 @@ const unknown = () => reply({ answer: "I couldn’t find a clear answer in the l
 
 const instructions = `Answer the current renter question only about this rental agreement. Use past turns to resolve follow-ups, never as evidence.
 Use the numbered passages as the only source of lease facts. Consider exceptions, conflicts, addenda and cross references.
+If the question involves a listed conflict, explicitly explain BOTH terms, even when one is in an addendum. Never assume the addendum wins.
+If a rule favors the landlord over conflicting terms, cite it too. Do not quote an unqualified price when prices conflict.
+For questions about a landlord's powers, select the relevant supplied Texas notes even when the question doesn't use the word law.
 Give a direct, friendly answer in 1-3 short sentences. Use simple words and "you". Explain what happens in the specific scenario.
 If calculating a cost, show the math. State assumptions. Give both possibilities when a fee's start is unclear.
 Never assume that sending payment means it was received, or that a restriction is lawful.
@@ -65,8 +71,17 @@ export async function POST(request: Request) {
 }
 
 async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: string, history: string[][], signal: AbortSignal) {
-  const registry = createEvidenceRegistry(computeContentIntegrityKey(pages), pages);
-  const laws = state === "TX" ? scanStateLaw(state, pages).filter(f => f.outcome === "potential_mismatch") : [];
+  const documentId = computeContentIntegrityKey(pages);
+  const registry = createEvidenceRegistry(documentId, pages);
+  const deterministic = runDeterministicAnalysis(pages, state);
+  const laws = deterministic.stateLawFindings.filter(f => f.outcome === "potential_mismatch");
+  const evidenceRegistry = createEvidenceRegistry(documentId, pages);
+  const report = buildRuleOnlyFallbackReport({
+    pages, documentId, evidenceRegistry, deterministicRisk: deterministic.deterministicRisk, ruleBasedFindings: deterministic.ruleBasedFindings,
+  });
+  const evidenceIndex = buildEvidenceIndex(evidenceRegistry);
+  const model = buildReview({ report, evidenceIndex, extractedPages: pages, stateCode: state, texasRenterFindings: [] });
+  const pet = model.costs.find(item => item.fact?.condition?.startsWith("Another part says some pets"));
   const words = new Set([question, ...history.flat()].join(" ").toLowerCase().match(/[a-z]{4,}/g));
   const ranked = registry.chunks.map((chunk, i) => {
     const text = chunk.text.toLowerCase();
@@ -82,7 +97,7 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
     left -= chunk.text.length;
     return true;
   }).sort((a, b) => a.i - b.i);
-  const context = { question, history, passages: passages.map(({ chunk }, n) => [n + 1, chunk.text]),
+  const context = { question, history, conflicts: [model.overview?.meaning, pet?.meaning].filter(Boolean), passages: passages.map(({ chunk }, n) => [n + 1, chunk.text]),
     texasNotes: laws.map((law, n) => [n + 1, law.summary]) };
   const schema = {
     kind: { type: "string", enum: ["answer", "message", "unknown", "unrelated"] }, answer: str, refs: numbers, laws: numbers,
@@ -102,9 +117,20 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
     result.refs.some(n => !Number.isInteger(n) || !passages[n - 1]) ||
     result.laws.some(n => !Number.isInteger(n) || !laws[n - 1])) return unavailable();
   const refs = [...new Set(result.refs)].map(n => hydrateEvidence(registry, passages[n - 1].chunk.id));
-  const notes = [...new Set(result.laws)].map(n => {
+  const selected = new Set(result.laws);
+  if (/\block(?:s|ed|ing)?\b/i.test(question) && /\b(?:out|entry|locks)\b/i.test(question)) {
+    laws.forEach((law, i) => { if (law.topic === "lockouts") selected.add(i + 1); });
+  }
+  const notes = [...selected].map(n => {
     const { summary, sources } = laws[n - 1];
     return { summary, sources };
   });
+  // Never resolve a verified price conflict by quoting just the cheaper term.
+  if (pet && result.kind === "answer" && /\b(?:pets?|cats?|dogs?|animals?)\b/i.test(question) &&
+    !/\b(?:service|assistance|support)\b/i.test(question) &&
+    !/\b(?:conflict\w*|contradict\w*|disagree\w*|unclear|inconsistent)\b/i.test(result.answer)) {
+    return reply({ answer: "The pet terms disagree. " + pet.meaning + " Ask which rule applies before you bring a pet.",
+      refs: pet.refs, notes });
+  }
   return reply({ answer: result.answer.trim(), message: result.kind === "message", refs, notes });
 }
