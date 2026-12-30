@@ -140,9 +140,17 @@ function OtherFindings({ model, rows, onOpen }: { model: Model; rows: ReviewItem
   function coveredBy(item: ReviewItem, candidates: ReviewItem[]) {
     return item.refs.every(ref => candidates.some(c => c.refs.some(r => samePassage(ref, r))));
   }
+  function explainsPaymentChange(item: ReviewItem) {
+    if (item.title !== "Payment method change" || !item.fact) return false;
+    const hours = item.fact.value.match(/^(\d+) hours?$/i)?.[1];
+    return hours && model.other.some(other => !other.repeated && coveredBy(item, [other]) &&
+      /payment method|how (?:you|to) pay|method of payment/i.test(other.meaning) &&
+      new RegExp("\\b" + hours + "[ -]hours?\\b", "i").test(other.meaning));
+  }
   // Conflicting due dates and automatic renewal can appear in the warnings instead of the table.
   const dates = model.deadlines.filter(item => !shown.has(item.id) &&
     item.title !== "Rent due" && item.title !== "Renewal notice" &&
+    !explainsPaymentChange(item) &&
     !(item.title === "Entry notice" && coveredBy(item, duties)) &&
     !(item.title === "Notice requirement" && coveredBy(item, rows.filter(row =>
       row.category === "Deadlines" && row.fact?.value === item.fact?.value))));
