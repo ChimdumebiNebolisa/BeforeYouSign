@@ -46,7 +46,7 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
     <main aria-labelledby="completed-review-heading" className="min-h-dvh bg-background font-sans text-foreground">
       <ReviewHeader receipt={receipt} onNewReview={onNewReview}
         onViewText={() => openSource(null)} />
-      <div id="review-analysis" className="mx-auto max-w-3xl bg-card px-5 py-7 [overflow-wrap:anywhere] sm:my-6 sm:rounded-3xl sm:border sm:border-border sm:p-10">
+      <div id="review-analysis" className="mx-auto max-w-5xl bg-card px-5 py-7 [overflow-wrap:anywhere] sm:my-6 sm:rounded-3xl sm:border sm:border-border sm:p-10">
         {warnings.length > 0 && <div role="status" className="mb-5 space-y-1 rounded-xl bg-warning-surface p-4 text-sm leading-relaxed text-warning">
           {partial && <h2 className="text-lg font-bold">We couldn’t read the entire lease</h2>}
           {warnings.map((warning, i) => <p key={i}>{warning.startsWith("Partial AI review.") && report?.review?.incompletePages.length
