@@ -373,12 +373,12 @@ describe("workspace downloads", () => {
     expect(md).toContain("[ ] Are visitor passes available?");
   });
 
-  it.each(downloads)("keeps questions but withholds incomplete clause citations in $name", ({ build }) => {
+  it.each(downloads)("omits unsupported questions and incomplete interpretations in $name", ({ build }) => {
     const md = build({ ...input, questions: undefined });
-    const questions = md.split("## Questions to ask")[1].split("## ")[0];
-    expect(questions).toContain("When is rent due?");
-    expect(questions).toContain("Which space?");
-    expect(questions).not.toContain(quote);
+    expect(md).not.toContain("When is rent due?");
+    expect(md).not.toContain("Which space?");
+    expect(md).not.toContain("## Questions to ask");
+    expect(md).toContain("Some citations could not be verified");
   });
 
   it.each(downloads)("rejects a different indexed occurrence but keeps state citations in $name", ({ build }) => {

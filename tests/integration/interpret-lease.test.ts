@@ -28,6 +28,18 @@ const term = { refs: [1], priority: "high", title: "Monthly rent", meaning: "Ren
   impact: "Set aside the monthly amount.", question: "How do I pay?" };
 
 describe("AI interpretation and evidence", () => {
+  it("keeps quiet hours routine and folds duplicate conflict explanations across pages", async () => {
+    const result = await run(["Rent is $900.", "Base rent is $950.", "Quiet hours begin at midnight."],
+      ({ drafts }) => drafts ? { accepted: [1, 2, 3], nonTerms: [] } : { clauses: [
+        { ...term, refs: [1, 2], title: "Conflicting rent", meaning: "The lease lists $900 and $950." },
+        { ...term, refs: [2, 1], title: "Rent amounts differ", meaning: "I found $950 and $900." },
+        { ...term, refs: [3], title: "Quiet hours", priority: "high", meaning: "Keep noise down after midnight." },
+      ] });
+    expect(result.report?.review?.clauses).toHaveLength(2);
+    expect(result.report?.review?.clauses[1]).toMatchObject({ priority: "routine", question: "" });
+    expect(result.report?.review?.reviewed).toBe(3);
+  });
+
   it("recognizes a bare list marker and the same deadline restated without calendar", async () => {
     const result = await run(["d.", "You have 10 calendar days to meet. The 10-day period starts on delivery."],
       ({ drafts }) => drafts ? { accepted: [1], nonTerms: [] } : { clauses: [

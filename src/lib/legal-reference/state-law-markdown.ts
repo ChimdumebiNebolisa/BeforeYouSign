@@ -15,7 +15,6 @@ export function stateLawMarkdown(
   verified?: (finding: StateLawFinding) => boolean,
 ): string[] {
   const lines = [`## ${stateName} renter check`, ""];
-  if (!findings.length) lines.push("- No state-law findings for the extracted lease text.");
   for (const finding of findings) {
     const outcome = finding.outcome === "potential_mismatch" ? "Potential mismatch" : "Question to verify";
     lines.push(

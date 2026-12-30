@@ -5,7 +5,7 @@ import { formatAnalysisModeLabel } from "@/lib/analysis-mode-labels";
 
 export function buildChecklistMarkdown(input: ReviewExportInput & { reviewed?: ReadonlySet<string> }): string {
   const { report, fileName } = input;
-  const { questionLines, factLines, stateLines, warnings, sources } = markdownReview(input, input.reviewed);
+  const { questionLines, factLines, stateLines, warnings, sources, model } = markdownReview(input, input.reviewed);
   const lines: string[] = [
     "# BeforeYouSign: Question checklist",
     "",
@@ -26,6 +26,15 @@ export function buildChecklistMarkdown(input: ReviewExportInput & { reviewed?: R
   }
   lines.push(...questionLines, ...factLines);
 
+  if (model) {
+    if (model.priority.length) lines.push("## Serious concerns", "");
+    for (const item of model.priority) {
+      lines.push("- **" + escapeMd(item.title) + "** " + (item.law ? "· May conflict with law. " : "") + escapeMd(item.meaning + " " + item.impact));
+      for (const source of item.law?.sources ?? []) lines.push("  - " + escapeMd(source.citation) + " " + source.url);
+    }
+    lines.push("", ...stateLines);
+    return lines.join("\n");
+  }
   lines.push("## Terms to review", "");
   if (report.potentialRedFlags.length) {
     report.potentialRedFlags.forEach((f) => {

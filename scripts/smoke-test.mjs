@@ -50,21 +50,15 @@ async function run() {
   await page.goto(BASE, { waitUntil: "networkidle" });
   note("Landing loads", page.url().startsWith(BASE));
   const landingBody = await page.locator("body").innerText();
-  note("Landing state-aware lease positioning", /Choose the property state before review|Rental property state/i.test(landingBody));
-  note("Landing OCR warning", /Scanned image-only PDFs may not extract correctly/i.test(landingBody));
+  note("Upload action is visible", await page.getByRole("button", { name: /Choose PDF/ }).isVisible());
+  note("State selector and scanned PDF guidance", /Rental property state/i.test(landingBody) && /scanned/i.test(landingBody));
   checkBanned(landingBody, "landing");
-
-  await page.getByRole("tab", { name: "Sample" }).click();
-  await page.locator("#review-intake").getByRole("button", { name: "Run Sample Lease", exact: true }).click();
-  await page.getByRole("button", { name: /Continue to analysis/i }).waitFor({ timeout: 15000 });
-  await page.getByLabel(/I confirm this is a residential lease for a property in Texas/i).check();
-  await page.getByRole("button", { name: /Continue to analysis/i }).click();
-  await page.getByText("Local landlord-tenant law was not checked").waitFor({ state: "visible", timeout: 180000 });
-
+  await page.getByRole("button", { name: "Run sample lease" }).click();
+  await page.locator("#review-analysis").waitFor();
   const reportBody = await page.locator("body").innerText();
-  note("Report appears", /Review priority/i.test(reportBody));
-  note("Key lease facts appear", await page.getByRole("heading", { name: "Key lease facts" }).isVisible());
-  await page.getByRole("tab", { name: /Renter Protections/i }).click();
+  note("Report explains the repayment trigger", /pay back all/i.test(reportBody));
+  note("Costs, dates and message are present", await page.locator("#costs, #dates, #message").count() === 3);
+  await page.getByText("State sources and coverage").click();
   note("Texas renter check in report", await page.getByRole("heading", { name: "Texas renter check" }).isVisible());
   await page.getByRole("button", { name: "Export" }).click();
   const checklist = page.getByRole("menuitem", { name: "Download question checklist" });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BeforeYouSignReport, ClauseInterpretation } from "@/lib/analysis/schema";
-import { buildReview, matchesFilter } from "@/lib/review";
+import { buildReview } from "@/lib/review";
 
 const rent = "Monthly rent is $1,200.";
 const deadline = "Provide 30 days of notice.";
@@ -31,7 +31,8 @@ const review = { reviewed: 2, total: 3, incompletePages: [2], clauses: [clause] 
 describe("review presentation", () => {
   it("keeps core facts and exact references in a mixed, partial review", () => {
     const data = model({ ...base, review });
-    expect(data.keyFacts).toEqual(model().keyFacts);
+    expect(data.costs).toEqual(model().costs);
+    expect(data.deadlines).toEqual(model().deadlines);
     expect(data.priority[0]).toMatchObject({ category: "Other", refs: [noticeRef, rentRef] });
     expect(data.findings).toHaveLength(3);
     expect(data.questions[0].refs).toEqual(clause.evidence);
@@ -59,8 +60,8 @@ describe("review presentation", () => {
     const data = model({ ...base, review: { ...review, clauses: [mixed] } });
     expect(data.findings[0]).toMatchObject({ category: "Other", unavailable: true, refs: [rentRef] });
     expect(data.findings[1]).toMatchObject({ title: "Monthly rent", refs: [rentRef] });
-    expect(data.priority.map(row => row.title)).toEqual(["Move-out notice"]);
-    expect(data.questions[0].refs).toEqual([]);
+    expect(data.priority).toEqual([]);
+    expect(data.questions).toEqual([]);
   });
   it("keeps an unrelated responsibility separate even if it cites the same span", () => {
     const data = model({ ...base, potentialRedFlags: [{ id: "repair", category: "maintenance",
@@ -74,20 +75,21 @@ describe("review presentation", () => {
       { label: "Rent due", value: "First", evidence: [rentRef] },
       { label: "Rent due", value: "Fifth", evidence: [noticeRef] },
     ] });
-    expect(data.keyFacts[1]).toMatchObject({ fact: { value: "Multiple values. Check the lease." }, refs: [rentRef, noticeRef] });
-    expect(data.findings).toHaveLength(3);
+    expect(data.deadlines[0]).toMatchObject({ fact: { value: "1st or 5th" }, refs: [rentRef, noticeRef] });
+    expect(data.findings).toHaveLength(1);
+    expect(data.priority[0].meaning).toMatch(/1st.*5th/);
   });
-  it("offers unspecified charges in both relevant filters without duplicating the row", () => {
+  it("flags an unspecified charge as unclear without duplicating the row", () => {
     const data = model({ ...base, moneyAndFees: [{ label: "Pet fee", value: "Amount not specified", evidence: [rentRef] }] });
-    expect(data.findings.filter(row => matchesFilter(row, "Missing or unclear"))).toEqual([data.findings[0]]);
-    expect(data.findings.filter(row => matchesFilter(row, "Money"))).toEqual([data.findings[0]]);
+    expect(data.costs).toHaveLength(1);
+    expect(data.costs[0]).toMatchObject({ category: "Money", uncertain: true });
   });
   it("combines renewal wording within the same passage without adding a second notice period", () => {
     const data = model({ ...base, deadlinesAndNotice: [
       { label: "Renewal notice", value: "30 days", evidence: [noticeRef] },
       { label: "Renewal notice", value: "Potential month-to-month renewal", evidence: [source("notice.")] },
     ] });
-    expect(data.keyFacts.map(row => row.fact?.value)).toEqual(["$1,200", "30 days"]);
+    expect([...data.costs, ...data.deadlines].map(row => row.fact?.value)).toEqual(["$1,200", "30 days"]);
     expect(data.findings).toHaveLength(2);
     expect(data.findings[1].refs).toHaveLength(2);
     expect(data.findings[1].meaning).toContain("month-to-month");

@@ -19,7 +19,7 @@ const finding = data.stateLawFindings?.find(({ ruleId }) => ruleId === "tx-depos
 if (finding?.outcome !== "potential_mismatch" ||
     !finding.evidenceId ||
     !leaseText.includes(finding.excerpt) ||
-    !finding.sources.some(({ url }) => url === "https://tcss.legis.texas.gov/docs/PR/htm/PR.92.htm#92.103")) {
+    !finding.sources.some(({ url }) => url === "https://tcss.legis.texas.gov/resources/PR/htm/PR.92.htm#92.103")) {
   console.error("Expected the Texas deposit mismatch with an exact lease excerpt and its official source");
   process.exit(1);
 }

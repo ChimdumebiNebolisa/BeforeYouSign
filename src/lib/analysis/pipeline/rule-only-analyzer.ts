@@ -63,6 +63,10 @@ export function buildRuleOnlyAnalysisResult(
       deterministicRisk: deterministic.deterministicRisk,
       evidenceRegistry: registry,
     });
+    if (deterministic.missingDisclosures?.length) {
+      report.missingOrUnclear = [...deterministic.missingDisclosures, ...report.missingOrUnclear.filter(
+        line => line !== "Some terms may still need clarification in the full lease document.")];
+    }
     const texasRenterFindings = registerTexasFindingEvidence(
       registry,
       document.documentId,

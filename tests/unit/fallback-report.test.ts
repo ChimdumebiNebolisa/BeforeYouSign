@@ -764,7 +764,7 @@ describe("buildRuleOnlyFallbackReport", () => {
     });
   });
 
-  it("diversifies red flags before filling remaining slots", () => {
+  it("keeps distinct candidates before deciding which terms need attention", () => {
     const report = buildRuleOnlyFallbackReport({
       documentId: "test-document",
       ruleBasedFindings: [
@@ -780,7 +780,7 @@ describe("buildRuleOnlyFallbackReport", () => {
       deterministicRisk: { score: 5, band: "high", reasons: [] },
     });
 
-    expect(report.potentialRedFlags).toHaveLength(4);
+    expect(report.potentialRedFlags).toHaveLength(8);
     expect(new Set(report.potentialRedFlags.map((finding) => finding.category)).size).toBeGreaterThan(1);
     expect(report.potentialRedFlags.map((finding) => finding.category)).toEqual(
       expect.arrayContaining(["fees", "renewal", "notice", "utilities"]),

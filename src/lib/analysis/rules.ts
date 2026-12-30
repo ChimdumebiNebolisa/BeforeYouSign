@@ -254,7 +254,8 @@ export function findRenewalSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
 export function findMaintenanceSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\btenant\b[^.\n]{0,120}\b(?:replace|change)\b[^.\n]{0,80}\b(?:air\s+filters?|(?:hvac|furnace)(?:\s+air)?\s+filters?)\b[^.\n]{0,120}/gi,
-    /\btenant\b[^.\n]{0,120}\b(?:maintain|maintenance|repair|clean|cleanliness)\b[^.\n]{0,120}/gi,
+    /\b(?:maintenance:\s*)?tenant\b[^.\n]{0,120}\b(?:maintain|maintenance|repairs?|clean|cleanliness)\b[^.\n]{0,120}/gi,
+    /\btenant is responsible for all repairs,[^.]{1,200}\b(?:whatever|regardless of) the cause\b/gi,
     /\btenant\b[^.\n]{0,120}\bresponsible\s+for\b[^.\n]{0,120}\b(?:pest\s+control|extermination)\b[^.\n]{0,120}/gi,
     /\b(?:pest\s+control|extermination)\b[^.\n]{0,120}\b(?:is|are)\s+(?:the\s+)?(?:tenant|resident)['’]s\s+responsibilit(?:y|ies)\b[^.\n]{0,120}/gi,
     /\blandlord\b[^.\n]{0,120}\b(?:maintain|maintenance|repair|structural)\b[^.\n]{0,120}/gi,
@@ -273,7 +274,8 @@ export function findMaintenanceSnippets(pages: ExtractedTextPage[]): RentSnippet
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(text)) !== null) {
         const quote = match[0].replace(/\s+/g, " ").trim();
-        if (quote.length < 18) continue;
+        if (quote.length < 18 || /^maintenance and repairs?$/i.test(quote) || quote.endsWith(",")) continue;
+        if (/\bmaintain (?:[\w’']+ ){0,3}insurance\b/i.test(quote)) continue;
         if (/\bmaintain (?:in (?:strict )?confidence|confidentiality)\b|\bmaintenance of (?:reasonable )?(?:overall )?quiet\b/i.test(quote)) continue;
         const protectedReturnCondition =
           /\breturn\b[^.]{0,120}\bclean(?:liness)?\b/i.test(quote) &&
@@ -357,7 +359,9 @@ export function findRentSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
         if (/\bassessment\b/i.test(clausePrefix)) continue;
         if (quote.startsWith("$") && !/\brent\b/i.test(clausePrefix.slice(clausePrefix.lastIndexOf(";") + 1) + quote)) continue;
         if (!/\brent\b/i.test(quote) && /\b(?:fee|charge|deposit)\b/i.test(clausePrefix)) continue;
-        if (/\bpet[-\s]+rent\b|\bper\s+(?:approved\s+)?pets?\b/i.test(quote)) continue;
+        if (/\b(?:pet|animal)[-\s]+rent\b|\bper\s+(?:approved\s+)?pets?\b/i.test(quote) ||
+          /\b(?:pet|animal)[ -](?:monthly )?rent\b[^.;\n]*$/i.test(beforeAmount) ||
+          /^\s*(?:monthly\s+)?(?:animal|pet)[ -]rent\b/i.test(afterAmount)) continue;
         matches.push({ page: page.page, quote });
       }
     }

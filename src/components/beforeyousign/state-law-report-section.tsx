@@ -1,5 +1,5 @@
 import { stateLawTopicLabel } from "@/lib/legal-reference/state-law-model";
-import type { OpenSource } from "./clause-review";
+import type { OpenSource } from "./review-source";
 import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
 import { stateEvidence } from "@/lib/review";
 import { resolveVerifiedEvidence } from "@/lib/evidence/resolve-verified-evidence";
@@ -46,6 +46,7 @@ export function StateLawReportSection({
   // The same checked rule can refer to several different sentences in the lease.
   const groups = new Map<string, typeof findings>();
   for (const finding of findings) {
+    if (finding.outcome === "potential_mismatch" || finding.state !== stateCode) continue;
     const key = finding.ruleId + "-" + finding.outcome;
     groups.set(key, [...groups.get(key) ?? [], finding]);
   }
@@ -53,12 +54,12 @@ export function StateLawReportSection({
   return (
     <section>
       <h2 className="font-heading text-xl font-bold">{stateName} renter check</h2>
-      <p className="mt-2 text-muted-foreground">These checks cover selected statewide rules. Ask about possible differences. This review cannot decide whether a term is lawful.</p>
+      <p className="mt-2 text-muted-foreground">These checks cover selected state rules. They can’t tell you whether a term is legal.</p>
       {limited.length > 0 && <p className="mt-2 text-sm text-warning">
         Checks are limited or unavailable for {limited.join(", ").toLowerCase()}. See the coverage details below.
       </p>}
-      {!findings.length ? (
-        <p className="mt-2 text-sm text-muted-foreground">No state-law findings for the extracted lease text.</p>
+      {!groups.size ? (
+        <p className="mt-2 text-sm text-muted-foreground">No additional checks to explain here.</p>
       ) : (
         <ul className="mt-3 space-y-3">
           {[...groups.values()].map(group => {

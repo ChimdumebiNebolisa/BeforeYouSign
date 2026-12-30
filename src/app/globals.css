@@ -130,7 +130,8 @@
     max-width: 100%;
     overflow-x: clip;
   }
-  :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  button:enabled, summary { cursor: pointer; }
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
@@ -525,29 +526,6 @@
   color: var(--muted-foreground);
 }
 
-.bys-landing-limitations {
-  display: grid;
-  gap: 1.5rem;
-  padding: clamp(1.5rem, 3vw, 2.5rem);
-  border: 1px solid color-mix(in srgb, var(--border) 55%, white);
-  border-radius: 1rem;
-  background-color: color-mix(in srgb, var(--muted) 45%, white);
-}
-
-.bys-landing-limitations h2 {
-  font-family: var(--font-headline);
-  font-size: clamp(1.25rem, 0.875rem + 1vw, 1.5rem);
-  font-weight: 800;
-  line-height: 1.3;
-  letter-spacing: -0.03em;
-}
-
-.bys-landing-limitations > p {
-  font-size: 0.9375rem;
-  line-height: 1.65;
-  color: var(--muted-foreground);
-}
-
 .bys-landing-faq {
   max-inline-size: 69rem;
   padding-block: clamp(3rem, 5vw, 5rem);
@@ -652,8 +630,6 @@
   .bys-hero-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .bys-hero-headline { max-inline-size: 14ch; }
   .bys-hero-intake { justify-self: end; }
-  .bys-landing-limitations { grid-template-columns: minmax(14rem, 0.8fr) minmax(0, 2fr); align-items: center; gap: 2rem; }
-  .bys-landing-limitations > p { padding-inline-start: 2rem; border-inline-start: 1px solid var(--border); }
 }
 
 @media (prefers-reduced-motion: reduce) {

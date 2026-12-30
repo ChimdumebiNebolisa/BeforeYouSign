@@ -13,6 +13,7 @@ test("warns about an unreadable addendum in the mobile review and both downloads
       x: 30, y: 700 - index * 20, size: 10, font,
     });
   }
+  firstPage.drawText("An additional $15 for each day rent remains unpaid.", { x: 30, y: 320, size: 10, font });
   const canvas = createCanvas(450, 100);
   const context = canvas.getContext("2d");
   context.font = "18px sans-serif";
@@ -22,13 +23,11 @@ test("warns about an unreadable addendum in the mobile review and both downloads
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByLabel("Rental property state").selectOption("CO");
   await page.locator('input[type="file"]').setInputFiles({
     name: "mixed-lease.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()),
   });
-  await expect(page.getByText("BeforeYouSign processes your lease for this review.", { exact: false })).toBeVisible();
-  await page.getByLabel(/I confirm this is a residential lease for a property in Colorado/).check();
-  await page.getByRole("button", { name: "Continue to analysis" }).click();
+  await page.getByLabel("Rental property state").selectOption("CO");
+  await page.getByRole("button", { name: "Review my lease" }).click();
 
   const warning = "No readable text was extracted from page 2.";
   await expect(page.getByRole("heading", { name: /Your lease review.*No readable text was extracted from page 2/ }))
@@ -42,4 +41,7 @@ test("warns about an unreadable addendum in the mobile review and both downloads
     ]);
     expect(await readFile(await download.path(), "utf8")).toContain(warning);
   }
+  await page.getByRole("button", { name: /Upload a clearer/ }).click();
+  await page.getByRole("button", { name: /Return to my partial/ }).click();
+  await expect(page.getByText(warning, { exact: false })).toBeVisible();
 });

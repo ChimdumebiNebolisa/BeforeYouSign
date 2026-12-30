@@ -18,6 +18,7 @@ import {
 } from "@/lib/analysis/pipeline/validate-intake";
 import { acquireSharedAdmission, usesSharedAdmission } from "@/lib/analysis/shared-admission";
 import { emitSafeAnalysisEvent } from "@/lib/observability/safe-analysis-events";
+import { getStateName, propertyState } from "@/lib/jurisdiction/states";
 
 export async function runAnalysisPipeline(input: {
   request: Request;
@@ -110,6 +111,17 @@ export async function runAnalysisPipeline(input: {
       };
     }
 
+    const location = propertyState(documentResult.document.pages[0]?.text ?? "");
+    if (location && location.code !== parsed.input.stateCode) {
+      return {
+        httpStatus: 400,
+        response: {
+          ok: false, requestId, stage: "validating_input",
+          error: { code: "invalid_input", message: "The rental address says " + location.name +
+            ", but you selected " + getStateName(parsed.input.stateCode) + ". Check the address and choose the state where the home is located." },
+        },
+      };
+    }
     const deterministic = runDeterministicAnalysis(
       documentResult.document.pages,
       parsed.input.stateCode,

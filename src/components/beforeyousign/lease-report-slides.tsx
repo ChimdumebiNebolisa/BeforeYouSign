@@ -1,103 +1,151 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowRight, BookOpen, Copy } from "lucide-react";
-import { displayReviewPriority } from "@/lib/display-labels";
-import type { BeforeYouSignReport } from "@/lib/analysis/schema";
-import { buildReview, factValue, type ReviewQuestion } from "@/lib/review";
-import { action, SourceLink, type OpenSource } from "./clause-review";
+import { BookOpen, Copy, MessageCircle, TriangleAlert } from "lucide-react";
+import { factValue, type buildReview, type ReviewItem, type ReviewQuestion } from "@/lib/review";
+import type { OpenSource } from "./review-source";
 
-const title = "font-heading text-xl font-extrabold tracking-tight text-foreground";
+type Model = ReturnType<typeof buildReview>;
+const title = "font-heading text-2xl font-extrabold tracking-tight text-primary";
+const action = "inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm font-semibold text-link hover:underline";
 
-export function Overview({ report, model, onOpen, selectedSource, onFindings, onQuestions }: {
-  report: BeforeYouSignReport;
-  model: ReturnType<typeof buildReview>;
-  selectedSource?: string;
+function SourceLink({ item, onOpen, prefix, index = 0 }: {
+  item: Pick<ReviewItem, "title" | "id" | "refs">;
   onOpen: OpenSource;
-  onFindings: () => void;
-  onQuestions: () => void;
+  prefix: string;
+  index?: number;
 }) {
-  const { keyFacts, priority, questions, responsibilities } = model;
-  const actions = [...new Set([...priority.map(item => item.question).filter((q): q is string => !!q),
-    ...questions.map(q => q.text)])].slice(0, 3);
-  const missing = ["Monthly rent", "Security deposit"].filter(label => !keyFacts.some(item => item.title === label));
+  const id = prefix + "-" + item.id + "-" + index;
+  return (
+    <button id={id} className={action} aria-label={"View in lease: " + item.title + ", page " + item.refs[index].page}
+      onClick={() => onOpen({ findingId: item.id, returnFocusId: id, index, refs: item.refs, originLabel: item.title })}>
+      <BookOpen size={15} aria-hidden /> Page {item.refs[index].page}
+    </button>
+  );
+}
+
+function Evidence({ item, onOpen }: { item: ReviewItem; onOpen: OpenSource }) {
+  if (!item.refs.length) return null;
+  return (
+    <details className="text-sm">
+      <summary className="w-fit cursor-pointer py-3 font-semibold text-link hover:underline">
+        {item.law ? "Lease wording and sources" : "Show me where"}
+      </summary>
+      <div className="space-y-2 rounded-xl bg-secondary px-4 py-3">
+        {item.refs.map((ref, index) => (
+          <blockquote key={index} className="leading-relaxed">
+            <q>{ref.quote}</q>{" "}
+            <SourceLink item={item} index={index} prefix="proof" onOpen={onOpen} />
+          </blockquote>
+        ))}
+        {item.law && <div className="border-t border-border pt-2">
+          {item.law.sources.map(source => (
+            <a key={source.citation} className="block py-1 text-link underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.citation}</a>
+          ))}
+          <p className="mt-1 text-xs text-muted-foreground">Sources checked {item.law.verifiedOn}</p>
+        </div>}
+      </div>
+    </details>
+  );
+}
+
+function Finding({ item, onOpen, serious = false }: { item: ReviewItem; onOpen: OpenSource; serious?: boolean }) {
+  return (
+    <li className="py-3" data-finding={item.id}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 className="font-heading text-lg font-extrabold text-foreground">{item.title}</h3>
+        {item.law && <span className="text-sm font-semibold text-destructive">May conflict with law</span>}
+      </div>
+      <p className={serious ? "mt-1 text-base leading-relaxed" : "mt-1 text-sm leading-relaxed"}>{item.meaning} {item.impact}</p>
+      <Evidence item={item} onOpen={onOpen} />
+    </li>
+  );
+}
+
+function FactList({ heading, items, onOpen }: { heading: string; items: ReviewItem[]; onOpen: OpenSource }) {
+  if (!items.length) return null;
+  return (
+    <div className="mt-5">
+      {heading && <h3 className="font-bold text-muted-foreground">{heading}</h3>}
+      <dl className="mt-1 divide-y divide-border border-t border-border">
+        {items.map(item => {
+          const fact = item.fact!;
+          const petConflict = fact.condition?.startsWith("Another part says some pets");
+          const note = petConflict ? item.meaning : fact.condition ||
+            (item.category === "Deadlines" && item.priority < 3 ? item.impact : "");
+          return (
+            <div key={item.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2 py-1 sm:gap-x-4">
+              <dt>{petConflict ? "Pet charges" : item.title}</dt>
+              <dd className="contents">
+                <span className="max-w-[35vw] text-right font-bold tabular-nums text-primary sm:max-w-80">
+                  {petConflict ? "Terms disagree" : factValue(fact)}
+                </span>
+                <SourceLink item={item} prefix="fact" onOpen={onOpen} />
+                {note && <span className="col-span-3 pb-2 text-sm leading-snug text-muted-foreground">{note}</span>}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </div>
+  );
+}
+
+export function Overview({ model, onOpen, limited }: {
+  model: Model; onOpen: OpenSource; limited: boolean;
+}) {
+  const { costs, deadlines, priority, responsibilities } = model;
+  const hasRent = costs.some(item => item.title === "Monthly rent");
+  const heading = priority.length ? "What to watch for" :
+    limited ? "Here’s what we could check" : !hasRent ? "We couldn’t confirm the rent" :
+    model.questions.length ? "A few things to clarify" : "Nothing major stood out";
   return (
     <>
-      <section>
-        <h2 className={title}>Key lease facts</h2>
-        {keyFacts.length > 0 && (
-          <dl className="mt-3 flex flex-wrap gap-px overflow-hidden rounded-lg border border-border bg-border">
-            {keyFacts.map(item => {
-              const value = factValue(item.fact!);
-              const id = "fact-" + item.id;
-              return (
-                <div key={id} className={"group relative flex grow basis-[max(8rem,23%)] flex-col gap-1 px-3 py-3 has-[button]:hover:bg-evidence-surface " +
-                  (selectedSource === id ? "bg-evidence-surface ring-2 ring-evidence ring-inset" : "bg-secondary")}>
-                  <dt className="flex items-center justify-between gap-1 text-xs leading-5 font-medium text-muted-foreground">
-                    {item.title} {item.refs.length > 0 && <BookOpen size={15} aria-hidden className="shrink-0 text-link" />}
-                  </dt>
-                  <dd className={"font-heading font-bold leading-snug tabular-nums text-primary underline-offset-4 group-has-[button:hover]:underline " +
-                    (item.title === "Monthly rent" || item.title === "Security deposit" ? "text-xl" : "text-base")}>
-                    {item.refs.length ? (
-                      <>{value}<button type="button" className="absolute inset-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                        aria-label={item.title + ", " + value + ". View in lease"} id={id}
-                        onClick={() => onOpen({ findingId: item.id, refs: item.refs, index: 0, returnFocusId: id, originLabel: item.title })}>
-                        <span className="sr-only">{value}</span>
-                      </button></>
-                    ) : <span>Check the lease</span>}
-                  </dd>
-                  {item.fact?.timing === "one-time" && item.title !== "Security deposit" && <dd className="text-xs text-muted-foreground">One-time</dd>}
-                </div>
-              );
-            })}
-          </dl>
-        )}
-        {missing.length > 0 && <p className="mt-3 text-sm text-muted-foreground">Check the original lease for {missing.map(label => label.toLowerCase()).join(" and ")}. The review could not confirm {missing.length > 1 ? "these amounts" : "this amount"}.</p>}
-      </section>
-      <section className="mt-7">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <h2 className={title}>Worth a closer look</h2>
-          <p className="text-xs text-muted-foreground"><span>Review priority</span> · <strong className="font-semibold">{displayReviewPriority(report.riskLevel)}</strong></p>
-        </div>
-        {priority.length === 0 && <p className="mt-3">Check the lease for any costs or deadlines the review may have missed.</p>}
-        {priority.map(item => (
-          <article key={item.id} className={"border-b border-border py-3 " +
-            (selectedSource === "priority-" + item.id ? "-mx-3 bg-evidence-surface px-3 shadow-[inset_3px_0_var(--evidence)]" : "")}>
-            <div className="flex flex-wrap items-center justify-between gap-x-2">
-              <h3 className="font-heading text-base font-bold">{item.title}</h3>
-              <SourceLink item={item} onOpen={onOpen} prefix="priority" />
+      <section aria-labelledby="main-takeaway">
+        <h2 id="main-takeaway" className="font-heading text-3xl leading-tight font-extrabold tracking-tight text-primary sm:text-4xl">{heading}</h2>
+        {priority.length ? (
+          <>
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 text-sm font-semibold sm:gap-x-5">
+              <span className="inline-flex items-center gap-2 text-destructive"><TriangleAlert size={16} aria-hidden />
+                {priority.length} serious {priority.length === 1 ? "concern" : "concerns"}
+              </span>
+              <a className={action} href="#costs">Costs</a>
+              <a className={action} href="#dates">Dates</a>
+              {model.message && <a className={action} href="#message">Message</a>}
             </div>
-            <p>{item.meaning}</p>
-            <p className="mt-1 text-muted-foreground">{item.impact}</p>
-          </article>
-        ))}
-        <button className={action + " mt-1"} onClick={onFindings}>Explore all findings <ArrowRight aria-hidden size={16} /></button>
+            <ul className="mt-2 divide-y divide-border border-t border-border">
+              {priority.map(item => <Finding key={item.id} item={item} serious onOpen={onOpen} />)}
+            </ul>
+          </>
+        ) : null}
       </section>
-      {responsibilities.length > 0 && (
-        <section className="mt-5">
-          <h2 className={title}>Shared responsibilities</h2>
-          <ul className="mt-2 space-y-2">
-            {responsibilities.slice(0, 2).map(item => (
-              <li key={item.id}>
-                {item.meaning}
-                {item.refs.length > 0 && <SourceLink item={item} onOpen={onOpen} prefix="responsibility" />}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <section className="mt-5">
-        <h2 className={title}>Before you sign</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 marker:text-evidence">
-          {(actions.length ? actions : report.nextSteps.slice(0, 3)).map((text, i) => <li key={i}>{text}</li>)}
-        </ul>
-        {actions.length > 0 && <button className={action + " mt-1"} onClick={onQuestions}>Open question checklist <ArrowRight aria-hidden size={16} /></button>}
+      <section id="costs" className="scroll-mt-5 border-t border-border py-6">
+        <h2 className={title}>What you’ll pay</h2>
+        {!hasRent && <p className="mt-2 text-warning">We couldn’t verify the monthly rent in this text.</p>}
+        <FactList heading="Monthly" items={costs.filter(r => r.fact?.timing === "recurring")} onOpen={onOpen} />
+        <FactList heading="Deposit and one-time costs" items={costs.filter(r => r.fact?.timing === "one-time")} onOpen={onOpen} />
+        <FactList heading="Other charges" items={costs.filter(r => !["recurring", "one-time"].includes(r.fact?.timing ?? ""))} onOpen={onOpen} />
+        {responsibilities.map(item => <p key={item.id} className="mt-2 text-sm">{item.meaning} <SourceLink prefix="duty" item={item} onOpen={onOpen} /></p>)}
+      </section>
+      <section id="dates" className="scroll-mt-5 border-t border-border py-6">
+        <h2 className={title}>Dates to remember</h2>
+        {deadlines.length ? <FactList heading="" items={deadlines} onOpen={onOpen} /> :
+          <p className="mt-2">No separate deadlines confirmed in the text we reviewed.</p>}
       </section>
     </>
   );
 }
 
-export function Questions({ questions, reviewed, onToggle, onOpen }: {
+export function OtherFindings({ model, onOpen }: { model: Model; onOpen: OpenSource }) {
+  if (!model.other.length) return null;
+  return <details className="border-t border-border py-2">
+    <summary className="cursor-pointer py-3 font-bold text-primary">Other lease details ({model.other.length})</summary>
+    <ul className="divide-y divide-border">{model.other.map(item => <Finding key={item.id} item={item} onOpen={onOpen} />)}</ul>
+  </details>;
+}
+
+export function Questions({ draft, questions, reviewed, onToggle, onOpen }: {
+  draft: string;
   questions: ReviewQuestion[];
   reviewed: Set<string>;
   onToggle: (text: string) => void;
@@ -123,16 +171,17 @@ export function Questions({ questions, reviewed, onToggle, onOpen }: {
   }
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={title}>Questions for your landlord</h2>
-        {questions.length > 0 && <button className={action} onClick={() => copy(questions.map(q =>
-          (reviewed.has(q.text) ? "[x] " : "[ ] ") + q.text).join("\n"))}><Copy aria-hidden size={16} /> Copy checklist</button>}
-      </div>
-      <p className="text-sm text-muted-foreground">{questions.length ? reviewed.size + " of " + questions.length + " reviewed. Your checks last for this review." : "No specific questions were generated for this lease."}</p>
+    <section id="message" className="mb-6 scroll-mt-5 rounded-2xl bg-secondary p-5 sm:p-7">
+      <h2 className={title + " flex items-center gap-2"}><MessageCircle aria-hidden size={22} /> What to text your landlord</h2>
+      <p className="my-4 whitespace-pre-line rounded-2xl rounded-bl-sm bg-card p-4 leading-relaxed">{draft}</p>
+      <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white hover:bg-primary/90" onClick={() => copy(draft)}>
+        <Copy size={16} aria-hidden /> Copy message
+      </button>
       <p role="status" className="text-sm font-medium text-primary">{message}</p>
       {manual && <textarea className="mt-2 w-full rounded-md border border-control-border p-2" rows={5} aria-label="Select and copy" ref={fallback} readOnly value={manual} />}
-      <ol className="mt-5 divide-y divide-border border-y border-border">
+      <details className="mt-3">
+        <summary className="cursor-pointer py-3 font-bold text-primary">Individual questions ({questions.length})</summary>
+        <ol className="mt-5 divide-y divide-border border-y border-border">
         {questions.map((q, i) => (
           <li key={i} className="flex items-start gap-2 py-3">
             <div className="min-w-0 flex-1">
@@ -151,6 +200,7 @@ export function Questions({ questions, reviewed, onToggle, onOpen }: {
           </li>
         ))}
       </ol>
-    </>
+      </details>
+    </section>
   );
 }

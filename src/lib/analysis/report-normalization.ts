@@ -83,7 +83,8 @@ export function classifyLeaseMoneyLabel(text: string): string | null {
   if (/\bprocessing\b/.test(q)) {
     return "Processing fee";
   }
-  if (/\bpet\b/.test(q)) {
+  if (/\b(?:pet|animal)[ -]rent\b/.test(q)) return "Pet rent";
+  if (/\b(?:pet|animal)\b/.test(q)) {
     return "Pet fee";
   }
   if (/\bparking\b|\breserved parking\b|\bstall\b|\bvehicle\b/.test(q)) {
@@ -131,7 +132,8 @@ function normalizeMoneyAndFees(rows: LabeledRow[]): LabeledRow[] {
 }
 
 function deadlineKind(row: LabeledRow): DeadlineKind {
-  if (row.label === "Lease start" || row.label === "Lease end" || row.label === "Rent due") return "other";
+  if (row.label === "Renewal Terms" && row.value === "Review renewal clause") return "other";
+  if (["Lease start", "Lease end", "Rent due", "Deposit refund notice", "Payment method change"].includes(row.label)) return "other";
   const text = normalizeTextKey(`${row.label} ${row.value} ${evidenceText(row.evidence)}`);
 
   if (/\brent increase\b|\bincrease (?:in (?:the )?(?:tenant[’']?s )?)?rent\b|\brent may be adjusted\b/.test(text)) {
@@ -142,7 +144,7 @@ function deadlineKind(row: LabeledRow): DeadlineKind {
   if (/\bmove\s*out\b|\bmove-out\b|\bmoving (?:out|from the unit)\b|\bvacate\b/.test(text)) {
     return "move-out";
   }
-  if (/\brenew\b|\bnon-renew\b|\bend of the initial term\b|\bmonth-to-month\b/.test(text)) {
+  if (/\brenew(?:s|al)?\b|\bnon-renew(?:al)?\b|\bend of the initial term\b|\bmonth-to-month\b/.test(text)) {
     return "renewal";
   }
   if (/\btermination\b|\bterminate\b/.test(text)) {
