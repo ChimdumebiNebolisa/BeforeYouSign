@@ -3,7 +3,6 @@
 import { UploadLeaseCta } from "@/components/beforeyousign/upload-lease-cta";
 import { ANALYSIS_LIMITS } from "@/lib/analysis/limits";
 import { SampleLeaseCta } from "@/components/beforeyousign/sample-lease-cta";
-import { parseStateCode, STATE_OPTIONS, type StateCode } from "@/lib/jurisdiction/states";
 import { PRIVACY_CONTINUE_LINE, UPLOAD_LIMITS_NOTE } from "@/lib/public-copy";
 import { useRef, useState } from "react";
 
@@ -22,33 +21,7 @@ type LandingIntakeCardProps = {
   initialText: string;
   activeTab: IntakeTab;
   onTabChange: (tab: IntakeTab) => void;
-  stateCode: StateCode | null;
-  onStateChange: (stateCode: StateCode | null) => void;
 };
-
-export function RentalStateSelect({ id, stateCode, onStateChange, disabled }: {
-  id: string;
-  stateCode: StateCode | null;
-  onStateChange: (stateCode: StateCode | null) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="text-xs font-semibold text-foreground">Rental property state</label>
-      <select
-        id={id}
-        value={stateCode ?? ""}
-        onChange={(event) => onStateChange(parseStateCode(event.target.value))}
-        disabled={disabled}
-        required
-        className="h-9 w-full rounded-lg border border-control-border bg-card px-3 text-sm text-foreground shadow-sm"
-      >
-        <option value="" disabled>Choose a state</option>
-        {STATE_OPTIONS.map((state) => <option key={state.code} value={state.code}>{state.name}</option>)}
-      </select>
-    </div>
-  );
-}
 
 export function LandingIntakeCard({
   onStartUpload,
@@ -57,8 +30,6 @@ export function LandingIntakeCard({
   initialText,
   activeTab,
   onTabChange,
-  stateCode,
-  onStateChange,
 }: LandingIntakeCardProps) {
   const [draft, setDraft] = useState(initialText);
   const tooLong = draft.length > ANALYSIS_LIMITS.maxChars;
@@ -81,10 +52,7 @@ export function LandingIntakeCard({
     >
       <div className="space-y-0.5 text-left">
         <h2 className="font-[family-name:var(--font-headline)] text-xl font-bold text-foreground">Review a lease</h2>
-        <p className="text-xs text-muted-foreground">Upload a PDF, paste text, or run the sample lease.</p>
       </div>
-
-      <RentalStateSelect id="lease-state" stateCode={stateCode} onStateChange={onStateChange} />
 
       <div className="flex rounded-lg bg-muted p-1" role="tablist" aria-label="Lease intake options">
         {tabs.map((tab) => (

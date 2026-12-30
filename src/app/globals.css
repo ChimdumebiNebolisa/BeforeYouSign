@@ -216,7 +216,6 @@
 /* Landing illustrations are separate from verified report evidence. */
 .bys-landing {
   --bys-landing-space: clamp(3rem, 1rem + 4vw, 5.5rem);
-  --bys-landing-display: clamp(2.25rem, 1.25rem + 2.8vw, 3.75rem);
   --bys-landing-title: clamp(2rem, 1.25rem + 2vw, 3rem);
 }
 
@@ -259,32 +258,19 @@
 }
 
 .bys-hero-headline {
-  max-inline-size: 16ch;
+  max-inline-size: 19ch;
+  text-wrap: balance;
   font-family: var(--font-headline);
-  font-size: var(--bys-landing-display);
+  font-size: clamp(2rem, 1.3rem + 2.4vw, 3.4rem);
   font-weight: 800;
   line-height: 1.06;
   letter-spacing: -0.035em;
-}
-
-.bys-hero-description {
-  max-inline-size: 34rem;
-  font-size: 1.0625rem;
-  line-height: 1.6;
-  color: var(--muted-foreground);
 }
 
 .bys-hero-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-}
-
-.bys-hero-disclaimer {
-  max-inline-size: 35rem;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  color: var(--muted-foreground);
 }
 
 .bys-hero-intake {
@@ -331,7 +317,7 @@
 }
 
 .bys-sample-intro h2 {
-  font-size: var(--bys-landing-display);
+  font-size: clamp(2rem, 1.3rem + 2.4vw, 3.4rem);
 }
 
 .bys-sample-description {
@@ -628,7 +614,6 @@
 
 @media (min-width: 48rem) {
   .bys-hero-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-  .bys-hero-headline { max-inline-size: 14ch; }
   .bys-hero-intake { justify-self: end; }
 }
 

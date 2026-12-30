@@ -1,8 +1,7 @@
-import { STATE_OPTIONS, type StateCode } from "@/lib/jurisdiction/states";
+import type { StateCode } from "@/lib/jurisdiction/states";
 import { STATE_LAW_RECORDS } from "@/lib/legal-reference/state-law-records";
 import {
   STATE_LAW_TOPICS,
-  stateLawLaunchGaps,
   stateLawRecordIsCurrent,
   type StateLawFinding,
   type StateLawRecord,
@@ -103,6 +102,7 @@ function currentRecords(state: StateCode, now: number): StateLawRecord[] {
 }
 
 export function getStateLawCoverage(state: StateCode, now = Date.now()): StateLawTopicCoverage[] {
+  if (state !== "TX") return [];
   const records = currentRecords(state, now);
   return STATE_LAW_TOPICS.map(({ id: topic }) => {
     const limits = records.flatMap((record) => record.topic === topic && record.status === "scope_limit"
@@ -118,14 +118,8 @@ export function getStateLawCoverage(state: StateCode, now = Date.now()): StateLa
   });
 }
 
-export function stateLawReadyForPublicLaunch(now = Date.now()): boolean {
-  const { missingTopics, withoutComparison } = stateLawLaunchGaps(
-    STATE_OPTIONS.map(({ code }) => code), STATE_LAW_RECORDS, now,
-  );
-  return missingTopics.length === 0 && withoutComparison.length === 0;
-}
-
 export function scanStateLaw(state: StateCode, pages: ExtractedTextPage[], now = Date.now()): StateLawFinding[] {
+  if (state !== "TX") return [];
   const records = currentRecords(state, now);
   if (!records.length) return [];
   const alerts = state === "TX" ? texasLeaseChecks(pages, now) : [];

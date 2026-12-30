@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
-import { STATE_OPTIONS } from "../src/lib/jurisdiction/states.ts";
 import { STATE_LAW_TOPICS, parseStateLawDate } from "../src/lib/legal-reference/state-law-model.ts";
 import { STATE_LAW_RECORDS } from "../src/lib/legal-reference/state-law-records.ts";
 
-const states = new Set(STATE_OPTIONS.map(({ code }) => code));
+const states = new Set(["TX"]);
 const topics = new Set(STATE_LAW_TOPICS.map(({ id }) => id));
 const ids = new Set();
 const problems = [];

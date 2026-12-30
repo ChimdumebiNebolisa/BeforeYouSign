@@ -101,4 +101,15 @@ describe("review presentation", () => {
     expect(data.findings.at(-1)).toMatchObject({ unavailable: false, refs: [] });
     expect(data.unavailable).toBe(false);
   });
+  it("edits a verified warning while keeping a second risk in the same passage", () => {
+    const flag = { id: "risk", category: "other" as const, title: "Original warning", severity: "critical" as const,
+      explanation: "Original text", whyItMatters: "Original impact", evidence: [noticeRef] };
+    const revision = { ...clause, warningId: "risk", title: "Reworded", evidence: [noticeRef], meaning: "Give notice.", impact: "" };
+    const separate = { ...clause, title: "A separate risk", evidence: [noticeRef] };
+    const result = model({ ...base, potentialRedFlags: [flag], review: { ...review, clauses: [
+      revision, separate, { ...revision, priority: "routine" }, { ...revision, title: "Different source", evidence: [rentRef] },
+    ] } });
+    expect(result.priority.map(item => item.title)).toEqual(["A separate risk", "Different source", "Original warning"]);
+    expect(result.priority.at(-1)).toMatchObject({ meaning: "Give notice.", impact: "", refs: [noticeRef] });
+  });
 });

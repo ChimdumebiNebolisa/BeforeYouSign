@@ -9,6 +9,15 @@
 - If multiple interpretations affect implementation, list them before choosing.
 - Push back on unnecessary complexity.
 
+## BeforeYouSign product rules
+
+- Explain the rent, the biggest risks and what the renter can do next.
+- Explain each consequence once. Keep every distinct serious warning visible even if another risk cites the same passage.
+- Use everyday words. Keep exact amounts, triggers, exceptions and source links. Label calculations as examples.
+- Produce one copyable landlord message and one report. Avoid filler, risk scores and automatic question lists.
+- Explain U.S. leases. Use current Texas sources for state checks when the Texas option is selected.
+- Test changes to AI output with an authorized live model run. Compare the visible report with built-in checks, including partial results. Keep renter documents and results out of Git.
+
 ## Implementation
 
 - Write the minimum code needed.

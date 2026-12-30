@@ -57,16 +57,17 @@ export const STATE_OPTIONS = [
   stateGuidance: StateGuidanceStatus;
 }>;
 
-export type StateCode = (typeof STATE_OPTIONS)[number]["code"];
+export type StateCode = (typeof STATE_OPTIONS)[number]["code"] | "US";
 
 function findState(code: StateCode) {
+  if (code === "US") return { name: "General review", stateGuidance: "general_only" as const };
   return STATE_OPTIONS.find((state) => state.code === code)!;
 }
 
 export function parseStateCode(value: unknown): StateCode | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim().toUpperCase();
-  return STATE_OPTIONS.some((state) => state.code === normalized)
+  return normalized === "US" || STATE_OPTIONS.some((state) => state.code === normalized)
     ? (normalized as StateCode)
     : null;
 }

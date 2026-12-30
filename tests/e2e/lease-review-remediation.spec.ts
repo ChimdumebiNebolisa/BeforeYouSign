@@ -26,21 +26,17 @@ test("warns about an unreadable addendum in the mobile review and both downloads
   await page.locator('input[type="file"]').setInputFiles({
     name: "mixed-lease.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()),
   });
-  await page.getByLabel("Rental property state").selectOption("CO");
   await page.getByRole("button", { name: "Review my lease" }).click();
 
   const warning = "No readable text was extracted from page 2.";
   await expect(page.getByRole("heading", { name: /Your lease review.*No readable text was extracted from page 2/ }))
     .toBeFocused({ timeout: 30_000 });
   await expect(page.getByText(warning, { exact: false })).toBeVisible({ timeout: 30_000 });
-  for (const name of ["Download full report", "Download question checklist"]) {
-    await page.getByRole("button", { name: "Export" }).click();
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("menuitem", { name }).click(),
-    ]);
-    expect(await readFile(await download.path(), "utf8")).toContain(warning);
-  }
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download full report" }).click(),
+  ]);
+  expect(await readFile(await download.path(), "utf8")).toContain(warning);
   await page.getByRole("button", { name: /Upload a clearer/ }).click();
   await page.getByRole("button", { name: /Return to my partial/ }).click();
   await expect(page.getByText(warning, { exact: false })).toBeVisible();

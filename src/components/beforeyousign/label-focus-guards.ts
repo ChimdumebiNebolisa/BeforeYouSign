@@ -6,11 +6,3 @@ export function labelFocusGuards(container: HTMLElement | null, modal = false) {
     guard.setAttribute("aria-label", labels[index % 2]);
   });
 }
-
-// The trigger and portal mount separate guards as the menu opens.
-export function watchMenuGuards(actions: HTMLDivElement | null) {
-  if (!actions) return;
-  const observer = new MutationObserver(() => labelFocusGuards(actions));
-  observer.observe(actions, { childList: true });
-  return () => observer.disconnect();
-}

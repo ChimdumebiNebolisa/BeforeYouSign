@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
-import { buildReview } from "@/lib/review";
+import { buildReview, landlordMessage } from "@/lib/review";
 import { extractionWarning } from "@/lib/public-copy";
 import { reviewWarnings } from "@/lib/review-warnings";
 import { ReviewHeader } from "./review-header";
@@ -17,7 +17,8 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace }: {
 }) {
   const { report, extractedPages } = receipt;
   const model = useMemo(() => buildReview(receipt), [receipt]);
-  const [reviewed, setReviewed] = useState(new Set<string>());
+  const [selected, setSelected] = useState(new Set<string>());
+  const draft = landlordMessage([...model.asks, ...selected]);
   const [selection, select] = useState<ReviewSelection | null>(null);
   const [open, setOpen] = useState(false);
   const origin = useRef(0);
@@ -41,7 +42,7 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace }: {
 
   return (
     <main aria-labelledby="completed-review-heading" className="min-h-dvh bg-background font-sans text-foreground">
-      <ReviewHeader receipt={receipt} questions={model.questions} reviewed={reviewed} onNewReview={onNewReview}
+      <ReviewHeader receipt={receipt} draft={draft} onNewReview={onNewReview}
         onViewText={() => openSource(null)} />
       <div id="review-analysis" className="mx-auto max-w-3xl bg-card px-5 py-7 [overflow-wrap:anywhere] sm:my-6 sm:rounded-3xl sm:border sm:border-border sm:p-10">
         {warnings.length > 0 && <div role="status" className="mb-5 space-y-1 rounded-xl bg-warning-surface p-4 text-sm leading-relaxed text-warning">
@@ -52,8 +53,8 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace }: {
         {report ? (
           <>
             <Overview model={model} onOpen={openSource} limited={warnings.length > 0} />
-            {model.message && <Questions draft={model.message} questions={model.questions} reviewed={reviewed}
-              onOpen={openSource} onToggle={text => setReviewed(prev => {
+            {model.message && <Questions draft={draft} additions={model.additions} selected={selected}
+              onToggle={text => setSelected(prev => {
                 const copy = new Set(prev);
                 if (copy.has(text)) copy.delete(text);
                 else copy.add(text);
@@ -62,13 +63,13 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace }: {
             <OtherFindings model={model} onOpen={openSource} />
           </>
         ) : <p role="alert">We couldn’t prepare a review. Check the lease text or try another copy.</p>}
-        <details className="border-y border-border py-2">
+        {receipt.stateCode === "TX" && <details className="border-y border-border py-2">
           <summary className="cursor-pointer py-3 font-bold text-primary">State sources and coverage</summary>
           <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />
-        </details>
+        </details>}
         <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
           {report?.review && <span>AI reviewed {report.review.reviewed} of {report.review.total} passages. </span>}
-          We check only some state rules and can miss things. This review isn’t legal advice.
+          {receipt.stateCode === "TX" ? "We check selected Texas laws." : "We didn’t check state laws."} We can miss things. This review isn’t legal advice.
           Save a copy before you close this page.
         </p>
       </div>

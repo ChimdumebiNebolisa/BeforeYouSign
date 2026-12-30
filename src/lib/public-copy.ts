@@ -4,7 +4,7 @@ import type { DocumentExtraction } from "@/lib/analysis/pipeline/types";
 
 /** Landing intake/footer: processing only; the legal disclaimer is in the footer. */
 export const LANDING_PRIVACY_PROCESSING =
-  "We do not save your lease or report after you close the page. If you choose AI review, we send the lease text to OpenAI through its API. OpenAI does not train its models on API data by default and may retain API content for up to 30 days for abuse monitoring.";
+  "We do not save your lease or report after you close the page. For AI review, we send the lease text to OpenAI through its API. OpenAI does not train its models on API data by default and may retain API content for up to 30 days for abuse monitoring.";
 
 export const UPLOAD_LIMITS_NOTE =
   "PDF uploads are limited to 4 MB, 100 pages, and 120,000 extracted characters. Pasted text is limited to 120,000 characters.";
@@ -13,7 +13,7 @@ export const PRIVACY_CONTINUE_LINE =
   "BeforeYouSign processes your lease for this review.";
 
 export const AI_PROCESSING_NOTICE =
-  "If you choose AI review, BeforeYouSign sends extracted lease text to OpenAI. OpenAI may retain API content for up to 30 days for abuse monitoring.";
+  "When you select “Review my lease”, we send the text of your lease to OpenAI for analysis. OpenAI may retain API content for up to 30 days for abuse monitoring.";
 
 export const FIXED_REPORT_DISCLAIMER =
   "Educational information only. Not legal advice. BeforeYouSign helps you review lease wording and prepare questions, but it does not recommend whether to sign or whether a term is lawful.";
@@ -23,10 +23,7 @@ export const LOCAL_LAW_BANNER =
 
 /* Landing page: state-aware positioning */
 
-export const LANDING_HEADLINE = "Understand your lease before you sign.";
-
-export const LANDING_SUBHEADLINE =
-  "Upload your lease to see what you’ll pay each month and what could cost you extra.";
+export const LANDING_HEADLINE = "Upload your lease. We'll read it for you and explain what you're getting into.";
 
 export const OCR_WARNING =
   "Scanned pages can be hard to read. If the review misses a page, paste the lease text instead.";
@@ -59,17 +56,17 @@ export const LANDING_FAQ = [
     answer: "No. We explain what the lease says. A lawyer can advise you on whether to sign.",
   },
   {
-    question: "What leases are supported?",
-    answer: "You can use a lease for a home you’re renting in the U.S. Choose the state where the home is. Your review shows which state rules we could check.",
+    question: "Does this work outside Texas?",
+    answer: "Yes. We explain residential leases anywhere in the U.S. For homes in Texas, we also check selected Texas rental laws.",
   },
   {
     question: "Does it check city rules?",
-    answer: "No. We check selected state rules. Your city may have additional rules.",
+    answer: "No. Your city may have additional rules.",
   },
   {
     question: "Do you store my lease?",
     answer:
-      "We don’t save your lease or report after you close the page or start a new review. If you choose AI review, we send the lease text to OpenAI. OpenAI may keep it for up to 30 days to monitor for abuse.",
+      "We don’t save your lease or report after you close the page or start a new review. For AI review, we send the lease text to OpenAI. OpenAI may keep it for up to 30 days to monitor for abuse.",
   },
   {
     question: "What if my PDF is scanned?",

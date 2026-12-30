@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 
-test("corrects a mismatched state without losing the PDF and puts lockouts first", async ({ page }) => {
+test("detects Texas and allows changes without losing the PDF and puts lockouts first", async ({ page }) => {
   const pdf = await PDFDocument.create();
   const first = pdf.addPage();
   first.drawText([
@@ -15,13 +15,13 @@ test("corrects a mismatched state without losing the PDF and puts lockouts first
   await page.locator('input[type="file"]').setInputFiles({
     name: "sample.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()),
   });
-  const state = page.getByLabel("Rental property state");
-  await expect(state).toHaveValue("TX", { timeout: 15000 });
-  await state.selectOption("VA");
+  const state = page.getByRole("checkbox", { name: "This rental property is in Texas" });
+  await expect(state).toBeChecked({ timeout: 15000 });
+  await expect(page.getByText(/1 page/)).toBeVisible();
+  await state.uncheck();
   const submit = page.getByRole("button", { name: "Review my lease" });
-  await expect(submit).toBeDisabled();
-  await expect(page.getByText(/rental address says Texas/)).toBeVisible({ timeout: 25_000 });
-  await page.getByLabel("Rental property state").selectOption("TX");
+  await expect(submit).toBeEnabled();
+  await state.check();
 
   await submit.click();
   await expect(page.getByRole("heading", { name: "Lockouts", exact: true })).toBeVisible({ timeout: 25_000 });

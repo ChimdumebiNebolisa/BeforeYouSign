@@ -43,7 +43,7 @@ export type Finding = {
   evidence: EvidenceRef[];
 };
 
-export type ClauseInterpretation = Omit<Candidate, "refs"> & { evidence: EvidenceRef[] };
+export type ClauseInterpretation = Omit<Candidate, "refs"> & { evidence: EvidenceRef[]; warningId?: string };
 
 export type ClauseReview = {
   clauses: ClauseInterpretation[];
@@ -220,7 +220,7 @@ function parseReview(raw: unknown): ClauseReview | null {
   const clauses: ClauseInterpretation[] = [];
   for (const c of r.clauses) {
     if (!c || !["high", "medium", "routine"].includes(c.priority) ||
-      ![c.title, c.meaning, c.impact].every(isNonEmptyString) || typeof c.question !== "string" ||
+      ![c.title, c.meaning].every(isNonEmptyString) || typeof c.impact !== "string" || typeof c.question !== "string" ||
       !Array.isArray(c.evidence) || !c.evidence.length) return null;
     const evidence: EvidenceRef[] = [];
     for (const entry of c.evidence) {

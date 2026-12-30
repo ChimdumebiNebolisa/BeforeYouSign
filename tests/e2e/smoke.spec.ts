@@ -23,7 +23,7 @@ test.describe("landing smoke", () => {
   test("shows the primary review action above the fold and keeps paste keyboard accessible", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("before you sign.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Upload your lease. We'll read it for you and explain what you're getting into.");
     const review = page.getByRole("button", { name: "Review a lease", exact: true });
     await expect(review).toBeInViewport();
     await review.press("Enter");
@@ -38,45 +38,38 @@ test.describe("landing smoke", () => {
     await expect(submit).toBeDisabled();
     await text.fill("Tenant pays $850 each month.");
     await submit.press("Enter");
-    await expect(page.getByRole("button", { name: "Review my lease" })).toBeDisabled();
-    await page.getByLabel("Rental property state").selectOption("WA");
+    await expect(page.getByRole("checkbox", { name: "This rental property is in Texas" })).not.toBeChecked();
     await expect(page.getByRole("button", { name: "Review my lease" })).toBeEnabled();
     await page.getByRole("button", { name: "Edit lease text" }).click();
     await expect(text).toHaveValue("Tenant pays $850 each month.");
   });
 
-  test("shows the selected state's exact excerpt and source in the report and both exports", async ({ page }) => {
+  test("reviews without a location and skips state law in the report and download", async ({ page }) => {
     await page.setViewportSize({ width: 690, height: 900 });
     await page.goto("/");
     await page.getByRole("tab", { name: "Paste Text" }).click();
     const clause = "The security deposit will be returned within 45 calendar days after the tenant vacates the premises.";
     await page.getByLabel("Paste your lease").fill(`Residential lease. The tenant pays monthly rent of $1,000. ${clause}`);
     await page.getByRole("button", { name: "Use pasted text" }).click();
-    await page.getByLabel("Rental property state").selectOption("CA");
+    await expect(page.getByRole("checkbox", { name: "This rental property is in Texas" })).not.toBeChecked();
     await page.getByRole("button", { name: "Review my lease" }).click();
-    await expect(page.getByRole("heading", { name: "Security deposits" })).toBeVisible({ timeout: 25000 });
-    await page.getByText("Lease wording and sources").first().click();
-    await expect(page.getByText(clause, { exact: true })).toBeVisible();
-    const source = page.getByRole("link", { name: /California Civil Code § 1950\.5/ }).first();
-    await expect(source).toHaveAttribute("href", /leginfo\.legislature\.ca\.gov/);
-    for (const name of ["Download full report", "Download question checklist"]) {
-      await page.getByRole("button", { name: "Export" }).click();
-      const [download] = await Promise.all([
-        page.waitForEvent("download"),
-        page.getByRole("menuitem", { name }).click(),
-      ]);
-      const markdown = await readFile((await download.path())!, "utf8");
-      expect(markdown).toContain("May conflict with law");
-      expect(markdown).toContain("sectionNum=1950.5");
-      expect(markdown).toContain("45 calendar days");
-    }
+    await expect(page.getByText(/We didn’t check state laws/)).toBeVisible({ timeout: 25000 });
+    await expect(page.getByText("May conflict with law")).toHaveCount(0);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download full report" }).click(),
+    ]);
+    const markdown = await readFile((await download.path())!, "utf8");
+    expect(markdown).toContain("We didn’t check state laws");
+    expect(markdown).not.toContain("## Questions to ask");
+    expect(markdown).not.toContain("Texas Property Code");
   });
 
   test("opens the example immediately without an analysis request or a state prompt", async ({ page }) => {
     let requests = 0;
     page.on("request", r => { if (r.url().endsWith("/api/analyze")) requests++; });
     await page.goto("/");
-    await page.getByRole("button", { name: "Run sample lease" }).click();
+    await page.getByRole("button", { name: "Try a sample" }).click();
     await expect(page.getByRole("heading", { name: "Your lease review" })).toBeFocused();
     await expect(page.getByText(/pay back all/)).toBeVisible();
     await expect(page.locator("#costs")).toContainText("$1,250");

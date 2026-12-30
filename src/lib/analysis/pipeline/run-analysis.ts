@@ -112,13 +112,13 @@ export async function runAnalysisPipeline(input: {
     }
 
     const location = propertyState(documentResult.document.pages[0]?.text ?? "");
-    if (location && location.code !== parsed.input.stateCode) {
+    if (location && parsed.input.stateCode !== "US" && location.code !== parsed.input.stateCode) {
       return {
         httpStatus: 400,
         response: {
           ok: false, requestId, stage: "validating_input",
           error: { code: "invalid_input", message: "The rental address says " + location.name +
-            ", but you selected " + getStateName(parsed.input.stateCode) + ". Check the address and choose the state where the home is located." },
+            ", but you selected " + getStateName(parsed.input.stateCode) + ". Check the rental address or turn off Texas checks." },
         },
       };
     }

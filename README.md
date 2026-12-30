@@ -4,7 +4,7 @@ BeforeYouSign helps renters check the costs, deadlines and responsibilities in a
 
 The review provides educational information. It cannot give legal advice, determine whether a term is enforceable or tell you whether to sign.
 
-[Run locally](#run-locally) · [Try a sample](#try-a-sample) · [Privacy](#privacy-and-optional-ai) · [Architecture](#architecture) · [Verification](#verification)
+[Run locally](#run-locally) · [Try a sample](#try-a-sample) · [Privacy](#privacy-and-ai) · [Architecture](#architecture) · [Verification](#verification)
 
 ## Run locally
 
@@ -21,27 +21,14 @@ Open the URL printed by Next.js, usually [http://localhost:3000](http://localhos
 
 ## Try a sample
 
-1. Under **Review a lease**, choose a state for the demo and open **Sample**.
-2. Keep **Standard residential lease** selected and choose **Run Sample Lease**.
-3. Confirm the property state. If offered, leave AI review off. Choose **Continue to analysis**.
-4. In **Overview**, select **Monthly rent**. The viewer highlights “Rent is $1,425” in the [sample](public/sample-leases/standard.txt). Read the rest of the sentence to see when rent is due. The security deposit is a separate payment due at signing.
-5. Choose **Back to finding**. Open **Questions** and check off a question as you review it.
+Select **Try a sample** to open a fictional report without sending a lease to the provider. For your own lease, upload a PDF or paste the text. Check the Texas selection and read the processing notice before choosing **Review my lease**.
 
-| View | What to look for |
-| --- | --- |
-| **Overview** | Rent, deposit, dates and notice periods the review could identify, plus terms to check first. |
-| **Lease Findings** | Filter by topic and use **View in lease** to check a passage. Review priority indicates what deserves attention. It does not establish a legal violation. |
-| **Questions** | Mark questions as reviewed, copy one question or copy the checklist. |
-| **Renter Protections** | Check which statewide topics have references, scope limits or no available check for the selected state. |
+The review starts with rent and costs. Open each concern to see its source. **Add another concern** updates the landlord message. **Download full report** saves the review and current draft as Markdown. Closing or refreshing the page clears the review.
 
-When both panes fit, scroll the review and extracted text independently. Drag the divider or focus it and use the arrow keys, Home or End. On smaller screens, **Lease text** opens a sheet. Press Escape to close it. When a finding cites several passages, use **Previous passage** and **Next passage**.
-
-**Export before leaving.** The Export menu downloads the full report or the question checklist as Markdown. Refreshing or closing the page clears the current review and checklist state. **New review** asks for confirmation before clearing them.
-
-## Privacy and optional AI
+## Privacy and AI
 
 - **Every review** sends the PDF or text to the application server for analysis. The browser keeps the result in memory. Anyone with access to an exported file can read its contents.
-- **AI review** requires explicit consent for that review. When the budget allows an AI review, the server sends the extracted lease text as a set of passages to the OpenAI Responses API with `store: false`. See the provider’s [data controls](https://developers.openai.com/api/docs/guides/your-data) for retention details.
+- **AI review** starts when the renter selects **Review my lease** after the disclosure. When the budget allows an AI review, the server sends the extracted lease text as a set of passages to the OpenAI Responses API with `store: false`. See the provider’s [data controls](https://developers.openai.com/api/docs/guides/your-data) for retention details.
 - **Shared admission** uses Postgres to track requests, keyed client identifiers, concurrency and AI spending. The app keeps lease text and reports out of these tables. Set `BYS_ANALYSIS_EVENTS=0` to turn off the app’s metadata-only analysis logs.
 
 For optional configuration, copy [`.env.local.example`](.env.local.example) to `.env.local`. Keep secrets out of Git. Local development uses in-process limits by default. Vercel production requires shared admission even with AI disabled. If a required admission check fails because the database is unavailable, the server returns HTTP 503 before reading the lease.
@@ -61,19 +48,19 @@ flowchart TD
   E --> F["Review workspace"]
   E -->|Consent and budget approval| G["Interpret passages and verify claims"]
   G -->|Accepted interpretations and coverage warnings| F
-  F --> H["Extracted text and Markdown downloads"]
+  F --> H["Lease viewer and one report"]
 ```
 
 - The [analysis pipeline](src/lib/analysis/pipeline/run-analysis.ts) checks limits and prepares the document. `pdf-parse` extracts text by page. Pasted text and [samples](public/sample-leases/) use one synthetic page. The browser uses `pdf-lib` for preview metadata.
 - [Rules](src/lib/analysis/rules.ts) identify lease terms. [Scoring](src/lib/analysis/scoring.ts) assigns review priority. [State checks](src/lib/legal-reference/state-law-review.ts) use the selected state and current reference records.
-- [Optional interpretation](src/lib/analysis/interpret-lease.ts) uses a separate model pass to check draft interpretations. The server checks cited passages and figures, retries gaps within limits and drops unsupported claims. If no interpretations pass, the rule-based report remains available.
+- [AI interpretation](src/lib/analysis/interpret-lease.ts) uses the built-in warnings as context. An independent pass verifies the explanations and identifies rewrites of the same issue. The server checks cited passages and figures, retries gaps within limits and drops unsupported claims. If no interpretations pass, the rule-based report remains available.
 - [The workspace](src/components/beforeyousign/lease-report.tsx) uses [a shared review model](src/lib/review.ts) for all modes. The [evidence resolver](src/lib/evidence/resolve-verified-evidence.ts) checks the ID, page, quote and offsets against the extracted text and any supplied evidence index. A conflicting citation cannot trigger a highlight.
 
 See the [pattern-extraction audit](docs/POLICYINSIGHT_EXTRACTION_AUDIT.md) and [hybrid analysis decision](docs/adr/0001-hybrid-ai-with-deterministic-grounding.md) for historical context.
 
 ### API contract
 
-Send `POST /api/analyze` with the two-letter rental-property `stateCode`. Omit `allowAi` for rule-only analysis. Only send an affirmative value after the renter opts in.
+Send `POST /api/analyze` with `stateCode` set to `TX` for Texas checks or `US` for a general review. Existing non-Texas state codes also receive a general review. The UI requests AI when configured after the user confirms. Omit `allowAi` for built-in checks alone.
 
 | Content type | Lease fields | Optional consent |
 | --- | --- | --- |
@@ -85,7 +72,7 @@ The default response is JSON. With `Accept: application/x-ndjson`, the server ca
 ## Known limitations
 
 - **Extraction.** For image-only scans, use optical character recognition (OCR) before upload. Check the original PDF if extraction is incomplete. Highlights point into extracted text and cannot verify the original page layout.
-- **Coverage.** Rules and AI can miss terms. A missing amount is unknown. The app tracks statewide references for deposits, late fees, repairs, landlord entry, lockouts and utility shutoffs across all 50 states. A topic may have only a documented scope limit. City rules fall outside the review.
+- **Coverage.** Rules and AI can miss terms. A missing amount is unknown. Only selected Texas laws are checked. The [archived state research](https://github.com/ChimdumebiNebolisa/BeforeYouSign/blob/9a768449d262dd5545438cf30f12fd37b9dc927d/src/lib/legal-reference/state-law-records.ts) is excluded from runtime and freshness checks. Expired rules stop producing findings without disabling AI.
 - **[Input limits](src/lib/analysis/limits.ts).** PDFs must be at most 100 pages and 4 MiB. Extracted or pasted text can contain up to 120,000 characters. JSON bodies have a 512 KiB limit.
 - **Timeouts.** The [browser](src/components/beforeyousign/landing-client.tsx) waits up to 55 seconds for rule-only analysis or 285 seconds for an AI request. The route declares a 300-second maximum. Each provider call has a separate [timeout](src/lib/analysis/openai-report.ts) of at most 105 seconds.
 - **Shared request limits.** The app allows five attempts per client per ten minutes and 30 per hour globally. Up to four reviews can run at once, with one per client.

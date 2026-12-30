@@ -1,6 +1,6 @@
 # Public AI release
 
-Public review requires no account. A renter opts in before the app sends extracted text to OpenAI. The server publishes interpretations with exact citations after a second model pass checks their meaning. Rules supply separate money, deadline and review-priority checks.
+Public review requires no account. The renter confirms the review after seeing the OpenAI disclosure. The server publishes interpretations with exact citations after a second model pass checks their meaning. Rules supply separate money, deadline and review-priority checks.
 
 ## Prepare staging and production
 
@@ -26,10 +26,10 @@ Preserve the ledger across deployments and key rotation. Review the approved rat
 
 ## Verify and promote
 
-- Require a clean Node 24 install, production audit, lint, type checking, coverage, deterministic evaluation, production build, browser QA, and 300 current state-topic entries. Follow [the source verification checklist](../LEGAL_SOURCE_REVIEW.md).
-- Verify limits in staging with concurrent requests across two workers. Check month rollover, timeout, lease recovery, provider failure, and Postgres unavailability. Verify extraction warnings in the UI and both downloads.
+- Require a clean Node 24 install, production audit, lint, type checking, coverage, deterministic evaluation, production build, browser QA, and current sources for all six Texas topics. Follow [the source verification checklist](../LEGAL_SOURCE_REVIEW.md).
+- Verify limits in staging with concurrent requests across two workers. Check month rollover, timeout, lease recovery, provider failure, and Postgres unavailability. Verify extraction warnings in the UI and the report download.
 - Run `npm run evaluate:model` using the shared `OPENAI_API_KEY` and `BYS_EVAL_ADMISSION_DATABASE_URL` for the staging database. The evaluation charges its reservations to that staging ledger. Check amended terms and follow the [public lease checklist](../evaluation/reviews/lease-interpretation.md). Record the intake, disclosure, extraction warning, and downloads with Narrator and Edge and with NVDA and Chrome in an interactive test session.
 - Deploy the patched version with AI disabled. Record the production deployment ID as a rollback target and verify a signed-out rule-based review.
-- Deploy with `BYS_AI_ENABLED=1` after sign-off. Enable the existing ledger with `UPDATE bys_admission.ai_budget SET enabled = true WHERE singleton;`. Verify a signed-out synthetic review with opt-in, a cited interpretation and a reservation for every provider call.
+- Deploy with `BYS_AI_ENABLED=1` after sign-off. Enable the existing ledger with `UPDATE bys_admission.ai_budget SET enabled = true WHERE singleton;`. Verify a signed-out synthetic review with the processing notice, a cited interpretation and a reservation for every provider call.
 
 To pause provider calls, run `UPDATE bys_admission.ai_budget SET enabled = false WHERE singleton;` in production. Verify a signed-out rule-based review. Roll back to the recorded patched deployment if the full review path fails. Preserve the monthly ledger.

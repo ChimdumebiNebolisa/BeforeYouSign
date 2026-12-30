@@ -3,7 +3,6 @@ import { isIP } from "node:net";
 import postgres, { type Sql } from "postgres";
 
 import { ANALYSIS_LIMITS, createAnalysisProblem, type AnalysisProblem } from "@/lib/analysis/limits";
-import { stateLawReadyForPublicLaunch } from "@/lib/legal-reference/state-law-review";
 
 const LEASE_MS = 300_000;
 const PRODUCTION_AI_RESERVATION_LIMIT = 23_000_000;
@@ -34,7 +33,6 @@ export function usesSharedAdmission(): boolean {
 
 export function aiReviewConfigured(): boolean {
   return usesSharedAdmission() && process.env.BYS_AI_ENABLED === "1" &&
-    (process.env.VERCEL_ENV !== "production" || stateLawReadyForPublicLaunch()) &&
     Boolean(process.env.OPENAI_API_KEY?.trim() && process.env.BYS_ADMISSION_DATABASE_URL?.trim() &&
       process.env.BYS_ADMISSION_HMAC_KEY);
 }
