@@ -58,7 +58,7 @@ async function run() {
   const reportBody = await page.locator("body").innerText();
   note("Report explains the repayment trigger", /pay back all/i.test(reportBody));
   note("Costs, dates and lease questions are present", await page.locator("#costs, #dates, #ask").count() === 3);
-  await page.getByText("State sources and coverage").click();
+  await page.getByText("See all lease details").click();
   note("Texas renter check in report", await page.getByRole("heading", { name: "Texas renter check" }).isVisible());
   note("Single report download", await page.getByRole("button", { name: "Download full report" }).isVisible());
   checkBanned(reportBody, "report");

@@ -5,7 +5,6 @@ import Image from "next/image";
 import { BookOpen, Plus } from "lucide-react";
 import { ReportDownloadButton } from "./report-download-button";
 import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
-import { getStateName } from "@/lib/jurisdiction/states";
 import { extractionWarning } from "@/lib/public-copy";
 
 export function ReviewHeader({ receipt, onNewReview, onViewText }: {
@@ -37,25 +36,17 @@ export function ReviewHeader({ receipt, onNewReview, onViewText }: {
           <Image unoptimized loading="eager" src="/images/before-you-sign-logo.png" alt="BeforeYouSign" width={1024} height={409}
             className="absolute top-1/2 left-1/2 w-[122%] max-w-none -translate-1/2" />
         </div>
-        <div className="order-last flex min-w-0 basis-full items-center gap-2 min-[900px]:order-none min-[900px]:flex-1 min-[900px]:border-l min-[900px]:border-border min-[900px]:pl-5">
-          <div className="min-w-0 flex-1">
-            <h1 id="completed-review-heading" ref={heading} tabIndex={-1}
-              aria-label={["Your lease review", warning].filter(Boolean).join(". ")}
-              aria-describedby="review-file" className="truncate text-sm font-semibold focus:outline-none">
-              <span id="review-file" title={fileName}>{fileName}</span>
-            </h1>
-            <p className="text-xs leading-5 text-muted-foreground">
-              {getStateName(stateCode)}{pages ? " · " + pages + (pages === 1 ? " page" : " pages") : ""}
-              {" · "}{report?.review ? "AI-assisted" : receipt.aiEvidence?.length ? "AI-selected excerpts" : "Built-in checks"}
-            </p>
-          </div>
+        <h1 id="completed-review-heading" ref={heading} tabIndex={-1}
+          aria-label={["Your lease review", warning].filter(Boolean).join(". ")}
+          aria-describedby="review-file" className="sr-only">
+          <span id="review-file">{fileName}</span>
+        </h1>
+        <div className="flex items-center gap-1 sm:gap-2">
           {onViewText && pages ? (
-            <button id="review-source-trigger" aria-label="View lease text" className={button + " hover:bg-secondary"} onClick={onViewText}>
-              <BookOpen size={17} aria-hidden /> <span>Lease text</span>
+            <button id="review-source-trigger" aria-label="View lease text" title="View lease text" className={button + " min-w-11 hover:bg-secondary"} onClick={onViewText}>
+              <BookOpen size={17} aria-hidden /> <span className="hidden sm:inline">Lease text</span>
             </button>
           ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {report && <ReportDownloadButton {...common} report={report}
             deterministicRiskBand={receipt.deterministicRiskBand} deterministicRiskReasons={receipt.deterministicRiskReasons} />}
           <button type="button" title="New review" aria-label="New review" onClick={onNewReview}

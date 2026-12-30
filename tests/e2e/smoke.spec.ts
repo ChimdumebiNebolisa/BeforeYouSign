@@ -71,9 +71,13 @@ test.describe("landing smoke", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Try a sample" }).click();
     await expect(page.getByRole("heading", { name: "Your lease review" })).toBeFocused();
-    await expect(page.getByText(/pay back all/)).toBeVisible();
+    await expect(page.locator("#concerns").getByText(/pay back all/)).toBeVisible();
     await expect(page.locator("#costs")).toContainText("$1,250");
-    await expect(page.locator("#dates")).toContainText("60 days");
+    const rows = page.locator("#costs dl > div");
+    await expect(rows.filter({ hasText: "Lease start" })).toContainText("July 1, 2027");
+    await expect(rows.filter({ hasText: "Lease end" })).toContainText("June 30, 2028");
+    await expect(page.locator("#costs")).toContainText("60 days");
+    await expect(page.locator("header")).not.toContainText("AI-assisted");
     await expect(page.getByRole("heading", { name: "Ask about your lease" })).toBeVisible();
     expect(requests).toBe(0);
     await page.getByRole("button", { name: "New review" }).click();

@@ -12,6 +12,7 @@ const leaseText = [
   "Monthly rent is $1,250, due on the 1st of each month. The security deposit is $1,250.",
   "The tenant receives a discount of $75 per month. If the tenant pays late even once, all discounts previously given become immediately due.",
   "This lease renews automatically for another year unless the tenant gives written notice of non-renewal at least 60 days before the term ends.",
+  "An overnight guest may stay three nights free each month. Each additional night costs $25.",
   "Tenant pays for electricity and internet. The landlord pays for water.",
 ].join("\n");
 
