@@ -116,7 +116,7 @@ export function shortWarning(item: ReviewItem) {
   if (law === "repairs" && /all repairs.*whatever the cause/i.test(quote)) return "You pay for repairs regardless of cause.";
   if (law === "utility_shutoffs" && /any amount.*unpaid/i.test(quote)) return "Unpaid bills risk utility shutoff.";
   const days = quote.match(/within (\d+) days after surrender/i);
-  if (law === "security_deposits" && days) return "Deposit refunds take up to " + days[1] + " days.";
+  if (law === "security_deposits" && days) return "Deposit refunds take up to " + days[1] + " days after you move out.";
   if (item.id.startsWith("repayment-") && /late even once/i.test(quote) && /ends the lease early/i.test(quote)) {
     const example = item.impact.match(/owe (\$[\d,.]+)\.$/);
     return "Pay late once or leave early and you pay back all past discounts" +
