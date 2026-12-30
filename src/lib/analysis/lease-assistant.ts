@@ -1,3 +1,4 @@
+import type { GroundingSummary } from "./pipeline/types";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { OPENAI_ANALYSIS_MODEL, requestStructured } from "./openai-report";
 import { reserveAiReview } from "./shared-admission";
@@ -9,7 +10,7 @@ export function objectSchema(properties: Record<string, unknown>) {
 }
 
 export async function askModel(name: string, properties: Record<string, unknown>, instructions: string,
-  data: unknown, signal: AbortSignal, maxTokens = 900) {
+  data: unknown, signal: AbortSignal, maxTokens = 900, usage?: GroundingSummary["usage"]) {
   const request = {
     model: OPENAI_ANALYSIS_MODEL, reasoning: { effort: "none" }, service_tier: "default", store: false,
     max_output_tokens: maxTokens,
@@ -17,7 +18,7 @@ export async function askModel(name: string, properties: Record<string, unknown>
     input: JSON.stringify(data),
     text: { format: { type: "json_schema", name, strict: true, schema: objectSchema(properties) } },
   };
-  const result = await requestStructured({ apiKey: process.env.OPENAI_API_KEY!, reserve: reserveAiReview, signal }, request);
+  const result = await requestStructured({ apiKey: process.env.OPENAI_API_KEY!, reserve: reserveAiReview, signal, usage }, request);
   if (!result.ok || !result.rawCandidate || typeof result.rawCandidate !== "object") return null;
   return result.rawCandidate as Record<string, unknown>;
 }

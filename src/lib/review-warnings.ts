@@ -3,7 +3,7 @@ import { getStateGuidanceStatus } from "@/lib/jurisdiction/states";
 import { extractionWarning } from "@/lib/public-copy";
 
 type ReviewStatus = Pick<AnalysisSuccessResponse, "report" | "stateCode"> &
-  Partial<Pick<AnalysisSuccessResponse, "document" | "reportError" | "mode" | "aiStatus" |
+  Partial<Pick<AnalysisSuccessResponse, "document" | "groundingSummary" | "reportError" | "mode" | "aiStatus" |
     "stateGuidance" | "stateLawCoverage" | "stateLawFindings">>;
 
 export function reviewWarnings(receipt: ReviewStatus, unavailable: boolean) {
@@ -11,7 +11,9 @@ export function reviewWarnings(receipt: ReviewStatus, unavailable: boolean) {
   const warnings = [extractionWarning(receipt.document?.extraction), receipt.reportError];
   if (receipt.mode === "ai_partial" || aiStatus === "partial" || report?.review?.incompletePages.length) {
     const pages = report?.review?.incompletePages;
-    warnings.push("Partial AI review. " +
+    const gaps = receipt.groundingSummary?.coverage?.filter(c => c.status === "unresolved");
+    warnings.push(gaps?.length ? "We couldn’t verify " + gaps.map(g => g.name + " (page " + g.page + ")").join(", ") + ". Check the original wording." :
+      "Partial AI review. " +
       (pages?.length ? "We couldn’t verify everything on " + (pages.length === 1 ? "page " : "pages ") + pages.join(", ") + ". " : "") +
       "Check the original lease.");
   } else if (aiStatus && aiStatus !== "interpreted" && aiStatus !== "excerpts_selected") {

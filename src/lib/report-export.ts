@@ -19,7 +19,7 @@ export type ReviewExportInput = {
   brief?: LeaseBrief;
   extraction?: DocumentExtraction;
   texasRenterFindings: TexasRenterFinding[];
-} & Partial<Pick<AnalysisSuccessResponse, "aiEvidence" | "extractedPages" | "evidenceIndex" |
+} & Partial<Pick<AnalysisSuccessResponse, "aiEvidence" | "groundingSummary" | "extractedPages" | "evidenceIndex" |
   "stateLawFindings" | "stateLawCoverage" | "fileName" | "mode" | "aiStatus" | "reportError" |
   "deterministicRiskBand" | "deterministicRiskReasons" | "stateCode" | "stateGuidance">>;
 

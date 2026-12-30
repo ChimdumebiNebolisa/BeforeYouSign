@@ -74,7 +74,7 @@ function factImpact(label: string) {
 }
 
 type ReviewInput = Pick<AnalysisSuccessResponse, "report" | "extractedPages" | "evidenceIndex" |
-  "aiEvidence" | "stateLawFindings" | "stateLawCoverage" | "texasRenterFindings" | "stateCode">;
+  "aiEvidence" | "groundingSummary" | "stateLawFindings" | "stateLawCoverage" | "texasRenterFindings" | "stateCode">;
 
 // Verifier links can be absent. Within a single source, match a specific
 // consequence in both explanations, never a shared subject such as "rent".
@@ -281,8 +281,37 @@ export function buildReview(input: ReviewInput) {
       hiddenFacts.add(row);
     }
   }
+  // Keep explicit commitments stable across rewrites. The full passage remains
+  // available for separately verified exceptions and other consequences.
+  const required: ReviewItem[] = [];
+  for (const [id, entry] of Object.entries(input.evidenceIndex ?? {})) {
+    const text = entry.quote.replace(/\s+/g, " ");
+    function add(title: string, meaning: string, priority = 3) {
+      if (required.some(r => r.meaning === meaning && samePassage(r.refs[0], entry))) return;
+      const refs = verified([{ ...entry, evidenceId: id, supportStatus: "grounded" }]);
+      if (refs.length) required.push({ id: "required-" + id + "-" + title, title, meaning, refs, priority,
+        origin: "Pattern scan", impact: "", category: "Responsibilities" });
+    }
+    const renewal = text.match(/\blease renews automatically for successive (\d+)-month terms unless either party gives written notice of non-renewal at least (\d+) days before the current term ends\./i);
+    if (renewal) add("Automatic renewal", "Without " + renewal[2] + " days’ written notice, it renews for " + renewal[1] + " months." +
+      (/may change the rent for a renewal term/i.test(text) ? " Rent may change." : ""), 4);
+    const policy = text.match(/tenant (?:will|must) maintain renter.s insurance with at least (\$[\d,]+(?:\.\d\d)?) in liability coverage for the full term and provide proof on request\./i);
+    if (policy) add("Insurance", "Keep proof of at least " + policy[1] + " liability coverage.");
+    if (/Payments are applied first to fees[^.]*then to rent\./i.test(text)) add("Payment order", "Fees get paid before rent.");
+    if (/Tenant waives any right to an itemized list of deductions\./i.test(text)) add("Deposit deductions", "You give up a list of deductions.");
+    if (/Tenant must provide a forwarding address in writing\./i.test(text)) add("Move-out address", "Send a written forwarding address.");
+    if (/Tenant may not be present during an inspection unless Landlord agrees\./i.test(text)) add("Inspections", "You need permission to attend inspections.");
+    if (/Landlord may deliver any notice by email.*notice is effective when sent\./i.test(text)) add("Email notices", "Landlord emails count when sent.");
+    if (/If an addendum conflicts.*term most favorable to Landlord controls\./i.test(text)) add("Disputed terms", "Addendum conflicts favor your landlord.");
+    if (/Tenant waives all duties of Landlord and all remedies of Tenant under Subchapter B/i.test(text))
+      add("Repair rights", "You give up repair protections.");
+    const reading = input.groundingSummary?.coverage?.find(c => c.id === id && c.status === "built_in")?.reading;
+    if (reading) add("Built-in check", reading, 2);
+  }
+  terms.push(...required);
   const interpretations: ReviewItem[] = [];
   const builtIn = [...alerts, ...terms.filter(item => item.priority >= 3 && !item.unavailable)];
+
   const edited = new Set<ReviewItem>();
   report?.review?.clauses.forEach((clause, i) => {
     const refs = verified(clause.evidence);
@@ -290,17 +319,34 @@ export function buildReview(input: ReviewInput) {
     const complete = refs.length > 0 && refs.length === clause.evidence.length;
     if (complete && clause.priority === "routine") return;
     const anchored = complete ? builtIn.filter(item => item.refs.some(ref => samePassage(ref, refs[0]))) : [];
-    const original = anchored.find(item => item.id === clause.warningId) ??
+    // Never suppress a new penalty just because a verifier linked the same paragraph.
+    const content = clause.title + " " + clause.meaning;
+    const amounts = content.match(/\$[\d,]+(?:\.\d+)?/g) ?? [];
+    const extraCost = amounts.some(a => ![...anchored, ...facts].some(item =>
+      item.refs.some(r => refs.some(ref => samePassage(r, ref))) &&
+      [item.meaning, item.fact?.value].join(" ").replace(/\.00\b/g, "").includes(a.replace(/\.00\b/g, ""))));
+    const repeat = !extraCost && !/evict|penalt|(?:pay|owe) double|court order|liquidated damages/i.test(content) && anchored.some(item => {
+      switch (item.title) {
+        case "Automatic renewal": return /renew/i.test(content);
+        case "Insurance": return /insurance|liability coverage/i.test(content);
+        case "Deposit deductions": return /itemi[sz]|deduction|cleaning/i.test(content);
+        case "Payment order": return /appl(?:y|ied)|before rent/i.test(content);
+        case "Disputed terms": return /addend/i.test(content);
+        case "Email notices": return /e-?mail/i.test(content);
+        case "Inspections": return /inspection/i.test(content);
+        case "Repair rights": return /repairs?|remedies/i.test(content);
+        case "Rent increases": return /portal|posted changes|change.*(?:rent|terms)|rent.*change/i.test(content);
+        case "Overnight guest charge": return /guests?|per night/i.test(content);
+        case "Lockouts": return /remove.*door|lock.*out/i.test(content);
+        default: return false;
+      }
+    });
+    const original = extraCost || /penalt|(?:pay|owe) double|liquidated damages/i.test(content) ? undefined : anchored.find(item => item.id === clause.warningId) ??
       anchored.find(item => consequences.some(pattern => pattern.test(clause.meaning) &&
         pattern.test(item.meaning + " " + item.impact)));
     if (original) {
-      // Keep sourced legal context and verified amounts. A longer paraphrase
-      // can also repeat nearby warnings from the same paragraph.
-      if (original.law || original.fact || original.uncertain || original.id.startsWith("repayment-")) return;
-      // Preserve additional restrictions (such as exclusion from an inspection)
-      // when they accompany the same warning in a verified explanation.
-      const extra = /\b(?:during an inspection|tenant (?:group|organization)|continued occupancy)\b/i.test(clause.meaning);
-      if (!edited.has(original) && (extra || clause.meaning.length <= original.meaning.length + original.impact.length + 1)) {
+      if (original.law || original.fact || original.uncertain || /^(?:required|repayment)-/.test(original.id)) return;
+      if (!edited.has(original) && clause.meaning.length <= original.meaning.length + original.impact.length + 1) {
         original.meaning = clause.meaning;
         original.impact = "";
         original.origin = "AI interpretation and " + original.origin;
@@ -316,13 +362,13 @@ export function buildReview(input: ReviewInput) {
     const exact = complete && refs.length === 1 && matches[0].length === 1 && matches[0][0].refs.length === 1 &&
       span(matches[0][0].refs[0]) === span(refs[0]) ? matches[0][0] : undefined;
     // A model paraphrase cannot replace the more specific, verified conflict.
-    if (complete && ((conflict && conflict.priority === 5 && /\b(?:rent|due date)\b/i.test(clause.title) &&
+    if (complete && !extraCost && ((conflict && conflict.priority === 5 && /\b(?:rent|due date)\b/i.test(clause.title) &&
       !/repay|discount|concession|penalt|late (?:rent|payment|fee|charge)/i.test(clause.title) && refs.every(r => conflict.refs.some(a => samePassage(a, r)))) ||
       (pets.length && /\bpets?\b/i.test(clause.title) && refs.every(r => pets[0].refs.some(a => samePassage(a, r)))))) return;
     if (complete) {
       const sameTitle = (item: ReviewItem) => item.title.toLowerCase() === clause.title.toLowerCase() &&
         refs.every(r => item.refs.some(a => samePassage(a, r)));
-      if (alerts.some(sameTitle) || terms.some(item => item.priority >= 3 && sameTitle(item))) return;
+      if (!extraCost && (alerts.some(sameTitle) || terms.some(item => item.priority >= 3 && sameTitle(item)))) return;
       if (interpretations.some(item => sameTitle(item) && item.meaning === clause.meaning &&
         item.impact === clause.impact && item.question === clause.question && item.priority >= (clause.priority === "high" ? 4 : 2))) return;
     }
@@ -334,7 +380,7 @@ export function buildReview(input: ReviewInput) {
       impact: clause.impact, question: clause.question, origin: exact ? "AI interpretation and pattern scan" : "AI interpretation",
       refs: union(refs, exact?.refs ?? []), fact: exact?.fact, combined: !!exact,
       uncertain: exact?.uncertain, unavailable: !complete,
-      priority: Math.max(exact?.priority ?? 0, clause.priority === "high" ? 4 : clause.priority === "medium" ? 2 : 0),
+      priority: repeat ? 2 : Math.max(exact?.priority ?? 0, clause.priority === "high" ? 4 : clause.priority === "medium" ? 2 : 0),
     });
   });
   input.aiEvidence?.forEach((ref, index) => {

@@ -91,6 +91,27 @@ describe("lease follow-ups", () => {
     expect(data.answer).toMatch(/\$90.*\$150/);
     expect(data.refs[0].quote).toContain("$30.00");
   });
+  it("calculates a repayment from the lease even if both model answers get the math wrong", async () => {
+    const text = "Tenant receives a move-in concession of $65.00 per month. If Tenant pays late even once or ends the Lease early, all concessions previously given become immediately due.";
+    const token = signedLease(JSON.stringify([[1, text]]), "US");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "You owe $123.", refs: [1], laws: [] });
+    const result = await question({ token, pages: [{ page: 1, text }], question: "I got four months of discounts. If I pay late how much do I repay?" });
+    const data = await result.json();
+    expect(data.answer).toMatch(/65.*4 months.*260/);
+    expect(data.refs.map((r: { quote: string }) => r.quote).join(" ")).toMatch(/pays late even once/);
+  });
+  it("rechecks a shorter stay against the guest threshold in a follow-up", async () => {
+    const text = "A guest who stays more than 3 nights in any calendar month is an unauthorized occupant, and Tenant will pay $20.00 per night.";
+    const token = signedLease(JSON.stringify([[1, text]]), "US");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "Pay $40.", refs: [1], laws: [] });
+    const result = await question({ token, pages: [{ page: 1, text }], history: [["What does a guest cost for 7 nights?", "$140"]],
+      question: "What if she only stays two nights?" });
+    expect((await result.json()).answer).toContain("wouldn’t apply");
+  });
+  it("rejects an invented amount even when both models agree", async () => {
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "You owe $875.", refs: [1], laws: [] });
+    expect((await (await question()).json()).answer).not.toContain("$875");
+  });
   it("drops unsupported answers and absent source IDs", async () => {
     for (const refs of [[999], [1]]) {
       respond({ kind: "answer", answer: "You pay $999.", refs, laws: [] });

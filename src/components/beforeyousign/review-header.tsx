@@ -24,7 +24,7 @@ export function ReviewHeader({ receipt, onNewReview, onViewText }: {
   const warning = extractionWarning(extraction);
   const common = {
     fileName, stateCode, stateGuidance, stateLawFindings, stateLawCoverage,
-    questions: [], brief: receipt.brief, aiEvidence: receipt.aiEvidence, mode: receipt.mode, aiStatus: receipt.aiStatus, reportError: receipt.reportError,
+    questions: [], groundingSummary: receipt.groundingSummary, brief: receipt.brief, aiEvidence: receipt.aiEvidence, mode: receipt.mode, aiStatus: receipt.aiStatus, reportError: receipt.reportError,
     extractedPages: receipt.extractedPages ?? [], evidenceIndex: receipt.evidenceIndex,
     texasRenterFindings: receipt.texasRenterFindings ?? [], extraction,
   };
