@@ -48,7 +48,9 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
       <div id="review-analysis" className="mx-auto max-w-3xl bg-card px-5 py-7 [overflow-wrap:anywhere] sm:my-6 sm:rounded-3xl sm:border sm:border-border sm:p-10">
         {warnings.length > 0 && <div role="status" className="mb-5 space-y-1 rounded-xl bg-warning-surface p-4 text-sm leading-relaxed text-warning">
           {partial && <h2 className="text-lg font-bold">We couldn’t read the entire lease</h2>}
-          {warnings.map((warning, i) => <p key={i}>{warning}</p>)}
+          {warnings.map((warning, i) => <p key={i}>{warning.startsWith("Partial AI review.") && report?.review?.incompletePages.length
+            ? "Partial AI review. Double-check " + (report.review.incompletePages.length === 1 ? "page " : "pages ") + report.review.incompletePages.join(", ") + "."
+            : warning}</p>)}
           {(partial || !report) && <button className="min-h-11 font-bold underline" onClick={onReplace}>Upload a clearer PDF or paste the full lease</button>}
         </div>}
         {report ? (

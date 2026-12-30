@@ -210,8 +210,8 @@ export function buildReview(input: ReviewInput) {
       if (cutoff) {
         conflict.refs = union(conflict.refs, cutoff.refs);
         hiddenFacts.add(cutoff);
-        explanation.push("Late after " + cutoff.fact!.value + " or due by the " +
-          dates.filter(date => !cutoff.fact!.value.endsWith(" " + date)).join(" or ") + "? The deadlines disagree.");
+        explanation.push("Rent deadline unclear. Late after " + cutoff.fact!.value + " or due by the " +
+          dates.filter(date => !cutoff.fact!.value.endsWith(" " + date)).join(" or ") + "?");
       } else {
         explanation.push("Rent deadlines disagree. Due on the " + dates.join(" or the ") + "?");
       }

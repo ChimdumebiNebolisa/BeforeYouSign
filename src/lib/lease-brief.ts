@@ -41,8 +41,8 @@ export function quickCosts(model: Review) {
       note = "";
     }
     if (label === "Overnight guest charge" && note) {
-      label = note.replace(/^If a guest stays more than (\d+) nights in a calendar month$/, "Guest stays over $1 nights/month");
-      note = "All nights or just extras? Unclear.";
+      label = note.replace(/^If a guest stays more than (\d+) nights in a calendar month$/, "Guest over $1 nights/month");
+      note = "Which nights count is unclear.";
     }
     if (note.startsWith("Another part says some pets")) {
       label = "Pets (terms disagree)";
@@ -54,7 +54,9 @@ export function quickCosts(model: Review) {
     .sort((a, b) => Number(a.title === "Lease end") - Number(b.title === "Lease end"));
   const milestones = deadlines.filter(i =>
     (i.title === "Rent due" && i.fact?.condition !== "The due dates disagree.") ||
-    (/^(Renewal notice|Move-out notice|Termination notice)$/.test(i.title) && !model.priority.includes(i)));
+    (/^(Renewal notice|Move-out notice|Termination notice)$/.test(i.title) && !model.priority.includes(i) &&
+      !(i.title === "Renewal notice" && model.priority.length > 3 &&
+        model.priority.some(r => /renew/i.test(r.title) && shortWarning(r)?.includes(i.fact!.value)))));
   for (const item of [...dates, ...milestones]) {
     rows.push({ ...item, label: item.title, value: item.fact!.value, note: item.fact!.condition ?? "" });
   }
@@ -67,9 +69,10 @@ export function rentConflict(model: Review) {
 
 function category(item: ReviewItem) {
   const title = item.title;
-  if (/lockout|belongings|utility|utilities|doors|entry|inspection|access|remaining rent/i.test(title)) return "Your home";
+  if (item.law?.topic === "early_exit") return "Moving out";
+  if (/lockout|belongings|utility|utilities|doors|entry|inspection|access|remaining rent|locks/i.test(title)) return "Your home";
   if (/assistance|children|family|discriminat|animal|pet\b|guest/i.test(title)) return "Who can stay";
-  if (/dispute|eviction|complaint|reporting|legal|court|trial|rights|appeal|mistakes|liability/i.test(title)) return "Disputes";
+  if (/dispute|eviction|complaint|reporting|legal|court|trial|rights|appeal|mistakes/i.test(title)) return "Disputes";
   if (/renew|move.out|notice|leaving|terminat|ending|exit|deposit/i.test(title)) return "Moving out";
   if (/repair|maintenance|damage|insurance|rent|money|discount|charge|payment|fee|cost/i.test(title)) return "Your costs";
   return "Other risks";
@@ -81,33 +84,39 @@ export function shortWarning(item: ReviewItem) {
   const quote = item.refs.map(r => r.quote).join(" ").replace(/\s+/g, " ");
   const law = item.law?.topic;
   const age = quote.match(/no child under (?:the age of )?(\d+) may reside/i);
-  if (law === "families" && age) return "No kids under " + age[1] + ".";
-  if (law === "assistance_animals" && /(?:fee|rent)/i.test(quote)) return "One clause charges for assistance animals.";
+  if (law === "families" && age) return "No children under " + age[1] + ".";
+  if (law === "assistance_animals" && /(?:fee|rent)/i.test(quote)) return "One section charges for assistance animals.";
   if (law === "lockouts" && /breaches any provision/i.test(quote)) {
-    return "Break any rule and your landlord may lock you out" +
+    return "Break any rule and your landlord claims they can lock you out" +
       (/remove exterior doors/i.test(quote) ? " and remove doors" : "") + (/without further notice/i.test(quote) ? " without further notice." : ".");
   }
   if (law === "personal_property" && /seize and sell/i.test(quote)) {
-    return "They can seize and sell belongings" + (/medical equipment/i.test(quote) ? ", even medical equipment" : "") + ".";
+    return "They could also sell your belongings" + (/medical equipment/i.test(quote) ? ", even medical equipment" : "") + ".";
   }
   if (law === "early_exit" && /any reason/i.test(quote) && /military/i.test(quote) && /family violence/i.test(quote))
     return "No early exit, even for family violence or military orders.";
-  if (law === "repairs" && /all repairs.*whatever the cause/i.test(quote)) return "You pay for repairs regardless of fault.";
-  if (law === "utility_shutoffs" && /any amount.*unpaid/i.test(quote)) return "Any unpaid balance could cut off utilities.";
+  if (law === "repairs" && /all repairs.*whatever the cause/i.test(quote)) return "You cover repairs regardless of cause.";
+  if (law === "utility_shutoffs" && /any amount.*unpaid/i.test(quote)) return "Unpaid bills risk utility shutoff.";
   const days = quote.match(/within (\d+) days after surrender/i);
   if (law === "security_deposits" && days) return "Deposit refunds take up to " + days[1] + " days.";
   if (item.id.startsWith("repayment-") && /late even once/i.test(quote) && /ends the lease early/i.test(quote)) {
     const example = item.impact.match(/owe (\$[\d,.]+)\.$/);
-    return "Pay late once or leave early and repay every discount" +
+    return "Pay late once or leave early and you owe every past discount" +
       (example ? " (" + example[1] + " after six months)." : " immediately.");
   }
   if (item.fact && item.title === "Deposit refund notice" && /forfeit.*entire deposit/i.test(quote))
     return "Give " + item.fact.value + "’ " + (/written notice/i.test(quote) ? "written " : "") + "notice or lose your deposit.";
-  if (item.fact && item.title === "Notice to vacate") return "You get " + item.fact.value + "’ notice to leave.";
+  if (item.fact && item.title === "Notice to vacate") return "Just " + item.fact.value + "’ notice to leave.";
   if (item.id.startsWith("interpretation-")) {
+    if (/deposit/i.test(item.title) && /does not state when|no (?:due date|deadline)/i.test(item.meaning) &&
+        !/forfeit|refund|deduction/i.test(item.meaning))
+      return "Deposit due date unclear.";
+    if (/utilit/i.test(item.title) && /tenant will pay for electricity, gas, internet and water/i.test(quote) &&
+        /any amount.*unpaid.*disconnect/i.test(quote))
+      return "You cover electricity, gas, internet and water. Unpaid bills risk utility shutoff.";
     const policy = quote.match(/insurance with at least (\$[\d,]+) in liability coverage/i);
     if (policy && /insurance/i.test(item.title) && /provide proof on request/i.test(quote))
-      return "Keep proof of " + policy[1] + " in liability insurance.";
+      return "Keep proof of " + policy[1] + " liability coverage.";
     if (/payment/i.test(item.title) && /payments are applied first to fees.*then to rent/i.test(quote) &&
         !/method|24 hours/i.test(item.meaning))
       return "Fees get paid before rent.";
@@ -116,17 +125,18 @@ export function shortWarning(item: ReviewItem) {
       return "You give up a breakdown of deductions.";
     const renewal = quote.match(/renews automatically for successive (\d+)-month terms unless either party gives written notice.*?(\d+) days before/i);
     if (renewal && /renew/i.test(item.title))
-      return "Give " + renewal[2] + " days’ written notice or renew for " + renewal[1] + " months." +
-        (/may change the rent for a renewal/i.test(quote) ? " Rent may change." : "");
+      return "Without " + renewal[2] + " days’ written notice, you renew for " + renewal[1] + " months." +
+        (/may change the rent for a renewal/i.test(quote) ? " Rent may change." : "") +
+        (/continued occupancy is acceptance/i.test(quote) ? " Staying means accepting posted changes." : "");
   }
   if (item.id.startsWith("term-")) {
     switch (item.title) {
-      case "Entry without warning": return "Your landlord can enter unannounced." +
+      case "Entry without warning": return "They can enter unannounced." +
         (/may not be present during an inspection unless/i.test(quote) ? " You need permission to attend inspections." : "");
-      case "All remaining rent at once": return "Remaining rent could come due immediately.";
-      case "Rent increases": return /continued occupancy is acceptance/i.test(quote) ? "Stay and you accept changes, even rent hikes." : undefined;
-      case "Your notice needs a signature": return /certified mail/i.test(quote) ? "Use certified mail. Your landlord must sign." : undefined;
-      case "Paying for the landlord’s mistakes": return "You cover damage your landlord causes.";
+      case "All remaining rent at once": return "You could owe all remaining rent immediately.";
+      case "Rent increases": return /continued occupancy is acceptance/i.test(quote) ? "Staying means accepting changes, even rent hikes." : "Rent can rise mid-lease.";
+      case "Your notice needs a signature": return /certified mail/i.test(quote) ? "Your notices need certified mail and your landlord’s signature." : undefined;
+      case "Paying for the landlord’s mistakes": return "You cover harm your landlord causes.";
       case "Your landlord’s legal bills": return /whether or not|regardless of/i.test(quote) ? "You pay their lawyer even if you win." : undefined;
       case "Challenging an eviction": return /trial by jury/i.test(quote) ? "No jury trial or eviction appeal." : "You give up eviction appeals.";
       case "Reporting problems":
@@ -136,29 +146,38 @@ export function shortWarning(item: ReviewItem) {
   }
 }
 
+// The model can group new findings. It must not replace a known trigger, amount
+// or deadline with a paraphrase that cites the right passage but loses a condition.
+export function needsExplanation(item: ReviewItem, model: Review) {
+  if (item.id.startsWith("repayment-")) return false;
+  return model.priority.length <= 3 || !shortWarning(item);
+}
+
 // Keep a source for each consequence, even when two share the same sentence.
 export function topicsFor(model: Review, brief?: LeaseBrief) {
   const remaining = new Map(risks(model).map(item => [item.id, item]));
   const groups = new Map<string, { title: string; lines: Set<string>; items: ReviewItem[] }>();
   function add(title: string, text: string, items: ReviewItem[]) {
     const group = groups.get(title) ?? { title, lines: new Set<string>(), items: [] as ReviewItem[] };
-    group.lines.add(cleanMoney(text));
+    for (const line of cleanMoney(text).split(/(?<=\.) (?=[A-Z])/)) group.lines.add(line);
     group.items.push(...items);
     groups.set(title, group);
     for (const item of items) remaining.delete(item.id);
   }
+  const dense = model.priority.length > 3;
+  function original(item: ReviewItem) {
+    add(dense ? category(item) : item.title, shortWarning(item) ?? [item.meaning, item.impact].filter(Boolean).join(" "), [item]);
+  }
+  for (const item of remaining.values()) {
+    if (!needsExplanation(item, model)) original(item);
+  }
   for (const topic of brief?.topics ?? []) {
     if (!topic.ids.length || new Set(topic.ids).size !== topic.ids.length || !topic.ids.every(id => remaining.has(id))) continue;
     const items = topic.ids.map(id => remaining.get(id)!);
-    const lines = items.map(shortWarning);
-    const compact = lines.every(Boolean) ? [...new Set(lines)].join(" ") : "";
-    add(topic.title, compact && topic.text.split(/\s+/).length > 22 && compact.length < topic.text.length ? compact : topic.text, items);
+    const bucket = category(items[0]);
+    add(dense && items.every(i => category(i) === bucket) ? bucket : topic.title, topic.text, items);
   }
-  for (const item of remaining.values()) {
-    const bucket = category(item);
-    const title = model.priority.length <= 3 ? item.title : bucket;
-    add(title, shortWarning(item) ?? [item.meaning, item.impact].filter(Boolean).join(" "), [item]);
-  }
+  for (const item of remaining.values()) original(item);
   return [...groups.values()].map(({ title, items, lines }) => ({ title, items, text: [...lines].join(" ") }))
     .sort((a, b) => Math.max(...b.items.map(i => i.priority)) - Math.max(...a.items.map(i => i.priority)));
 }

@@ -1,4 +1,4 @@
-import { quickCosts, risks, shortWarning, type LeaseBrief } from "@/lib/lease-brief";
+import { needsExplanation, quickCosts, risks, shortWarning, type LeaseBrief } from "@/lib/lease-brief";
 import { buildReview } from "@/lib/review";
 import type { AnalysisSuccessResponse } from "./pipeline/types";
 import { aiReviewConfigured } from "./shared-admission";
@@ -6,7 +6,7 @@ import { askModel, numbers, objectSchema, signedLease, str } from "./lease-assis
 import { containsBannedWording } from "./model-safety";
 
 const write = `You're texting a friend who uploaded a lease. They will spend a minute on it.
-Group the numbered risks under 4-6 very short headings. Use only as many groups as needed. No "Other terms".
+Only explain the numbered findings. The app already shows the other risks in alreadyShown. Keep each heading very short. No "Other terms".
 The screen fits about 100 words split across all topics. Each topic gets one line (12-20 words). Use the same subject for related actions. Avoid "it" and "they" if unclear. Merge repeated findings.
 Example tone: "Pay late once and you owe every past discount ($300 after six months)." Never use example facts.
 Name each serious consequence and trigger. Preserve deadlines, key exceptions and repayment examples. Prefer "you" and everyday words.
@@ -17,7 +17,7 @@ const check = `Verify the draft using the numbered passages. Return the shortest
 Your entire explanation must fit on a phone. Each topic gets 1 short heading and one line, aim for 16 words.
 Explain what happens to "you". Combine related consequences. Use everyday verbs. Avoid legal jargon and semicolons.
 No topic should exceed 24 words. Do NOT expand with background from the passages. They are for checking facts only. Correct misleading wording.
-Do not repeat costs, deadlines or conflicts already in the table. Do keep each distinct serious risk, triggers, exceptions and calculations. Keep medical equipment, restrictions on children, assistance animals and exceptions for safety or military service explicit if present.
+Do not repeat alreadyShown, costs, deadlines or conflicts already in the table. Do keep each distinct serious risk, triggers, exceptions and calculations. Keep medical equipment, restrictions on children, assistance animals and exceptions for safety or military service explicit if present.
 Put each finding number exactly once in the risks array of the topic that explains it. Omit unverifiable numbers so the source warning returns.
 Describe the lease without deciding what is lawful. No citations in the prose.`;
 
@@ -35,12 +35,14 @@ export async function finishReview(receipt: AnalysisSuccessResponse, parent: Abo
   receipt.askToken = signedLease(JSON.stringify(receipt.extractedPages.map(p => [p.page, p.text])), receipt.stateCode);
   if (!receipt.report?.review) return;
   const model = buildReview(receipt);
-  const items = risks(model);
+  const all = risks(model);
+  const items = all.filter(i => needsExplanation(i, model));
   if (!items.length || items.length > 100) return;
   const signal = AbortSignal.any([parent, AbortSignal.timeout(30_000)]);
-  const findings = items.map((i, n) => [n + 1, i.title, shortWarning(i) ?? [i.meaning, i.impact].join(" ")]);
+  const findings = items.map((i, n) => [n + 1, i.title, i.meaning, i.impact]);
   const passages = items.map((i, n) => [n + 1, i.refs.map(r => r.quote)]);
-  const data = { findings, table: quickCosts(model).map(i => [i.label, i.value, i.note]), conflict: model.summary };
+  const data = { findings, alreadyShown: all.filter(i => !items.includes(i)).map(i => shortWarning(i) ?? i.meaning),
+    table: quickCosts(model).map(i => [i.label, i.value, i.note]), conflict: model.summary };
   const draft = await askModel("renter_summary", {
     topics: { type: "array", items: objectSchema({ title: str, text: str, risks: numbers }) },
     suggestions: { type: "array", items: str },
