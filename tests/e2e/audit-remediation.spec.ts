@@ -251,7 +251,15 @@ test.describe("audit remediation", () => {
   });
 
   test("shows every verified risk, keeps built-in costs and returns to the active source by keyboard", async ({ page }) => {
-    await page.route("**/api/analyze", route => route.fulfill({ json: interpretedResponse(true) }));
+    const reading = "Give written notice 30 days before moving out.";
+    const response = interpretedResponse(true);
+    await page.route("**/api/analyze", route => route.fulfill({ json: {
+      ...response,
+      groundingSummary: { materialClaims: 3, groundedClaims: 2, droppedClaims: 0, coverage: [
+        { id: "page-1-notice", name: "Moving out", page: 1, status: "built_in", reading, required: [], missing: [] },
+        { id: "page-1-rent", name: "Rent payments", page: 1, status: "built_in", reading: "Rent is due on the first.", required: [], missing: [] },
+      ] },
+    } }));
     await page.setViewportSize({ width: 390, height: 844 });
     await openCompletedReview(page);
     await expect(page.getByText(/Partial AI review/)).toBeVisible();
@@ -259,7 +267,11 @@ test.describe("audit remediation", () => {
     await expect(page.locator("#costs")).toContainText("$1,250");
     const warning = finding(page, "Written notices");
     await expect(warning.getByText(/Report issues/)).toBeVisible();
+    await showFindings(page);
+    await expect(page.locator("#review-analysis > details")).not.toContainText(reading);
+    await expect(page.getByText("Rent is due on the first.")).toBeVisible();
     await warning.locator("summary").press("Enter");
+    await expect(warning.getByText(reading)).toBeVisible();
     const trigger = warning.getByRole("button").first();
     await trigger.press("Enter");
     await expectPassage(page, MAINTENANCE_QUOTE);

@@ -36,6 +36,7 @@ function Evidence({ item, onOpen, items = [item], compact = false }: { compact?:
         {item.law ? "Lease wording and sources" : "Show me where"}
       </summary>}
       <div className="space-y-2 rounded-xl bg-secondary px-4 py-3">
+        {items.filter(i => i.id.startsWith("reading-") && compact).map(i => <p key={i.id}>{i.meaning}</p>)}
         {item.refs.map((ref, index) => (
           <blockquote key={index} className="leading-relaxed">
             <q>{ref.quote}</q>{" "}
@@ -71,6 +72,14 @@ export function Overview({ model, onOpen, limited, brief }: {
   model: Model; onOpen: OpenSource; limited: boolean; brief?: LeaseBrief;
 }) {
   const groups = topicsFor(model, brief);
+  // Keep a fallback explanation with the source it explains, once per passage.
+  const other = model.other.filter(item => {
+    if (!item.id.startsWith("reading-")) return true;
+    const topic = groups.find(g => g.items.some(i => i.refs.some(r => samePassage(r, item.refs[0]))));
+    if (!topic) return true;
+    topic.items.push(item);
+    return false;
+  });
   const conflict = rentConflict(model);
   const rows = quickCosts(model);
   const subtotal = moveInSubtotal(model.costs);
@@ -120,7 +129,7 @@ export function Overview({ model, onOpen, limited, brief }: {
           })}
         </ul>
       </section>}
-      <OtherFindings model={model} rows={rows} onOpen={onOpen} />
+      <OtherFindings model={{ ...model, other }} rows={rows} onOpen={onOpen} />
     </>
   );
 }

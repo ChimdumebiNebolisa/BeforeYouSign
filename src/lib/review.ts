@@ -320,8 +320,14 @@ export function buildReview(input: ReviewInput) {
     if (/If an addendum conflicts.*term most favorable to Landlord controls\./i.test(text)) add("Disputed terms", "Addendum conflicts favor your landlord.");
     if (/Tenant waives all duties of Landlord and all remedies of Tenant under Subchapter B/i.test(text))
       add("Repair rights", "You give up repair protections.");
-    const reading = input.groundingSummary?.coverage?.find(c => c.id === id && c.status === "built_in")?.reading;
-    if (reading) add("Built-in check", reading, 2);
+    const fallback = input.groundingSummary?.coverage?.find(c => c.id === id && c.status === "built_in");
+    if (fallback?.reading) {
+      const refs = verified([{ ...entry, evidenceId: id, supportStatus: "grounded" }]);
+      if (refs.length) required.push({
+        id: "reading-" + id, title: /^passage \d+$/.test(fallback.name) ? "Page " + entry.page : fallback.name,
+        category: "Other", meaning: fallback.reading, impact: "", priority: 2, origin: "Pattern scan", refs,
+      });
+    }
   }
   terms.push(...required);
   const interpretations: ReviewItem[] = [];
