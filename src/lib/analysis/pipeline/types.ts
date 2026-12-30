@@ -17,13 +17,16 @@ export type AiReviewStatus =
 
 export type ReviewGap = {
   passage: number;
-  reason: "omitted" | "source_check" | "unverified" | "missing_figure" | "unavailable";
+  reason: "omitted" | "source_check" | "unverified" | "missing_figure" | "missing_condition" | "unavailable";
 };
 
 export type GroundingSummary = {
   materialClaims: number;
   groundedClaims: number;
   droppedClaims: number;
+  usage?: { calls: number; measured: number; input: number; output: number; cached: number };
+  coverage?: { id: string; page: number; name: string; required: string[]; missing: string[];
+    status: "ignored" | "verified" | "built_in" | "unresolved"; reading?: string }[];
   recovery?: { grouped: ReviewGap[]; isolated: ReviewGap[]; unresolved: ReviewGap[] };
 };
 

@@ -24,6 +24,7 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
   const [open, setOpen] = useState(false);
   const origin = useRef(0);
   const warnings = reviewWarnings(receipt, model.unavailable);
+  const coverage = receipt.groundingSummary?.coverage;
   const partial = extractionWarning(receipt.document?.extraction);
 
   function openSource(target: ReviewSelection | null) {
@@ -58,7 +59,9 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
             <Overview model={model} brief={receipt.brief} onOpen={openSource} limited={warnings.length > 0} />
             <details className="mt-4 border-y border-border py-2">
               <summary className="cursor-pointer py-3 font-bold text-primary">See all lease details</summary>
-              {report.review && <p className="text-sm">AI reviewed {report.review.reviewed} of {report.review.total} passages.</p>}
+              {coverage ? <p className="text-sm">
+                AI verified {coverage.filter(c => c.status === "verified").length} passages. Built-in checks covered {coverage.filter(c => c.status === "built_in").length} more.
+              </p> : report.review && <p className="text-sm">AI reviewed {report.review.reviewed} of {report.review.total} passages.</p>}
               <OtherFindings model={model} onOpen={openSource} />
               {receipt.stateCode === "TX" && <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />}
             </details>

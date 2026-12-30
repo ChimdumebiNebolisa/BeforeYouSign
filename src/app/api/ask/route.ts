@@ -1,3 +1,4 @@
+import { nonContractText } from "@/lib/analysis/review-requirements";
 import { randomUUID } from "node:crypto";
 import { ANALYSIS_LIMITS } from "@/lib/analysis/limits";
 import { askModel, matchesLease, numbers, str } from "@/lib/analysis/lease-assistant";
@@ -102,7 +103,7 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   const passages = ranked.map(({ chunk, i, score }) => ({
     chunk, i, rank: score + ((ranked[i - 1]?.score ?? 0) + (ranked[i + 1]?.score ?? 0)) / 4,
   })).sort((a, b) => b.rank - a.rank).filter(({ chunk }) => {
-    if (chunk.text.length > left) return false;
+    if (nonContractText(chunk.text) || chunk.text.length > left) return false;
     left -= chunk.text.length;
     return true;
   }).sort((a, b) => a.i - b.i);
@@ -137,16 +138,22 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   });
   // A per-night charge after a threshold can mean all nights or just the excess.
   // Calculate only a single stay from a cited clause with no explicit counting rule.
+  const guestFollowUp = /^(?:what (?:about|if)|and if|how about)/i.test(question.trim()) &&
+    /guest|stay|nights?/i.test(history.at(-1)?.[0] ?? "");
   const stays = [...question.matchAll(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten) nights?\b/gi)];
   const guestFees = model.costs.filter(i => i.title === "Overnight guest charge");
   if (result.kind === "answer" && stays.length === 1 && guestFees.length === 1 &&
-      /\b(cost|charge|pay|fee|how much)\b/i.test(question) && !/\b(already|previous|another|additional|extra|split|different months)\b/i.test(question)) {
+      (/\b(cost|charge|pay|fee|how much)\b/i.test(question) || guestFollowUp) && !/\b(already|previous|another|additional|extra|split|different months)\b/i.test(question)) {
     const guest = guestFees[0];
     const stay = stays[0][1].toLowerCase();
     const nights = Number(stay) || "zero one two three four five six seven eight nine ten".split(" ").indexOf(stay);
     const limit = Number(guest.fact?.condition?.match(/more than (\d+) nights/i)?.[1]);
     const cents = Math.round(100 * Number(guest.fact?.value.split(" ")[0].replace(/[$,]/g, "")));
     const cited = refs.some(r => guest.refs.some(g => r?.page === g.page && r?.quote.includes(g.quote)));
+    if (cited && nights > 0 && nights <= limit && guestFollowUp && /no other|only|just/i.test(question)) {
+      return reply({ answer: "If that’s the whole stay this month, " + nights + (nights === 1 ? " night is" : " nights are") +
+        " within the " + limit + "-night limit. The guest fee wouldn’t apply.", refs, notes });
+    }
     if (cited && nights > limit && nights <= 31 && Number.isSafeInteger(cents * nights) && cents > 0 &&
         !/\b(?:(?:additional|excess|every|all|each extra) nights?|starting (?:on|with)|beginning (?:on|with)|nights? (?:after|beyond|over|in excess)|entire stay|retroactively)\b/i.test(refs.map(r => r?.quote).join(" "))) {
       const total = (days: number) => "$" + (days * cents / 100).toLocaleString("en-US");
@@ -157,13 +164,40 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
       return reply({ answer, refs, notes });
     }
   }
+  const months = [...question.matchAll(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) months?\b/gi)];
+  const discounts = model.costs.filter(item => item.title === "Monthly rent discount");
+  const payback = model.priority.find(item => item.id.startsWith("repayment-"));
+  if (result.kind === "answer" && payback && discounts.length === 1 && months.length === 1 &&
+    /discount|concession/i.test(question) && /pay back|repay|owe/i.test(question) &&
+    /late|early/i.test(question) && !/total rent|including|except|already|partial/i.test(question) &&
+    payback.refs.some(r => /pays late even once or ends the lease early, all concessions previously given become immediately due/i.test(r.quote))) {
+    const duration = months[0][1].toLowerCase();
+    const count = Number(duration) || "zero one two three four five six seven eight nine ten eleven twelve".split(" ").indexOf(duration);
+    const value = discounts[0].fact!.value;
+    const cents = Math.round(100 * Number(value.replace(/[$,]/g, "")));
+    if (count > 0 && cents > 0 && Number.isSafeInteger(count * cents)) {
+      return reply({ answer: "If you got " + cleanMoney(value) + " off for " + count + (count === 1 ? " month" : " months") +
+        ", you’d owe $" + (count * cents / 100).toLocaleString("en-US") +
+        " back immediately. One late payment or ending the lease early triggers it.", refs: payback.refs, notes });
+    }
+  }
+  const rent = model.overview;
+  if (result.kind === "answer" && rent && /\brent\b/i.test(question) &&
+    /when (?:is|do)|how much|due date|what.s (?:my|the) rent/i.test(question) &&
+    !/pets?|dogs?|cats?|late fee|discounts?|move out|early|increase|raise|renew|utilities/i.test(question)) {
+    return reply({ answer: cleanMoney(rent.meaning), refs: rent.refs, notes });
+  }
   // Never resolve a verified price conflict by quoting just the cheaper term.
   if (pet && result.kind === "answer" && /\b(?:pets?|cats?|dogs?|animals?)\b/i.test(question) &&
     !/\b(?:service|assistance|support)\b/i.test(question) &&
-    (!/\b(?:conflict\w*|contradict\w*|disagree\w*|unclear|inconsistent)\b/i.test(result.answer) ||
-      /\b(?:controls|prevails|wins|takes priority|you (?:must|will) pay)\b/i.test(result.answer))) {
-    return reply({ answer: "The pet terms disagree. " + cleanMoney(pet.meaning),
+    /cost|pay|fee|bring|allowed|have|keep/i.test(question)) {
+    const permission = pet.refs.map(r => r.quote).join(" ").match(/up to (\d+|one|two|three) dogs or cats/i);
+    const terms = cleanMoney(pet.meaning).replace("some pets", permission?.[0] ?? "some pets");
+    return reply({ answer: "The pet terms disagree. " + terms,
       refs: pet.refs, notes });
   }
+  const dollars = (text: string) => (text.match(/\$\s*\d[\d,]*(?:\.\d+)?/g) ?? []).map(a => Number(a.replace(/[$,\s]/g, "")));
+  const citedPrices = new Set(dollars(refs.map(r => r?.quote).join(" ")));
+  if (dollars(result.answer).some(n => !citedPrices.has(n))) return unknown();
   return reply({ answer: result.answer.trim(), message: result.kind === "message", refs, notes });
 }

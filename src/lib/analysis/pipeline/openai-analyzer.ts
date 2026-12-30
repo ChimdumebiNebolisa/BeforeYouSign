@@ -21,7 +21,7 @@ export function createOpenAiAnalyzer(): AnalysisEngine {
       extractedPages: document.pages, evidenceIndex: fallback.evidenceIndex,
       texasRenterFindings: fallback.texasRenterFindings ?? [], stateLawFindings: fallback.stateLawFindings,
     });
-    const warnings = baseline.priority.map(({ id, title, meaning, refs }) => ({
+    const warnings = [...baseline.priority, ...baseline.costs.filter(i => i.uncertain && !baseline.priority.includes(i))].map(({ id, title, meaning, refs }) => ({
       id, title, meaning, refs: registry.chunks.slice(0, catalog.length).flatMap((chunk, index) =>
         refs.some(ref => samePassage(ref, chunk)) ? [index + 1] : []),
     })).filter(item => item.refs.length);

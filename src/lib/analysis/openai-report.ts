@@ -1,3 +1,4 @@
+import type { GroundingSummary } from "./pipeline/types";
 import { interpretationSchema, verificationSchema } from "@/lib/analysis/model-candidate-schema";
 import { buildInterpretationPrompt, type EvidenceCatalogItem, type ReviewTask } from "@/lib/analysis/model-prompt";
 
@@ -62,6 +63,7 @@ type ProviderInput = {
   apiKey: string;
   reserve: (micros: number) => Promise<boolean>;
   signal?: AbortSignal;
+  usage?: GroundingSummary["usage"];
   fetchImpl?: typeof fetch;
 };
 
@@ -85,6 +87,7 @@ export async function requestStructured(input: ProviderInput, request: { max_out
     signal.throwIfAborted();
     if (!(await input.reserve(reservationMicros(Buffer.byteLength(body), request.max_output_tokens)))) return { ok: false, failureStage: "capacity" };
     signal.throwIfAborted();
+    if (input.usage) input.usage.calls++;
     const response = await (input.fetchImpl ?? fetch)("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: {
@@ -98,6 +101,13 @@ export async function requestStructured(input: ProviderInput, request: { max_out
 
     if (!response.ok) return { ok: false, failureStage: "response" };
     const data = await response.json().catch(() => null);
+    const tokens = data?.usage;
+    if (input.usage && Number.isSafeInteger(tokens?.input_tokens) && Number.isSafeInteger(tokens.output_tokens)) {
+      input.usage.measured++;
+      input.usage.input += tokens.input_tokens;
+      input.usage.output += tokens.output_tokens;
+      input.usage.cached += tokens.input_tokens_details?.cached_tokens ?? 0;
+    }
     const outputText = responseOutputText(data);
     if (!outputText.trim()) return { ok: false, failureStage: "response" };
 

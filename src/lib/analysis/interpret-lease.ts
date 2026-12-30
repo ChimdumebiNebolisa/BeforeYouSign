@@ -1,8 +1,9 @@
+import { directReading, nonContractText, requirements } from "./review-requirements";
 import { selectModelEvidence } from "@/lib/analysis/ground-model-claims";
 import { parseCandidates, parseVerification, type Candidate } from "@/lib/analysis/model-candidate-schema";
 import { materialTerms, type EvidenceCatalogItem, type ExistingWarning, type ReviewTask } from "@/lib/analysis/model-prompt";
 import { requestLeaseEvidence } from "@/lib/analysis/openai-report";
-import type { AiReviewStatus, NormalizedDocument, ReviewGap } from "@/lib/analysis/pipeline/types";
+import type { AiReviewStatus, GroundingSummary, NormalizedDocument, ReviewGap } from "@/lib/analysis/pipeline/types";
 import type { ClauseInterpretation, ClauseReview } from "@/lib/analysis/schema";
 import type { EvidenceRegistry } from "@/lib/evidence/types";
 
@@ -34,18 +35,20 @@ const counts: Record<string, number> = {
 function normalizeFigures(text: string) {
   return text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, "$1")
     .replace(/\s+/g, " ").replace(/\$\s+/g, "$").replace(/(\d)\.00\b/g, "$1")
-    .replace(/\b([a-z]+)(?=[ -](?:(?:calendar|business)[ -])?(?:days?|hours?|months?|years?|weeks?|percent)\b)/g,
+    .replace(/\b([a-z]+)(?=[ -](?:(?:calendar|business)[ -])?(?:days?|hours?|months?|nights?|years?|weeks?|percent)\b)/g,
       (word) => Object.hasOwn(counts, word) ? String(counts[word]) : word)
     .replace(/(\d)[ -]*(?:percent\b|%)/g, "$1%")
-    .replace(/(\d)[ -](?:(calendar|business)[ -])?(day|hour|week|month|year)s?\b/g,
+    .replace(/(\d)[ -](?:(calendar|business)[ -])?(day|hour|night|week|month|year)s?\b/g,
       (_, n, kind, unit) => n + " " + (kind ? kind + " " : "") + unit);
 }
 
 // Reject invented figures even if the second review overlooked them.
 function supportedFigures(draft: Candidate, quotes: string[]) {
-  const figures = (s: string) => normalizeFigures(s).match(/\$?\d+(?:\.\d+)?(?:%| (?:calendar |business )?(?:day|hour|month|year|week)\b)?/g) ?? [];
+  const figures = (s: string) => normalizeFigures(s).match(/\$?\d+(?:\.\d+)?(?:%| (?:calendar |business )?(?:day|hour|night|month|year|week)\b)?/g) ?? [];
   const source = new Set(figures(quotes.join(" ")));
   const prose = [draft.title, draft.meaning, draft.impact, draft.question].join(" ");
+  if (/^(?:base|monthly) rent$/i.test(draft.title) && quotes.some(q => /(?:animal|pet) rent/i.test(q)) &&
+    !quotes.some(q => /(?:base|monthly) rent is/i.test(q))) return false;
   // Keep the condition limiting who can be removed from a shared lease.
   if (needsRemovalTrigger(quotes[0]!) && !explainsRemoval(draft.meaning)) return false;
   // Move-out deductions do not establish when the initial deposit is due.
@@ -90,13 +93,17 @@ export async function interpretLease(input: {
   const catalogIds = new Set(catalog.map((item) => item.id));
   const reviewed = new Set<number>();
   const nonTerms = new Set<number>();
+  const usage = { calls: 0, measured: 0, input: 0, output: 0, cached: 0 };
+  const inventory = catalog.map(({ text }) => ({ terms: materialTerms(text), checks: requirements(text) }));
+  const missing = new Map<number, string[]>();
   // A detached list label has no operative wording. Keep the original citation IDs stable.
   catalog.forEach(({ text }, i) => {
-    if (/^(?:[a-z]\.|\d+\s*\/\s*\d+)$/i.test(text.trim())) {
+    if (nonContractText(text)) {
       nonTerms.add(i + 1);
       reviewed.add(i + 1);
     }
   });
+  const context = catalog.map((item, i) => nonTerms.has(i + 1) ? { ...item, text: "" } : item);
   const proposedTerms = new Set<number>();
   const reasons = new Map<number, ReviewGap["reason"]>();
   const gap = (passage: number): ReviewGap => ({ passage, reason: reasons.get(passage) ?? "unavailable" });
@@ -111,7 +118,9 @@ export async function interpretLease(input: {
     if (signal.aborted || atCapacity()) return null;
     const warnings = related(task.targets);
     const result = await requestLeaseEvidence({
-      evidenceCatalog: catalog, task: { ...task, warnings }, apiKey: input.apiKey, signal,
+      usage, evidenceCatalog: context, task: { ...task, warnings, checks: task.targets.map(n => [
+        n, missing.get(n) ?? [...inventory[n - 1]!.checks.map(c => c.name), ...(task.focused ? [gap(n).reason] : [])],
+      ]) }, apiKey: input.apiKey, signal,
       reserve: async (amount) => {
         // Bound the total work of a single unauthenticated request.
         if (reserved + amount > 500_000) return false;
@@ -151,7 +160,7 @@ export async function interpretLease(input: {
       if (nonTerms.has(target)) continue;
       proposedTerms.add(target);
       reasons.set(target, "source_check");
-      if (!d.refs.every(n => catalog[n - 1])) continue;
+      if (!d.refs.every(n => catalog[n - 1] && !nonContractText(catalog[n - 1]!.text))) continue;
       if (!supportedFigures(d, d.refs.map(n => catalog[n - 1]!.text))) continue;
       checked.push({ ...d, refs: [target, ...d.refs.filter(n => n !== target)] });
     }
@@ -169,7 +178,7 @@ export async function interpretLease(input: {
     for (const n of verdict.nonTerms) {
       // A retry cannot erase a rejected provision or an unexplained deadline.
       if (task.targets.includes(n) && !proposedTerms.has(n) && !task.drafts.some(d => d.refs.includes(n)) &&
-        !materialTerms(catalog[n - 1]!.text).length &&
+        !inventory[n - 1]!.terms.length && !inventory[n - 1]!.checks.length &&
         !/\b(?:must|shall|tenant may|landlord may|notice|sublease|deposit|cannot|may not|unless|no termination)\b/i.test(catalog[n - 1]!.text)) {
         nonTerms.add(n);
         reviewed.add(n);
@@ -186,8 +195,14 @@ export async function interpretLease(input: {
         const section = ref.quote.match(/^(?:(?:[Ss]ection|§)\s*(\d+(?:\.\d+)*)\b|(?:[A-Z -]+ )?(\d+(?:\.\d+)*)[.)]\s+(?=[A-Z]))/);
         if (section && !/^Section \d+\. Section \d+ of /i.test(ref.quote)) ref.section = section[1] ?? section[2];
       }
-      for (const n of refs) if (task.targets.includes(n)) reviewed.add(n);
-      if (!clauses.some(c => c.meaning === draft.meaning && c.evidence[0]?.evidenceId === evidence[0]?.evidenceId)) {
+      for (const n of refs) {
+        const { terms, checks } = inventory[n - 1]!;
+        // A secondary source can supply a specific figure or condition across batches.
+        // A context-only reference cannot clear a different passage.
+        if (n === refs[0] || checks.length || terms.some(term =>
+          !inventory[refs[0] - 1]!.terms.some(t => normalizeFigures(term) === normalizeFigures(t)))) reviewed.add(n);
+      }
+      if (!clauses.some(c => c.meaning === draft.meaning && c.evidence.length === ids.length && c.evidence.every(e => ids.includes(e.evidenceId!)))) {
         const routine = evidence.every(ref => /\b(?:quiet hours|smoking|vaping)\b/i.test(ref.quote) &&
           !/\$|penalty|fine\b|evict|terminat|breach|default|charge/i.test(ref.quote));
         const match = verdict.sameIssue.find(m => m.draft === index);
@@ -220,8 +235,9 @@ export async function interpretLease(input: {
     for (const n of reviewed) {
       if (nonTerms.has(n)) continue;
       const source = catalog[n - 1]!;
-      const required = materialTerms(source.text);
-      if (!required.length && !needsRemovalTrigger(source.text)) continue;
+      const { terms: required, checks } = inventory[n - 1]!;
+      missing.delete(n);
+      if (!checks.length && !required.length && !needsRemovalTrigger(source.text)) continue;
       const statements = clauses.filter(c => c.evidence.some(e => e.evidenceId === source.id));
       if (needsRemovalTrigger(source.text) && !statements.some(c => explainsRemoval(c.meaning))) {
         reasons.set(n, "source_check");
@@ -229,7 +245,7 @@ export async function interpretLease(input: {
         continue;
       }
       const covered = new Set(statements.flatMap(c => materialTerms(c.meaning + " " + c.impact)).map(normalizeFigures));
-      const missing = required.some(term => {
+      const absent = required.filter(term => {
         const figure = normalizeFigures(term);
         if (covered.has(figure)) return false;
         // "10 calendar days ... the 10-day period" describes a single clock.
@@ -238,8 +254,11 @@ export async function interpretLease(input: {
         return !context.includes("the " + term.toLowerCase() + " period") ||
           !required.some(other => normalizeFigures(other) === calendar) || !covered.has(calendar);
       });
-      if (missing) {
-        reasons.set(n, "missing_figure");
+      const explained = statements.map(c => c.meaning + " " + c.impact).join(" ");
+      const conditions = checks.filter(c => !c.required.test(explained)).map(c => c.name);
+      if (absent.length || conditions.length) {
+        missing.set(n, [...absent, ...conditions]);
+        reasons.set(n, absent.length ? "missing_figure" : "missing_condition");
         reviewed.delete(n);
       }
     }
@@ -249,7 +268,7 @@ export async function interpretLease(input: {
   // An isolated pass still needs full source checks and independent verification.
   // A failed draft is absent from tasks. Recover from the source inventory instead.
   // Stop on quota denial, cancellation or an outage affecting the entire review.
-  const canRetry = () => !atCapacity() && !signal.aborted && (!failure || reviewed.size > 0);
+  const canRetry = () => !atCapacity() && !signal.aborted && (!failure || clauses.length > 0);
   const gaps = canRetry() ? catalog.flatMap((_, i) => reviewed.has(i + 1) ? [] : [i + 1]).slice(0, 78) : [];
   const grouped = gaps.map(gap);
   const isolated: ReviewGap[] = [];
@@ -277,6 +296,18 @@ export async function interpretLease(input: {
   clauses.sort((a, b) => primary(a).page - primary(b).page ||
     primary(a).startIndex! - primary(b).startIndex! || a.title.localeCompare(b.title));
   const incompletePages = new Set(document.extraction.unreadablePages);
+  const coverage: NonNullable<GroundingSummary["coverage"]> = catalog.map(({ id, page, text }, i) => {
+    const n = i + 1;
+    const { terms, checks } = inventory[i]!;
+    const required = [...terms, ...checks.map(c => c.name)];
+    const name = text.match(/^(?:\d+[.)] |Addendum [A-Z]: )([\w ,&-]{2,55})\n/i)?.[1] ??
+      checks[0]?.name ?? "passage " + n;
+    const reading = clauses.length && !reviewed.has(n) && isolated.some(g => g.passage === n) && !failure && !signal.aborted &&
+      selectModelEvidence({ ids: [id], catalogIds, registry, pages: document.pages }).length ? directReading(text) : undefined;
+    if (reading) reviewed.add(n);
+    return { id, page, name, required, missing: reviewed.has(n) ? [] : missing.get(n) ?? required, reading,
+      status: nonTerms.has(n) ? "ignored" : reading ? "built_in" : reviewed.has(n) ? "verified" : "unresolved" };
+  });
   const unresolved: ReviewGap[] = [];
   catalog.forEach((item, i) => {
     if (reviewed.has(i + 1)) return;
@@ -291,6 +322,7 @@ export async function interpretLease(input: {
     review, failure: signal.aborted ? "network" as const : unresolved.length ? failure : undefined,
     groundingSummary: {
       materialClaims: proposed, groundedClaims: clauses.length, droppedClaims: proposed - clauses.length,
+      usage, coverage,
       recovery: { grouped, isolated, unresolved },
     },
   };

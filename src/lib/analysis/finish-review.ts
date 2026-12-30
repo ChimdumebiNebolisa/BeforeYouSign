@@ -3,6 +3,8 @@ import { buildReview } from "@/lib/review";
 import type { AnalysisSuccessResponse } from "./pipeline/types";
 import { aiReviewConfigured } from "./shared-admission";
 import { askModel, numbers, objectSchema, signedLease, str } from "./lease-assistant";
+import { materialTerms } from "./model-prompt";
+import { requirements } from "./review-requirements";
 import { containsBannedWording } from "./model-safety";
 
 const write = `You're texting a friend who uploaded a lease. They will spend a minute on it.
@@ -46,11 +48,11 @@ export async function finishReview(receipt: AnalysisSuccessResponse, parent: Abo
   const draft = await askModel("renter_summary", {
     topics: { type: "array", items: objectSchema({ title: str, text: str, risks: numbers }) },
     suggestions: { type: "array", items: str },
-  }, write, data, signal, 2300);
+  }, write, data, signal, 2300, receipt.groundingSummary?.usage);
   if (!draft || !Array.isArray(draft.topics)) return;
   const verdict = await askModel("check_summary", {
     topics: { type: "array", items: objectSchema({ title: str, text: str, risks: numbers }) },
-  }, check, { ...data, passages, draft }, signal, 2300);
+  }, check, { ...data, passages, draft }, signal, 2300, receipt.groundingSummary?.usage);
   if (!verdict || !Array.isArray(verdict.topics)) return;
   const used = new Set<number>();
   const brief: LeaseBrief = {
@@ -59,13 +61,24 @@ export async function finishReview(receipt: AnalysisSuccessResponse, parent: Abo
     suggestions: Array.isArray(draft.suggestions) ? draft.suggestions.filter(q => safe(q, 95) && q.endsWith("?")).slice(0, 3) : [],
   };
   for (const t of verdict.topics) {
-    if (!t || !safe(t.text, 760) || !safe(t.title, 70) || !Array.isArray(t.risks)) continue;
+    if (!t || !safe(t.text, 280) || !safe(t.title, 70) || !Array.isArray(t.risks)) continue;
+    if (!t.risks.length || new Set(t.risks).size !== t.risks.length ||
+      t.risks.some((n: number) => !Number.isInteger(n) || !items[n - 1] || used.has(n))) continue;
     const allowed = new Set<number>();
     for (const n of t.risks) {
       if (!Number.isInteger(n) || !findings[n - 1]) continue;
       for (const amount of amounts(JSON.stringify([findings[n - 1], passages[n - 1]]))) allowed.add(amount);
     }
     if (amounts(t.text + " " + t.title).some(a => !allowed.has(a))) continue;
+    const summary = t.title + " " + t.text;
+    const preserved = t.risks.every((n: number) => {
+      const item = items[n - 1];
+      const original = item.meaning + " " + item.impact;
+      return amounts(original).every(a => amounts(summary).includes(a)) &&
+        materialTerms(original).filter(term => !term.startsWith("$")).every(term => summary.includes(term)) &&
+        item.refs.every(r => requirements(r.quote).every(c => !c.required.test(original) || c.required.test(summary)));
+    });
+    if (!preserved) continue;
     const ids = new Set<string>();
     for (const n of t.risks) {
       if (Number.isInteger(n) && items[n - 1] && !used.has(n)) {

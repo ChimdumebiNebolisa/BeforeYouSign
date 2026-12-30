@@ -81,6 +81,7 @@ function category(item: ReviewItem) {
   if (item.law?.topic === "early_exit") return "Moving out";
   if (/lockout|belongings|utility|utilities|doors|entry|inspection|access|remaining rent|locks/i.test(title)) return "Your home";
   if (/assistance|children|family|discriminat|animal|pet\b|guest/i.test(title)) return "Who can stay";
+  if (title === "Repair rights") return "Your costs";
   if (/dispute|eviction|complaint|reporting|legal|court|trial|rights|appeal|mistakes/i.test(title)) return "Disputes";
   if (/renew|move.out|notice|leaving|terminat|ending|exit|deposit/i.test(title)) return "Moving out";
   if (/repair|maintenance|damage|insurance|rent|money|discount|charge|payment|fee|cost|changes/i.test(title)) return "Your costs";
@@ -90,13 +91,14 @@ function category(item: ReviewItem) {
 // Apply short wording only to recognized facts. Unknown risks keep their full
 // explanation, even when that puts the review over its reading budget.
 export function shortWarning(item: ReviewItem) {
+  if (item.id.startsWith("required-")) return item.meaning;
   const quote = item.refs.map(r => r.quote).join(" ").replace(/\s+/g, " ");
   const law = item.law?.topic;
   const age = quote.match(/no child under (?:the age of )?(\d+) may reside/i);
   if (law === "families" && age) return "No children under " + age[1] + ".";
   if (law === "assistance_animals" && /(?:fee|rent)/i.test(quote)) return "One clause charges for assistance animals.";
   if (law === "lockouts" && /breaches any provision/i.test(quote)) {
-    return "Break any rule and your landlord claims they can lock you out" +
+    return "Break any rule and your landlord says they can lock you out" +
       (/remove exterior doors/i.test(quote) ? " and remove doors" : "") + (/without further notice/i.test(quote) ? " without further notice." : ".");
   }
   if (law === "personal_property" && /seize and sell/i.test(quote)) {
@@ -148,7 +150,7 @@ export function shortWarning(item: ReviewItem) {
         (/may not be present during an inspection unless/i.test(quote) ? " You need permission to attend inspections." : "");
       case "All remaining rent at once": return "All remaining rent could be due immediately.";
       case "Rent increases": return /continued occupancy is acceptance/i.test(quote) ? "Staying means accepting posted changes, even rent hikes." : "Rent can rise mid-lease.";
-      case "Your notice needs a signature": return /certified mail/i.test(quote) ? "Your notices need certified mail and your landlord’s signature." : undefined;
+      case "Your notice needs a signature": return /certified mail/i.test(quote) ? "Use certified mail. Your landlord must sign." : undefined;
       case "Paying for the landlord’s mistakes": return "You cover harm your landlord causes.";
       case "Your landlord’s legal bills": return /whether or not|regardless of/i.test(quote) ? "You pay their lawyer even if you win." : undefined;
       case "Challenging an eviction": return /trial by jury/i.test(quote) ? "No jury trial or eviction appeal." : "You give up eviction appeals.";
@@ -162,7 +164,7 @@ export function shortWarning(item: ReviewItem) {
 // The model can group new findings. It must not replace a known trigger, amount
 // or deadline with a paraphrase that cites the right passage but loses a condition.
 export function needsExplanation(item: ReviewItem, model: Review) {
-  if (item.id.startsWith("repayment-")) return false;
+  if (item.id.startsWith("repayment-") || item.id.startsWith("required-")) return false;
   return model.priority.length <= 3 || !shortWarning(item);
 }
 
