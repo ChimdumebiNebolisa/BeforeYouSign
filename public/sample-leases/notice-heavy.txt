@@ -1,4 +1,5 @@
-Initial term: 12 months from the lease start date.
+Sample student apartment lease in Austin, Texas. The term begins August 1, 2026 and ends July 31, 2027.
+Monthly rent is $1,075, due on the 1st day of each month. The security deposit is $900.
 Renewal: Unless either party provides written notice at least 90 days before the end of the initial term, the lease automatically renews on a month-to-month basis on the same terms except rent may be adjusted.
 Rent increases: The landlord may increase rent with not less than 45 days' written notice prior to the effective date of the increase.
 Tenant notice to vacate: Tenant must provide at least 60 days' written notice before the intended move-out date.

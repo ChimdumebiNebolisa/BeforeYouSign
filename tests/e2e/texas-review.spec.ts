@@ -25,7 +25,7 @@ test("detects Texas and allows changes without losing the PDF and puts lockouts 
 
   await submit.click();
   await expect(page.getByRole("heading", { name: "Lockouts", exact: true })).toBeVisible({ timeout: 25_000 });
-  await page.getByText("Lease wording and sources").first().click();
+  await page.locator("#concerns summary").first().click();
   await expect(page.getByRole("link", { name: /92\.0081/ }).first()).toBeVisible();
   await expect(page.getByText("May conflict with law").first()).toBeVisible();
 });

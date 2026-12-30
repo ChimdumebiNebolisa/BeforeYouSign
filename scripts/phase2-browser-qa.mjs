@@ -21,7 +21,7 @@ try {
   await page.getByRole("button", { name: "Review my lease" }).click();
   const warning = page.locator("[data-finding]").filter({ hasText: "Security deposits" }).first();
   await expect(warning).toBeVisible({ timeout: 30000 });
-  await expect(warning).toContainText("May conflict with law");
+  await expect(page.locator("#concerns")).toContainText("May conflict with law");
   await expect(warning).toContainText("30 days");
   await expect(warning).toContainText(/address in writing/i);
   await warning.locator("summary").click();

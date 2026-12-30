@@ -10,7 +10,7 @@ import { isClickableGroundedEvidence, type ClickableGroundedEvidence } from "@/l
 import { resolveVerifiedEvidence } from "@/lib/evidence/resolve-verified-evidence";
 import { getStateGuidanceStatus, getStateName } from "@/lib/jurisdiction/states";
 import { buildReview, factValue, stateEvidence, type ReviewQuestion } from "@/lib/review";
-import { topicsFor, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
+import { topicsFor, quickCosts, cleanMoney, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
 import { reviewWarnings } from "@/lib/review-warnings";
 
 export type ReviewExportInput = {
@@ -63,8 +63,11 @@ function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: E
     }
     lines.push("");
   }
-  if (brief?.intro) lines.push(escapeMd(brief.intro), "");
-  if (model.summary) lines.push(escapeMd(model.summary), "");
+  for (const row of quickCosts(model)) {
+    lines.push("- **" + escapeMd(row.label) + "** " + escapeMd([row.value, row.note].filter(Boolean).join(" · ")));
+  }
+  lines.push("");
+  if (model.overview) lines.push(escapeMd(cleanMoney(model.overview.meaning)), "");
   const subtotal = moveInSubtotal(model.costs);
   if (subtotal) lines.push("Due by move-in for " + subtotal.due.map(i => escapeMd(i.title)).join(" and ") + " · " + subtotal.amount, "");
   for (const group of topicsFor(model, brief)) {

@@ -53,25 +53,18 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
         </div>}
         {report ? (
           <>
-            <Overview model={model} brief={receipt.brief} onOpen={openSource} limited={warnings.length > 0}
-              ask={receipt.askToken ? topic => {
-                setQuestion("About " + topic.toLowerCase() + " — ");
-                const input = document.getElementById("lease-question");
-                input?.focus();
-                input?.scrollIntoView({ block: "center" });
-              } : undefined} />
-            <OtherFindings model={model} onOpen={openSource} />
+            <Overview model={model} brief={receipt.brief} onOpen={openSource} limited={warnings.length > 0} />
+            <details className="mt-4 border-y border-border py-2">
+              <summary className="cursor-pointer py-3 font-bold text-primary">See all lease details</summary>
+              {report.review && <p className="text-sm">AI reviewed {report.review.reviewed} of {report.review.total} passages.</p>}
+              <OtherFindings model={model} onOpen={openSource} />
+              {receipt.stateCode === "TX" && <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />}
+            </details>
           </>
         ) : <p role="alert">We couldn’t prepare a review. Check the lease text or try another copy.</p>}
-        {receipt.stateCode === "TX" && <details className="border-y border-border py-2">
-          <summary className="cursor-pointer py-3 font-bold text-primary">State sources and coverage</summary>
-          <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />
-        </details>}
         {report && <AskLease receipt={receipt} model={model} sample={sample} onOpen={openSource} value={question} setValue={setQuestion} />}
         <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
-          {report?.review && <span>AI reviewed {report.review.reviewed} of {report.review.total} passages. </span>}
-          {receipt.stateCode === "TX" ? "We check selected Texas laws." : "We didn’t check state laws."} We can miss things. This review isn’t legal advice.
-          Save a copy before you close this page.
+          {receipt.stateCode === "TX" ? "Selected Texas laws only." : "We didn’t check state laws."} For education only. Save before closing.
         </p>
       </div>
       <ReviewSource open={open} pages={extractedPages ?? []} fileName={receipt.fileName}

@@ -190,7 +190,7 @@ export function buildReview(input: ReviewInput) {
       const cents = (value: string) => Math.round(Number(value.replace(/[$,]/g, "")) * 100);
       const [low, high] = [...amounts].sort((a, b) => cents(a) - cents(b));
       if (discount && amounts.length === 2 && cents(high) - cents(low) === cents(discount.fact!.value)) {
-        explanation.push("If the " + discount.fact!.value + " discount applies, you’d pay " + low + " a month instead of " + high + ".");
+        explanation.push(high + " drops to " + low + " if the " + discount.fact!.value + " discount applies.");
         rentQuestion = "Is my rent " + low + " after the " + discount.fact!.value + " discount";
         rent.fact.value = low + " with discount";
       } else {
@@ -208,14 +208,14 @@ export function buildReview(input: ReviewInput) {
       if (cutoff) {
         conflict.refs = union(conflict.refs, cutoff.refs);
         hiddenFacts.add(cutoff);
-        explanation.push("One section says rent is late after " + cutoff.fact!.value + ". Another says it’s due on the " +
+        explanation.push("Rent is late after " + cutoff.fact!.value + ", but another section says it’s due by the " +
           dates.filter(date => !cutoff.fact!.value.endsWith(" " + date)).join(" or ") + ".");
       } else {
         explanation.push("One section says rent is due on the " + dates.join(". Another says the ") + ".");
       }
     }
     conflict.meaning = explanation.join(" ");
-    conflict.impact = differentDates ? "Waiting until the later date could cost you a late fee." :
+    conflict.impact = differentDates ? "Confirm the deadline." :
       "Ask your landlord to put the agreed rent in the lease.";
     conflict.question = differentDates
       ? (rent?.uncertain ? rentQuestion + ", and is it" : "Is rent") + " due on the " + dates.join(" or the ") + "?"
@@ -267,7 +267,7 @@ export function buildReview(input: ReviewInput) {
   if (pets.length) {
     const pet = pets[0];
     pet.question = "Will I pay a pet fee or monthly pet rent, or are both free?";
-    pet.meaning = "One section charges " + pets.map(row => row.fact!.value + (row.title === "Pet rent" ? " a month" : " in fees")).join(" and ") +
+    pet.meaning = "One section charges " + pets.map(row => row.fact!.value + (row.title === "Pet rent" ? " a month" : " in fees")).join(" plus ") +
       ". Another allows some pets for free.";
     pet.impact = "";
     pet.priority = 2;

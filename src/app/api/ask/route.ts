@@ -10,6 +10,7 @@ import { runDeterministicAnalysis } from "@/lib/analysis/pipeline/deterministic"
 import { buildRuleOnlyFallbackReport } from "@/lib/analysis/fallback-report";
 import { buildEvidenceIndex } from "@/lib/evidence/index";
 import { buildReview } from "@/lib/review";
+import { cleanMoney } from "@/lib/lease-brief";
 import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
 
 export const runtime = "nodejs";
@@ -24,10 +25,11 @@ const unknown = () => reply({ answer: "I couldn’t find a clear answer in the l
 
 const instructions = `Answer the current renter question only about this rental agreement. Use past turns to resolve follow-ups, never as evidence.
 Use the numbered passages as the only source of lease facts. Consider exceptions, conflicts, addenda and cross references.
-If the question involves a listed conflict, explicitly explain BOTH terms, even when one is in an addendum. Never assume the addendum wins.
+If the question involves a listed conflict, explicitly explain BOTH terms, even when one is in an addendum. Don’t choose a winner even if another clause favors one party.
 If a rule favors the landlord over conflicting terms, cite it too. Do not quote an unqualified price when prices conflict.
 For questions about a landlord's powers, select the relevant supplied Texas notes even when the question doesn't use the word law.
-Give a direct, friendly answer in 1-3 short sentences. Use simple words and "you". Explain what happens in the specific scenario.
+Start with the answer to their specific question. Aim for 30 words. Use plain words, contractions and "you".
+Skip recaps, jargon and advice. Never mention supplied notes or passages in the reply.
 If calculating a cost, show the math. State assumptions. Give both possibilities when a fee's start is unclear.
 Never assume that sending payment means it was received, or that a restriction is lawful.
 refs must include every relevant supporting PASSAGE number, including opposing terms. No citations or URLs in the text.
@@ -128,8 +130,9 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   // Never resolve a verified price conflict by quoting just the cheaper term.
   if (pet && result.kind === "answer" && /\b(?:pets?|cats?|dogs?|animals?)\b/i.test(question) &&
     !/\b(?:service|assistance|support)\b/i.test(question) &&
-    !/\b(?:conflict\w*|contradict\w*|disagree\w*|unclear|inconsistent)\b/i.test(result.answer)) {
-    return reply({ answer: "The pet terms disagree. " + pet.meaning + " Ask which rule applies before you bring a pet.",
+    (!/\b(?:conflict\w*|contradict\w*|disagree\w*|unclear|inconsistent)\b/i.test(result.answer) ||
+      /\b(?:controls|prevails|wins|takes priority|you (?:must|will) pay)\b/i.test(result.answer))) {
+    return reply({ answer: "The pet terms disagree. " + cleanMoney(pet.meaning),
       refs: pet.refs, notes });
   }
   return reply({ answer: result.answer.trim(), message: result.kind === "message", refs, notes });

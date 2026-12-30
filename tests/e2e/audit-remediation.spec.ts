@@ -160,7 +160,7 @@ function finding(page: Page, title: string) {
 }
 
 async function showFindings(page: Page) {
-  await page.getByText(/Other lease details/).click();
+  await page.getByText(/See all lease details/).click();
 }
 
 async function expectPassage(page: Page, quote: string) {
@@ -202,6 +202,7 @@ test.describe("audit remediation", () => {
     await expect(page.locator("#costs")).toContainText("$1,250");
     await expect(page.locator("#dates")).toContainText("30 days");
     await expect(page.locator("#message, [role=tablist]")).toHaveCount(0);
+    expect((await page.locator("#review-analysis").innerText()).split(/\s+/).length).toBeLessThan(150);
     await showFindings(page);
     await expect(page.getByText("Maintenance reporting duty")).toBeVisible();
     await expect(page.getByText("Ask how guest limits are applied")).toHaveCount(0);
@@ -432,7 +433,7 @@ test.describe("audit remediation", () => {
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: "Review my lease" }).click();
     await expect(page.locator("#review-analysis")).toBeVisible();
-    await page.getByText("State sources and coverage").click();
+    await page.getByText("See all lease details").click();
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: /View in lease: Monthly rent/ }).first().click();
     await expectPassage(page, RENT_QUOTE);

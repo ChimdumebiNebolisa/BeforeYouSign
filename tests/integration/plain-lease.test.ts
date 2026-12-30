@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runAnalysisPipeline } from "@/lib/analysis/pipeline/run-analysis";
 import { parseBeforeYouSignReportJson } from "@/lib/analysis/schema";
+import { quickCosts, topicsFor } from "@/lib/lease-brief";
 import { buildReview } from "@/lib/review";
 import { buildChecklistMarkdown } from "@/lib/checklist-export";
 import { buildReportMarkdown } from "@/lib/report-export";
@@ -43,6 +44,14 @@ describe("plain-language review of a multi-clause lease", () => {
     if (!receipt.ok || !receipt.report) throw new Error("Expected a report");
     const { report } = receipt;
     const review = buildReview(receipt);
+    const rows = quickCosts(review);
+    expect(rows.find(row => row.label === "Late fee")?.value).toBe("$115 + $12/day");
+    expect(rows.some(row => row.label === "Daily late charge")).toBe(false);
+    expect(rows.find(row => row.label === "Pets")?.value).toMatch(/40.*350.*free/);
+    const groups = topicsFor(review);
+    expect(groups.map(g => g.text).join(" ")).toMatch(/medical equipment/);
+    expect(groups.flatMap(g => g.items)).toEqual(expect.arrayContaining(
+      review.priority.filter(i => !review.costs.includes(i))));
     const fees = report.moneyAndFees.map(f => [f.label, f.value]);
     expect(fees.filter(([label]) => label === "Monthly rent")).toHaveLength(1);
     expect(fees).toEqual(expect.arrayContaining([

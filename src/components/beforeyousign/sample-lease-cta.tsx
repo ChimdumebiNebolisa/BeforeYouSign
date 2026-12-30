@@ -11,9 +11,9 @@ const SAMPLE_PATH: Record<SampleKey, string> = {
 };
 
 const SAMPLE_LABEL: Record<SampleKey, string> = {
-  standard: "Standard residential lease",
-  "fee-heavy": "Lease with extra charges",
-  "notice-heavy": "Lease with strict renewal terms",
+  standard: "My first apartment",
+  "fee-heavy": "A pet and a parking spot",
+  "notice-heavy": "Moving out after graduation",
 };
 
 export function SampleLeaseCta({
@@ -34,7 +34,7 @@ export function SampleLeaseCta({
         {!embedded ? (
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sample lease</span>
         ) : (
-          <span className="text-sm text-muted-foreground">Choose a sample residential lease to review.</span>
+          <span className="text-sm text-muted-foreground">Pick a situation to try.</span>
         )}
         <select
           className={[
@@ -85,7 +85,7 @@ export function SampleLeaseCta({
           void run();
         }}
       >
-        {isLoading ? "Loading sample…" : "Run Sample Lease"}
+        {isLoading ? "Loading sample…" : "Use this example"}
       </button>
 
       {loadError ? <p className="mt-2 text-sm font-medium text-destructive">{loadError}</p> : null}
