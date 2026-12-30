@@ -97,6 +97,25 @@ describe("AI interpretation and evidence", () => {
     expect(result.report?.review?.incompletePages).toEqual([2]);
   });
 
+  it("rejects a real citation on the wrong subject even when both AI passes agree", async () => {
+    const result = await run(["The security deposit is $700.", "Rent is $900."],
+      ({ drafts }) => drafts ? { accepted: [1, 2], nonTerms: [] } : { clauses: [
+        { ...term, title: "Concession payback", meaning: "You owe past discounts immediately." },
+        { ...term, refs: [2] },
+      ] });
+    expect(result.report?.review?.incompletePages).toEqual([1]);
+    expect(result.report?.review?.clauses.map(c => c.meaning)).toEqual(["Rent is $900."]);
+  });
+  it("runs the complete local check even past the limit for single-passage requests", async () => {
+    const pages = ["Rent is $900.", ...Array(6).fill("Tenant must clean the porch."),
+      "Landlord may amend any term, including rent, at any time by posting the revised Lease on its resident portal. Continued occupancy is acceptance."];
+    const result = await run(pages, ({ drafts, focused }) =>
+      drafts ? { accepted: [1], nonTerms: [] } : { clauses: focused ? [] : [term] });
+    expect(result.groundingSummary?.recovery?.isolated).toHaveLength(6);
+    expect(result.groundingSummary?.coverage?.at(-1)).toMatchObject({ status: "built_in", reading: expect.stringMatching(/rent.*portal.*Staying/) });
+    expect(result.report?.review?.incompletePages).toEqual([2, 3, 4, 5, 6, 7]);
+  });
+
   it("uses the verifier’s match to connect a plain explanation to the original warning", async () => {
     const result = await run(["All rent for the remainder of the term becomes immediately due."], ({ drafts, warnings }) => {
       expect(warnings).toHaveLength(1);

@@ -298,6 +298,10 @@ export function buildReview(input: ReviewInput) {
       (/may change the rent for a renewal term/i.test(text) ? " Rent may change." : ""), 4);
     const policy = text.match(/tenant (?:will|must) maintain renter.s insurance with at least (\$[\d,]+(?:\.\d\d)?) in liability coverage for the full term and provide proof on request\./i);
     if (policy) add("Insurance", "Keep proof of at least " + policy[1] + " liability coverage.");
+    if (/Tenant will pay for electricity, gas, internet and water\./i.test(text))
+      add("Utilities", "You cover electricity, gas, internet and water.");
+    if (/Landlord may amend any term, including rent, at any time by posting the revised Lease on its resident portal\. Continued occupancy is acceptance\./i.test(text))
+      add("Rent changes", "Staying means accepting posted changes, even rent hikes.");
     if (/Payments are applied first to fees[^.]*then to rent\./i.test(text)) add("Payment order", "Fees get paid before rent.");
     if (/Tenant waives any right to an itemized list of deductions\./i.test(text)) add("Deposit deductions", "You give up a list of deductions.");
     if (/Tenant must provide a forwarding address in writing\./i.test(text)) add("Move-out address", "Send a written forwarding address.");
@@ -348,6 +352,9 @@ export function buildReview(input: ReviewInput) {
         case "Repair rights": return /repairs?|remedies/i.test(content);
         case "Rent increases": return /portal|posted changes|change.*(?:rent|terms)|rent.*change/i.test(content);
         case "Overnight guest charge": return /guests?|per night/i.test(content);
+        case "Taking your belongings": return /(?:sell|sale|seize|take).*(?:medical|belongings|property|things|possessions)/i.test(content);
+        case "Utilities": return /shutoff|suspend|disconnect|electricity/i.test(content);
+        case "Rent changes": return /portal|posted changes|change.*(?:rent|terms)|rent.*change/i.test(content);
         case "Lockouts": return /remove.*door|lock.*out/i.test(content);
         default: return false;
       }

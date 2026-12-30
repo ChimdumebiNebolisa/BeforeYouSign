@@ -10,7 +10,7 @@ export function cleanMoney(text: string) {
 
 // Show a fee once when its amount, trigger and source are already in the table.
 function inTable(item: ReviewItem, model: Review) {
-  if (item.id.startsWith("interpretation-") && /late (?:rent|fees?|charges?|payment)/i.test(item.title) &&
+  if (item.id.startsWith("interpretation-") && /late (?:rent|fees?|charges?|payment|and returned payments?)/i.test(item.title) &&
       /late after/i.test(model.conflictNote) && !/discount|repay|concession|method|before rent|grace|cap\b/i.test(item.meaning)) {
     const fees = model.costs.filter(i => ["Daily late charge", "Late fee", "Returned payment fee"].includes(i.title));
     const known = model.overview ? [...fees, model.overview] : fees;
