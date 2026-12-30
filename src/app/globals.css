@@ -351,6 +351,7 @@
 }
 
 .bys-sample-title {
+  padding-inline-end: 4.25rem;
   padding-block-end: 1.5rem;
   font-family: var(--font-headline);
   font-size: 1rem;

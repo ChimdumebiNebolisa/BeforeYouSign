@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runAnalysisPipeline } from "@/lib/analysis/pipeline/run-analysis";
 import { parseBeforeYouSignReportJson } from "@/lib/analysis/schema";
-import { quickCosts, topicsFor } from "@/lib/lease-brief";
+import { quickCosts, rentConflict, topicsFor } from "@/lib/lease-brief";
 import { buildReview } from "@/lib/review";
 import { buildChecklistMarkdown } from "@/lib/checklist-export";
 import { buildReportMarkdown } from "@/lib/report-export";
@@ -47,7 +47,10 @@ describe("plain-language review of a multi-clause lease", () => {
     const rows = quickCosts(review);
     expect(rows.find(row => row.label === "Late fee")?.value).toBe("$115 + $12/day");
     expect(rows.some(row => row.label === "Daily late charge")).toBe(false);
-    expect(rows.find(row => row.label === "Pets")?.value).toMatch(/40.*350.*free/);
+    expect(rows.find(row => row.label === "Monthly rent")?.value).toMatch(/1,375.*1,300.*75/);
+    expect(rentConflict(review)).toMatch(/1st.*5th/);
+    expect(rows.filter(row => row.label.startsWith("Lease ")).map(row => row.label)).toEqual(["Lease start", "Lease end"]);
+    expect(rows.find(row => row.label.startsWith("Pets"))?.value).toMatch(/40.*350.*free/);
     const groups = topicsFor(review);
     expect(groups.map(g => g.text).join(" ")).toMatch(/medical equipment/);
     expect(groups.flatMap(g => g.items)).toEqual(expect.arrayContaining(

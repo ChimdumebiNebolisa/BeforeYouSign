@@ -1,24 +1,25 @@
-import { risks, shortWarning, type LeaseBrief } from "@/lib/lease-brief";
+import { quickCosts, risks, shortWarning, type LeaseBrief } from "@/lib/lease-brief";
 import { buildReview } from "@/lib/review";
 import type { AnalysisSuccessResponse } from "./pipeline/types";
 import { aiReviewConfigured } from "./shared-admission";
 import { askModel, numbers, objectSchema, signedLease, str } from "./lease-assistant";
 import { containsBannedWording } from "./model-safety";
 
-const write = `Explain this lease to a friend reading on a phone. They have one minute.
-Skip the recap. Put each numbered risk in exactly one topic. Combine related consequences and repeated findings in the same sentence.
-Aim for 90 words across ALL topics, usually 4-6 headings of 1-3 words and 12-22 words each. Use fewer if you can.
-Say "you" and "your landlord". Use everyday verbs, contractions and short sentences. Skip filler, jargon, advice and questions.
-Name what triggers each penalty, what happens and any important deadline, exception or example. Keep serious risks even if that takes more words.
-Costs and conflicting terms are already visible. Don’t repeat the table. Describe the lease’s claims without deciding what’s legal.
-suggestions: 3 real questions someone could ask about this lease, 3-5 words each.`;
+const write = `You're texting a friend who uploaded a lease. They will spend a minute on it.
+Group the numbered risks under 4-6 very short headings. Use only as many groups as needed. No "Other terms".
+The screen fits about 100 words split across all topics. Each topic gets one line (12-20 words). Use the same subject for related actions. Avoid "it" and "they" if unclear. Merge repeated findings.
+Example tone: "Pay late once and you owe every past discount ($300 after six months)." Never use example facts.
+Name each serious consequence and trigger. Preserve deadlines, key exceptions and repayment examples. Prefer "you" and everyday words.
+Skip advice, general warnings, citations and any cost or conflict already in the table. No semicolons or legal opinions.
+Assign every risk number to exactly one topic. Include 3 suggested questions of 3-5 words about real scenarios.`;
 
-const check = `Check the draft against the numbered findings and original passages. Keep accurate sentences. Fix errors briefly.
-Keep it readable in a minute. Aim for 90 words TOTAL across 4-6 small groups. Merge duplicates and use a common subject for related actions.
-Keep every distinct serious consequence, including triggers, deadlines, exceptions and calculations. E.g. "Break a rule and your landlord says they can change the locks and take your things."
-Do not repeat the cost table or resolve conflicting terms. Keep restrictions on children, assistance animals and early exit explicit when present.
-Use "give up", "leave", "pay for", "pay back" instead of waive, vacate, indemnity or concession. No lectures or legal conclusions.
-Each topic must cite exactly the finding numbers it explains in risks. Use every number once. Omit a number if unsure so its original warning returns. No citations in prose.`;
+const check = `Verify the draft using the numbered passages. Return the shortest accurate version of each topic.
+Your entire explanation must fit on a phone. Each topic gets 1 short heading and one line, aim for 16 words.
+Explain what happens to "you". Combine related consequences. Use everyday verbs. Avoid legal jargon and semicolons.
+No topic should exceed 24 words. Do NOT expand with background from the passages. They are for checking facts only. Correct misleading wording.
+Do not repeat costs, deadlines or conflicts already in the table. Do keep each distinct serious risk, triggers, exceptions and calculations. Keep medical equipment, restrictions on children, assistance animals and exceptions for safety or military service explicit if present.
+Put each finding number exactly once in the risks array of the topic that explains it. Omit unverifiable numbers so the source warning returns.
+Describe the lease without deciding what is lawful. No citations in the prose.`;
 
 function amounts(text: string) {
   return (text.match(/\$\s*\d[\d,]*(?:\.\d+)?/g) ?? []).map(a => Number(a.replace(/[$,\s]/g, "")));
@@ -39,7 +40,7 @@ export async function finishReview(receipt: AnalysisSuccessResponse, parent: Abo
   const signal = AbortSignal.any([parent, AbortSignal.timeout(30_000)]);
   const findings = items.map((i, n) => [n + 1, i.title, shortWarning(i) ?? [i.meaning, i.impact].join(" ")]);
   const passages = items.map((i, n) => [n + 1, i.refs.map(r => r.quote)]);
-  const data = { findings, costs: model.costs.map(i => [i.title, i.fact?.value, i.uncertain ? i.meaning : ""]), conflict: model.summary };
+  const data = { findings, table: quickCosts(model).map(i => [i.label, i.value, i.note]), conflict: model.summary };
   const draft = await askModel("renter_summary", {
     topics: { type: "array", items: objectSchema({ title: str, text: str, risks: numbers }) },
     suggestions: { type: "array", items: str },

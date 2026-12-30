@@ -1,7 +1,7 @@
 "use client";
 
 import { BookOpen, TriangleAlert } from "lucide-react";
-import { topicsFor, quickCosts, cleanMoney, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
+import { topicsFor, quickCosts, rentConflict, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
 import { factValue, type buildReview, type ReviewItem } from "@/lib/review";
 import type { OpenSource } from "./review-source";
 
@@ -99,6 +99,7 @@ export function Overview({ model, onOpen, limited, brief }: {
   model: Model; onOpen: OpenSource; limited: boolean; brief?: LeaseBrief;
 }) {
   const groups = topicsFor(model, brief);
+  const conflict = rentConflict(model);
   const rows = quickCosts(model);
   const subtotal = moveInSubtotal(model.costs);
   const hasRent = model.costs.some(item => item.title === "Monthly rent");
@@ -120,8 +121,8 @@ export function Overview({ model, onOpen, limited, brief }: {
           </div>)}
         </dl>
         {subtotal && <p className="mt-3 font-bold">Due by move-in for {subtotal.due.map(i => i.title.toLowerCase()).join(" and ")} · {subtotal.amount}</p>}
-        {model.overview && <div className="mt-3 flex items-center gap-1 rounded-xl bg-warning-surface py-3 pl-4 text-warning">
-          <p>{cleanMoney(model.overview.meaning)}</p>
+        {model.overview && conflict && <div className="mt-3 flex items-center gap-1 rounded-xl bg-warning-surface py-3 pl-4 text-warning">
+          <p>{conflict}</p>
           <SourceLink item={model.overview} prefix="conflict" onOpen={onOpen} />
         </div>}
       </section>
@@ -136,12 +137,11 @@ export function Overview({ model, onOpen, limited, brief }: {
             const law = items.find(item => item.law)?.law;
             const refs = [...new Map(items.flatMap(i => i.refs).map(r => [r.evidenceId, r])).values()];
             const item = { ...items[0], title, meaning: text, refs, law };
-            return <li key={item.id} className="relative py-4" data-finding={item.id}>
+            return <li key={item.id} className="relative py-4" data-finding={item.id} aria-description={law ? "May conflict with law" : undefined}>
               <h3 className="flex min-h-7 items-center gap-2 pr-12 font-heading text-lg font-extrabold">
                 {law && <TriangleAlert size={16} className="shrink-0 text-destructive" aria-hidden />}
                 {title}
               </h3>
-              {law && <span className="sr-only">Possible legal conflict</span>}
               <p className="mt-1 leading-relaxed">{text}</p>
               <Evidence item={item} items={items} onOpen={onOpen} compact />
             </li>;
