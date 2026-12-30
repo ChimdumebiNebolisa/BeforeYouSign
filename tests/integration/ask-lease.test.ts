@@ -108,6 +108,13 @@ describe("lease follow-ups", () => {
       question: "What if she only stays two nights?" });
     expect((await result.json()).answer).toContain("wouldn’t apply");
   });
+  it("does not invent a conflict between responsibility for AC and a repair waiver", async () => {
+    const text = "Tenant is responsible for all repairs, including plumbing and air conditioning, whatever the cause. Tenant waives all duties of Landlord and all remedies of Tenant under Subchapter B of Chapter 92 of the Texas Property Code.";
+    const token = signedLease(JSON.stringify([[1, text]]), "US");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "Those terms conflict.", refs: [1], laws: [] });
+    const result = await question({ token, pages: [{ page: 1, text }], question: "Who pays if the AC breaks?" });
+    expect((await result.json()).answer).toMatch(/AC repairs on you.*didn’t cause/);
+  });
   it("rejects an invented amount even when both models agree", async () => {
     for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "You owe $875.", refs: [1], laws: [] });
     expect((await (await question()).json()).answer).not.toContain("$875");

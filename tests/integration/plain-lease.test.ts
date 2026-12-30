@@ -142,6 +142,22 @@ describe("plain-language review of a multi-clause lease", () => {
     expect(topicsFor(model).flatMap(g => g.items)).toContain(repeat);
   });
 
+  it("does not repeat the jury waiver or a pet conflict with a third cross-reference", async () => {
+    const text = lease + "\nTenant waives trial by jury and the right to appeal an eviction judgment.\nIf an addendum conflicts with the body of this Lease, the term most favorable to Landlord controls.";
+    const receipt = await analyze("TX", text);
+    if (!receipt.ok || !receipt.report) throw Error("Expected review");
+    const before = buildReview(receipt);
+    const pets = before.costs.find(c => c.title === "Pet rent")!;
+    const dispute = before.priority.find(c => c.title === "Disputed terms")!;
+    const jury = before.priority.find(c => c.title === "Challenging an eviction")!;
+    const base = { priority: "high" as const, impact: "", question: "" };
+    receipt.report.review = { reviewed: 3, total: 3, incompletePages: [], clauses: [
+      { ...base, title: "Animal charges", meaning: "Some dogs are free but another term charges $350 and $40.", evidence: [...pets.refs, ...dispute.refs] },
+      { ...base, title: "Trial", meaning: "You give up a jury trial.", evidence: jury.refs },
+    ] };
+    expect(buildReview(receipt).priority.map(c => c.title)).toEqual(before.priority.map(c => c.title));
+  });
+
   it("explains serious costs and lost rights separately from legal comparisons", async () => {
     const clauses = [
       "All rent for the remainder of the term becomes immediately due.",

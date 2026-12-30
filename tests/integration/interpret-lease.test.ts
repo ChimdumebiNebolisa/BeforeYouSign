@@ -67,6 +67,18 @@ describe("AI interpretation and evidence", () => {
     expect(result.report?.review?.clauses).toHaveLength(1);
   });
 
+  it("checks every occupancy sentence if the AI repeatedly skips the child restriction", async () => {
+    const guests = "Only Tenant may reside at the Premises. A guest who stays more than 5 nights in any calendar month is an unauthorized occupant, and Tenant will pay $45 per night. No child under the age of 7 may reside at the Premises.";
+    const result = await run([guests, guests + " This restriction ends in June."], ({ drafts }) =>
+      drafts ? { accepted: [1, 2], nonTerms: [] } : { clauses: [1, 2].map(n => ({
+        ...term, refs: [n], title: "Guests", meaning: "Over 5 nights costs $45 per night.",
+      })) });
+    const [known, mixed] = result.groundingSummary!.coverage!;
+    expect(known).toMatchObject({ status: "built_in", reading: expect.stringMatching(/5 nights.*45.*under 7/) });
+    expect(mixed).toMatchObject({ status: "unresolved", missing: ["age restriction"] });
+    expect(result.report?.review?.incompletePages).toEqual([2]);
+  });
+
   it("does not treat a shorter guest limit or invented rent as verified", async () => {
     const result = await run(["Rent is $900.", "A guest over 4 nights costs $18 per night.", "Monthly pet rent is $29."],
       ({ drafts }) => drafts ? { accepted: [1, 2, 3], nonTerms: [] } : { clauses: [
