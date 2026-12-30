@@ -29,7 +29,7 @@ type RequestBodyResult =
   | { ok: true; body: Uint8Array }
   | { ok: false; problem: AnalysisProblem };
 
-async function readRequestBody(request: Request, maxBytes: number): Promise<RequestBodyResult> {
+export async function readRequestBody(request: Request, maxBytes: number): Promise<RequestBodyResult> {
   const contentLength = request.headers.get("content-length");
   const declaredLength = contentLength ? Number(contentLength) : NaN;
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {

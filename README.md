@@ -23,7 +23,7 @@ Open the URL printed by Next.js, usually [http://localhost:3000](http://localhos
 
 Select **Try a sample** to open a fictional report without sending a lease to the provider. For your own lease, upload a PDF or paste the text. Check the Texas selection and read the processing notice before choosing **Review my lease**.
 
-The review starts with rent and costs. Open each concern to see its source. **Add another concern** updates the landlord message. **Download full report** saves the review and current draft as Markdown. Closing or refreshing the page clears the review.
+The report groups related consequences and keeps their evidence one click away. Use **Ask about your lease** to describe a scenario, follow up or request a message draft. **Download full report** saves the review and source appendix without the conversation. Closing or refreshing the page clears the review.
 
 ## Privacy and AI
 
@@ -53,7 +53,7 @@ flowchart TD
 
 - The [analysis pipeline](src/lib/analysis/pipeline/run-analysis.ts) checks limits and prepares the document. `pdf-parse` extracts text by page. Pasted text and [samples](public/sample-leases/) use one synthetic page. The browser uses `pdf-lib` for preview metadata.
 - [Rules](src/lib/analysis/rules.ts) identify lease terms. [Scoring](src/lib/analysis/scoring.ts) assigns review priority. [State checks](src/lib/legal-reference/state-law-review.ts) use the selected state and current reference records.
-- [AI interpretation](src/lib/analysis/interpret-lease.ts) uses the built-in warnings as context. An independent pass verifies the explanations and identifies rewrites of the same issue. The server checks cited passages and figures, retries gaps within limits and drops unsupported claims. If no interpretations pass, the rule-based report remains available.
+- [AI interpretation](src/lib/analysis/interpret-lease.ts) uses the built-in warnings as context. An independent pass verifies the explanations and identifies rewrites of the same issue. A separate [summary step](src/lib/analysis/finish-review.ts) groups verified findings. The app restores risks absent from the checked summary. The server checks cited passages and figures, retries gaps within limits and drops unsupported claims. If no interpretations pass, the rule-based report remains available.
 - [The workspace](src/components/beforeyousign/lease-report.tsx) uses [a shared review model](src/lib/review.ts) for all modes. The [evidence resolver](src/lib/evidence/resolve-verified-evidence.ts) checks the ID, page, quote and offsets against the extracted text and any supplied evidence index. A conflicting citation cannot trigger a highlight.
 
 See the [pattern-extraction audit](docs/POLICYINSIGHT_EXTRACTION_AUDIT.md) and [hybrid analysis decision](docs/adr/0001-hybrid-ai-with-deterministic-grounding.md) for historical context.
@@ -75,11 +75,13 @@ The default response is JSON. With `Accept: application/x-ndjson`, the server ca
 - **Coverage.** Rules and AI can miss terms. A missing amount is unknown. Only selected Texas laws are checked. The [archived state research](https://github.com/ChimdumebiNebolisa/BeforeYouSign/blob/9a768449d262dd5545438cf30f12fd37b9dc927d/src/lib/legal-reference/state-law-records.ts) is excluded from runtime and freshness checks. Expired rules stop producing findings without disabling AI.
 - **[Input limits](src/lib/analysis/limits.ts).** PDFs must be at most 100 pages and 4 MiB. Extracted or pasted text can contain up to 120,000 characters. JSON bodies have a 512 KiB limit.
 - **Timeouts.** The [browser](src/components/beforeyousign/landing-client.tsx) waits up to 55 seconds for rule-only analysis or 285 seconds for an AI request. The route declares a 300-second maximum. Each provider call has a separate [timeout](src/lib/analysis/openai-report.ts) of at most 105 seconds.
-- **Shared request limits.** The app allows five attempts per client per ten minutes and 30 per hour globally. Up to four reviews can run at once, with one per client.
+- **Shared request limits.** The app allows five review attempts and 15 question attempts per client per ten minutes, with 30 total attempts per hour globally. Up to four reviews can run at once, with one per client.
 
 ## Verification
 
 Use synthetic fixtures for testing. The [CI workflow](.github/workflows/ci.yml) lists the complete checks and support-script syntax tests. Routine checks use mocked provider responses or deterministic rules. Leave `BYS_LIVE_MODEL_EVAL` unset.
+
+The [question route](src/app/api/ask/route.ts) accepts a question, up to four previous turns, the reviewed pages, state and a one-hour token tied to the pages and state. It rebuilds passage references on the server. Long leases use a selection of passages. An independent check can withhold unsupported answers. The browser holds the conversation in memory.
 
 ### Local checks
 

@@ -8,9 +8,8 @@ import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
 import { getStateName } from "@/lib/jurisdiction/states";
 import { extractionWarning } from "@/lib/public-copy";
 
-export function ReviewHeader({ receipt, draft, onNewReview, onViewText }: {
+export function ReviewHeader({ receipt, onNewReview, onViewText }: {
   receipt: AnalysisSuccessResponse;
-  draft: string;
   onNewReview: () => void;
   onViewText?: () => void;
 }) {
@@ -26,7 +25,7 @@ export function ReviewHeader({ receipt, draft, onNewReview, onViewText }: {
   const warning = extractionWarning(extraction);
   const common = {
     fileName, stateCode, stateGuidance, stateLawFindings, stateLawCoverage,
-    questions: [], draft, aiEvidence: receipt.aiEvidence, mode: receipt.mode, aiStatus: receipt.aiStatus, reportError: receipt.reportError,
+    questions: [], brief: receipt.brief, aiEvidence: receipt.aiEvidence, mode: receipt.mode, aiStatus: receipt.aiStatus, reportError: receipt.reportError,
     extractedPages: receipt.extractedPages ?? [], evidenceIndex: receipt.evidenceIndex,
     texasRenterFindings: receipt.texasRenterFindings ?? [], extraction,
   };

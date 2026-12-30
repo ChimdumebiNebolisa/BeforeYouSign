@@ -10,7 +10,7 @@ Public review requires no account. The renter confirms the review after seeing t
 4. Apply a Vercel WAF fixed-window rule for `POST /api/analyze`, keyed by source IP, with 10 requests per minute and a 429 response. Keep preview deployments protected.
 5. Require the GitHub Actions `ci` and `legal-freshness` jobs in Vercel Deployment Checks. Use manual promotion until those checks control production aliasing.
 
-The application limits admission to five attempts per client per ten minutes and 30 globally per hour. It allows four concurrent reviews across all instances and one per client. Leases expire after 300 seconds. If shared admission cannot make a decision, the route returns 503 before reading the lease. Postgres stores admission timestamps, request leases, and client HMACs. Admission deletes attempts older than the global window.
+The application limits admission to five review attempts and 15 question attempts per client per ten minutes, sharing 30 requests globally per hour. It allows four concurrent reviews across all instances and one per client. Leases expire after 300 seconds. If shared admission cannot make a decision, the route returns 503 before reading the lease. Postgres stores admission timestamps, request leases, and client HMACs. Admission deletes attempts older than the global window.
 
 ## Initialize and protect the budget
 
@@ -19,6 +19,8 @@ The schema creates a paused budget for the current UTC month. Reapplying it pres
 ```sql
 SELECT enabled, month, reserved_microdollars FROM bys_admission.ai_budget;
 ```
+
+Summary and question calls use the same reservation ledger. Each question can require two calls. Verify that the public question endpoint rejects missing or expired review tokens. Keep lease text and chat out of logs.
 
 The monthly limits are $23 for production and $1 for staging, including evaluations, measured in UTC. Reserve before each call. Budget one input token per serialized request byte plus 4,096 tokens for framing. Use the [model cache-write and output rates](https://developers.openai.com/api/docs/models/gpt-6-luna) with a 10% margin. Reject requests over 240 KiB. Limit output to 8,192 tokens for interpretation and 2,048 for verification. The review stops requesting AI at $0.50 or the deadline. Return partial results with coverage warnings or a rule-based report if no interpretations passed.
 

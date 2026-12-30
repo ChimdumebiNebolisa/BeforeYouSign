@@ -191,7 +191,7 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
   );
 
   if (receipt && !replacing) return (
-    <ReviewWorkspace receipt={receipt}
+    <ReviewWorkspace receipt={receipt} sample={receipt === example}
       onReplace={() => {
         setReplacing(true);
         setEditing(true);

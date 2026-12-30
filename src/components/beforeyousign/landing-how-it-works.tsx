@@ -11,8 +11,8 @@ const STEPS = [
   },
   {
     step: "3",
-    title: "Ask your landlord",
-    description: "If something needs an answer, you can copy a short message to send.",
+    title: "Ask about your lease",
+    description: "Try a real situation, like a friend staying over for a week. See which part of the lease applies.",
   },
 ] as const;
 

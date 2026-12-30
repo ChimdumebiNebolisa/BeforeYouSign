@@ -4,7 +4,7 @@ import type { DocumentExtraction } from "@/lib/analysis/pipeline/types";
 
 /** Landing intake/footer: processing only; the legal disclaimer is in the footer. */
 export const LANDING_PRIVACY_PROCESSING =
-  "We do not save your lease or report after you close the page. For AI review, we send the lease text to OpenAI through its API. OpenAI does not train its models on API data by default and may retain API content for up to 30 days for abuse monitoring.";
+  "We do not save your lease, report or chat after you close the page. We send lease text to OpenAI through its API. If you ask a question, we also send your question and recent replies. OpenAI does not train its models on API data by default and may retain API content for up to 30 days for abuse monitoring.";
 
 export const UPLOAD_LIMITS_NOTE =
   "PDF uploads are limited to 4 MB, 100 pages, and 120,000 extracted characters. Pasted text is limited to 120,000 characters.";
@@ -52,6 +52,10 @@ export const TEXAS_RENTER_CHECK_EMPTY =
 
 export const LANDING_FAQ = [
   {
+    question: "Can I ask about my own situation?",
+    answer: "Yes. Type a question below your AI review. You can ask follow-ups or get help writing a message to your landlord. Your chat stays out of your download.",
+  },
+  {
     question: "Is this legal advice?",
     answer: "No. We explain what the lease says. A lawyer can advise you on whether to sign.",
   },
@@ -66,7 +70,7 @@ export const LANDING_FAQ = [
   {
     question: "Do you store my lease?",
     answer:
-      "We don’t save your lease or report after you close the page or start a new review. For AI review, we send the lease text to OpenAI. OpenAI may keep it for up to 30 days to monitor for abuse.",
+      "We don’t save your lease or report after you close the page or start a new review. For AI review, we send the lease text and any questions and recent replies to OpenAI. OpenAI may keep it for up to 30 days to monitor for abuse.",
   },
   {
     question: "What if my PDF is scanned?",
