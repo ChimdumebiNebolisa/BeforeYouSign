@@ -27,7 +27,7 @@ export function LandingPreviewSection() {
     <section className="bys-sample-section" aria-labelledby="sample-preview-heading">
       <div className="bys-landing-container bys-sample-layout">
         <div className="bys-sample-intro">
-          <h2 id="sample-preview-heading" className="bys-landing-heading">What would that cost me?</h2>
+          <h2 id="sample-preview-heading" className="bys-landing-heading">What can I ask about my lease?</h2>
         </div>
 
         <article className="bys-sample-sheet" aria-label="Illustrative residential lease with questions">

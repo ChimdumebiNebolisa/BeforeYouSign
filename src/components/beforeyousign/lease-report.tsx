@@ -6,10 +6,9 @@ import { buildReview } from "@/lib/review";
 import { extractionWarning } from "@/lib/public-copy";
 import { reviewWarnings } from "@/lib/review-warnings";
 import { ReviewHeader } from "./review-header";
-import { OtherFindings, Overview } from "./lease-report-slides";
+import { Overview } from "./lease-report-slides";
 import { AskLease } from "./ask-lease";
 import { ReviewSource, type ReviewSelection } from "./review-source";
-import { StateLawReportSection } from "./state-law-report-section";
 
 export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
   receipt: AnalysisSuccessResponse;
@@ -24,7 +23,6 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
   const [open, setOpen] = useState(false);
   const origin = useRef(0);
   const warnings = reviewWarnings(receipt, model.unavailable);
-  const coverage = receipt.groundingSummary?.coverage;
   const partial = extractionWarning(receipt.document?.extraction);
 
   function openSource(target: ReviewSelection | null) {
@@ -55,17 +53,7 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
           {(partial || !report) && <button className="min-h-11 font-bold underline" onClick={onReplace}>Upload a clearer PDF or paste the full lease</button>}
         </div>}
         {report ? (
-          <>
-            <Overview model={model} brief={receipt.brief} onOpen={openSource} limited={warnings.length > 0} />
-            <details className="mt-4 border-y border-border py-2">
-              <summary className="cursor-pointer py-3 font-bold text-primary">See all lease details</summary>
-              {coverage ? <p className="text-sm">
-                AI verified {coverage.filter(c => c.status === "verified").length} passages. Built-in checks covered {coverage.filter(c => c.status === "built_in").length} more.
-              </p> : report.review && <p className="text-sm">AI reviewed {report.review.reviewed} of {report.review.total} passages.</p>}
-              <OtherFindings model={model} onOpen={openSource} />
-              {receipt.stateCode === "TX" && <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />}
-            </details>
-          </>
+          <Overview model={model} brief={receipt.brief} onOpen={openSource} limited={warnings.length > 0} />
         ) : <p role="alert">We couldn’t prepare a review. Check the lease text or try another copy.</p>}
         {report && <AskLease receipt={receipt} model={model} sample={sample} onOpen={openSource} value={question} setValue={setQuestion} />}
         <p className="mt-5 text-sm leading-relaxed text-muted-foreground">

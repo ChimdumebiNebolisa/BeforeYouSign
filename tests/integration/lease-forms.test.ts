@@ -21,6 +21,18 @@ function review(...texts: string[]) {
 }
 
 describe("multi-page residential forms", () => {
+  it("keeps visits and landlord termination out of renewal deadlines", () => {
+    const report = review(
+      "Landlord may enter with 24 hours' notice for maintenance, inspections, or showing the unit after notice of non-renewal.",
+      "Landlord notice to terminate month-to-month tenancy: Landlord will provide no less than 30 days where permitted.",
+    );
+    expect(report.deadlinesAndNotice).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Entry notice", value: "24 hours" }),
+      expect.objectContaining({ label: "Termination notice", value: "30 days" }),
+    ]));
+    expect(report.deadlinesAndNotice.some(row => row.label === "Renewal notice")).toBe(false);
+  });
+
   it("keeps a capped late fee and a daily charge out of the blank rent field", () => {
     const terms = "If we have not received rent, we may charge a late fee, not to exceed $8 for this period. " +
       "We may also charge a fee of $2 per day while the rent remains unpaid.";

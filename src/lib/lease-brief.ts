@@ -74,7 +74,9 @@ export function quickCosts(model: Review) {
       !(i.title === "Renewal notice" && model.priority.length > 3 &&
         model.priority.some(r => /renew/i.test(r.title) && shortWarning(r)?.includes(i.fact!.value)))));
   for (const item of [...dates, ...milestones]) {
-    rows.push({ ...item, label: item.title, value: item.fact!.value, note: item.fact!.condition ?? "" });
+    const note = [item.fact!.condition, item.title === "Renewal notice" && item.impact].filter(Boolean).join(" ");
+    const landlordNotice = item.title === "Termination notice" && item.refs.every(r => /landlord notice to terminate/i.test(r.quote));
+    rows.push({ ...item, label: landlordNotice ? "Landlord’s termination notice" : item.title, value: item.fact!.value, note });
   }
   return rows;
 }

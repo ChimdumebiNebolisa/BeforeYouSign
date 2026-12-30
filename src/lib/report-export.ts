@@ -199,6 +199,15 @@ export function buildReportMarkdown(input: ReviewExportInput): string {
 
   if (model) {
     lines.push(...reviewSections(model, sources, input.brief), ...factLines, ...questionLines, ...stateLines);
+    const coverage = input.groundingSummary?.coverage;
+    if (coverage?.length) {
+      const verifiedCount = coverage.filter(c => c.status === "verified").length;
+      const builtInCount = coverage.filter(c => c.status === "built_in").length;
+      lines.push("", "## Review coverage", "", "AI verified " + verifiedCount + (verifiedCount === 1 ? " passage." : " passages."));
+      if (builtInCount) lines.push("Built-in checks covered " + builtInCount + " more.");
+    } else if (report.review) {
+      lines.push("", "AI reviewed " + report.review.reviewed + " of " + report.review.total + " passages.");
+    }
     return lines.join("\n");
   }
   if (report.review) {

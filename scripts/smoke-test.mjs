@@ -57,9 +57,9 @@ async function run() {
   await page.locator("#review-analysis").waitFor();
   const reportBody = await page.locator("body").innerText();
   note("Report explains the repayment trigger", /pay back all/i.test(reportBody));
-  note("Costs, dates and lease questions are present", await page.locator("#costs, #dates, #ask").count() === 3);
-  await page.getByText("See all lease details").click();
-  note("Texas renter check in report", await page.getByRole("heading", { name: "Texas renter check" }).isVisible());
+  note("Costs, dates and lease questions are present", await page.locator("#costs, #ask").count() === 2 && /60 days/.test(reportBody));
+  await page.getByText("Other things worth knowing").click();
+  note("Extra details include utilities", await page.getByText(/You pay for electricity and internet/).isVisible());
   note("Single report download", await page.getByRole("button", { name: "Download full report" }).isVisible());
   checkBanned(reportBody, "report");
 

@@ -693,7 +693,7 @@ export function buildRuleOnlyFallbackReport(input: {
 
   const responsibilities = [
     ...byCategory.utilities.slice(0, 2).map((f) => formatResponsibilityLine("Utilities", f.quote)),
-    ...byCategory.maintenance.slice(0, 2).map((f) => formatResponsibilityLine("Maintenance", f.quote)),
+    ...byCategory.maintenance.slice(0, 3).map((f) => formatResponsibilityLine("Maintenance", f.quote)),
   ];
   if (input.pages && input.evidenceRegistry) {
     for (const { page, text } of input.pages) {
@@ -704,7 +704,7 @@ export function buildRuleOnlyFallbackReport(input: {
       responsibilities.push("Insurance: " + insurance[0]);
       break;
     }
-    for (const f of [...byCategory.maintenance.slice(0, 2), ...byCategory.utilities.slice(0, 2)]) {
+    for (const f of [...byCategory.maintenance.slice(0, 3), ...byCategory.utilities.slice(0, 2)]) {
       toEvidence(input.evidenceRegistry, input.documentId, f, pageTexts, f.category === "utilities" ? "utilities" : "maintenance");
     }
   }

@@ -160,7 +160,7 @@ function finding(page: Page, title: string) {
 }
 
 async function showFindings(page: Page) {
-  await page.getByText(/See all lease details/).click();
+  await page.getByText("Other things worth knowing").click();
 }
 
 async function expectPassage(page: Page, quote: string) {
@@ -200,7 +200,7 @@ test.describe("audit remediation", () => {
     await openCompletedReview(page);
     await expect(page.getByText("Nothing major stood out")).toBeVisible();
     await expect(page.locator("#costs")).toContainText("$1,250");
-    await expect(page.locator("#dates")).toContainText("30 days");
+    await expect(page.locator("#costs")).toContainText("30 days");
     await expect(page.locator("#message, [role=tablist]")).toHaveCount(0);
     expect((await page.locator("#review-analysis").innerText()).split(/\s+/).length).toBeLessThan(150);
     await showFindings(page);
@@ -240,11 +240,22 @@ test.describe("audit remediation", () => {
     expect(await area.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toMatch(/Which address/);
   });
 
+  test("omits the disclosure when the overview already covers every item", async ({ page }) => {
+    const base = analysisResponse();
+    await page.route("**/api/analyze", route => route.fulfill({ json: {
+      ...base, report: { ...base.report, potentialRedFlags: [], missingOrUnclear: [], responsibilities: [] },
+    } }));
+    await openCompletedReview(page);
+    await expect(page.locator("#costs")).toContainText("30 days");
+    await expect(page.getByText("Other things worth knowing")).toHaveCount(0);
+  });
+
   test("shows every verified risk, keeps built-in costs and returns to the active source by keyboard", async ({ page }) => {
     await page.route("**/api/analyze", route => route.fulfill({ json: interpretedResponse(true) }));
     await page.setViewportSize({ width: 390, height: 844 });
     await openCompletedReview(page);
     await expect(page.getByText(/Partial AI review/)).toBeVisible();
+    await expect(page.getByText(/AI reviewed 2 of 3/)).toHaveCount(0);
     await expect(page.locator("#costs")).toContainText("$1,250");
     const warning = finding(page, "Written notices");
     await expect(warning.getByText(/Report issues/)).toBeVisible();
@@ -433,7 +444,7 @@ test.describe("audit remediation", () => {
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: "Review my lease" }).click();
     await expect(page.locator("#review-analysis")).toBeVisible();
-    await page.getByText("See all lease details").click();
+    await showFindings(page);
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: /View in lease: Monthly rent/ }).first().click();
     await expectPassage(page, RENT_QUOTE);
