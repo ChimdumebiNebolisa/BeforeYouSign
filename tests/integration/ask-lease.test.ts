@@ -51,7 +51,7 @@ describe("lease follow-ups", () => {
   it("verifies answers and returns clickable evidence for the current review", async () => {
     const receipt = await analyze();
     respond({ kind: "answer", answer: "Your monthly rent is $1,250.", refs: [1], laws: [] });
-    respond({ supported: true });
+    respond({ kind: "answer", answer: "Your monthly rent is $1,250.", refs: [1], laws: [] });
     const res = await question({ question: "How much rent?" });
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const data = await res.json();
@@ -64,8 +64,8 @@ describe("lease follow-ups", () => {
   it("drops unsupported answers and absent source IDs", async () => {
     for (const refs of [[999], [1]]) {
       respond({ kind: "answer", answer: "You pay $999.", refs, laws: [] });
-      if (refs[0] === 1) respond({ supported: false });
-      expect(await (await question()).json()).toMatchObject({ refs: [], answer: expect.not.stringContaining("$999") });
+      respond({ kind: refs[0] === 1 ? "unknown" : "answer", answer: "You pay $999.", refs, laws: [] });
+      expect(JSON.stringify(await (await question()).json())).not.toContain("$999");
     }
   });
   it("keeps every risk once when a summary skips one, and excludes chat from the download", async () => {
@@ -75,7 +75,7 @@ describe("lease follow-ups", () => {
     respond({ intro: "Your landlord can enter without notice.", topics: [
       { title: "Unannounced entry", text: "Your landlord can come in without telling you.", risks: [1, 2] },
     ], suggestions: ["Can I change the locks?"] });
-    respond({ acceptIntro: true, rejectedTopics: [], missingRisks: [2] });
+    respond({ acceptIntro: true, topics: [{ title: "Unannounced entry", text: "Your landlord can enter without notice.", risks: [1] }] });
     await finishReview(receipt, new AbortController().signal);
     const model = buildReview(receipt);
     expect(model.priority.length).toBeGreaterThanOrEqual(2);

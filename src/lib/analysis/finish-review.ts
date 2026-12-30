@@ -17,15 +17,23 @@ Keep lockouts, taking belongings, family and disability restrictions, military o
 Do not state what the law allows. Describe the lease, not legal conclusions. Keep sources out of prose.
 suggestions: 3 different questions in the renter's voice about real-life scenarios this lease helps answer, under 10 words each.`;
 
-const check = `Audit the proposed renter summary using the numbered findings and their original excerpts.
-Return the 1-based topic positions with any unsupported assertion, incorrect number, misleading simplification, or uncited risk.
-Return missing risk numbers whose specific consequences are absent from the topic claiming them, even if its topic is related.
-Duplicates may share one sentence. The cost table and rent conflict already appear. Do not require repetition or legal commentary.
-Accept intro only if fully supported and it does not suggest a complete review, safety or a signing decision.`;
+const check = `Independently verify and edit the draft using the original excerpts and numbered findings.
+Return the FINAL checked topics. Correct misleading simplifications, remove unsupported claims and supply missing penalties.
+Keep each distinct serious consequence, including triggers, important amounts and deadlines. Use about 200 words across all topics.
+Use 4 to 6 short everyday headings and plain second-person sentences. Merge duplicates, including repeats across pages.
+Each topic's risks array MUST contain the exact finding numbers it explains. Include every number exactly once.
+If you cannot verify a particular risk, omit its number so the original warning will be restored automatically.
+Never put finding numbers or citations in prose. No legal opinions. Do not repeat costs or conflicts already in the table.
+Never label terms illegal. Explain restrictions as lease claims. No jargon such as relet, surrender, accelerate or indemnify.
+Accept the draft intro only if supported. A topic must not include a statement the cited findings cannot support.`;
+
+function amounts(text: string) {
+  return (text.match(/\$\s*\d[\d,]*(?:\.\d+)?/g) ?? []).map(a => Number(a.replace(/[$,\s]/g, "")));
+}
 
 function safe(value: unknown, limit: number): value is string {
   return typeof value === "string" && !!value.trim() && value.length <= limit &&
-    !containsBannedWording(value) && !/https?:|www.|automated reviewer/i.test(value);
+    !containsBannedWording(value) && !/https?:|www\.|automated reviewer/i.test(value);
 }
 
 export async function finishReview(receipt: AnalysisSuccessResponse, parent: AbortSignal) {
@@ -35,7 +43,7 @@ export async function finishReview(receipt: AnalysisSuccessResponse, parent: Abo
   const model = buildReview(receipt);
   const items = risks(model);
   if (!items.length || items.length > 100) return;
-  const signal = AbortSignal.any([parent, AbortSignal.timeout(24_000)]);
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(30_000)]);
   const findings = items.map((i, n) => [n + 1, i.title, i.meaning, i.impact, i.refs.map(r => r.quote)]);
   const data = { findings, costs: model.costs.map(i => [i.title, i.fact?.value]), conflict: model.summary };
   const draft = await askModel("renter_summary", {
@@ -44,23 +52,31 @@ export async function finishReview(receipt: AnalysisSuccessResponse, parent: Abo
   }, write, data, signal, 2300);
   if (!draft || !Array.isArray(draft.topics)) return;
   const verdict = await askModel("check_summary", {
-    rejectedTopics: numbers, missingRisks: numbers, acceptIntro: { type: "boolean" },
-  }, check, { ...data, draft }, signal);
-  if (!verdict || !Array.isArray(verdict.rejectedTopics) || !Array.isArray(verdict.missingRisks)) return;
-  const rejected = new Set(verdict.rejectedTopics);
-  const missing = new Set(verdict.missingRisks);
+    topics: { type: "array", items: objectSchema({ title: str, text: str, risks: numbers }) }, acceptIntro: { type: "boolean" },
+  }, check, { ...data, draft }, signal, 2300);
+  if (!verdict || !Array.isArray(verdict.topics)) return;
+  const used = new Set<number>();
   const brief: LeaseBrief = {
-    intro: verdict.acceptIntro === true && safe(draft.intro, 260) ? draft.intro : "",
+    intro: verdict.acceptIntro === true && safe(draft.intro, 260) && !amounts(draft.intro).length ? draft.intro : "",
     topics: [],
     suggestions: Array.isArray(draft.suggestions) ? draft.suggestions.filter(q => safe(q, 95) && q.endsWith("?")).slice(0, 3) : [],
   };
-  for (const [index, t] of draft.topics.entries()) {
-    if (!t || rejected.has(index + 1) || !safe(t.text, 760) || !safe(t.title, 70) || !Array.isArray(t.risks)) continue;
+  for (const t of verdict.topics) {
+    if (!t || !safe(t.text, 760) || !safe(t.title, 70) || !Array.isArray(t.risks)) continue;
+    const allowed = new Set<number>();
+    for (const n of t.risks) {
+      if (!Number.isInteger(n) || !findings[n - 1]) continue;
+      for (const amount of amounts(JSON.stringify(findings[n - 1]))) allowed.add(amount);
+    }
+    if (amounts(t.text + " " + t.title).some(a => !allowed.has(a))) continue;
     const ids = new Set<string>();
     for (const n of t.risks) {
-      if (Number.isInteger(n) && items[n - 1] && !missing.has(n)) ids.add(items[n - 1].id);
+      if (Number.isInteger(n) && items[n - 1] && !used.has(n)) {
+        ids.add(items[n - 1].id);
+        used.add(n);
+      }
     }
-    if (ids.size) brief.topics.push({ title: t.title, text: t.text, ids: [...ids] });
+    if (ids.size) brief.topics.push({ title: t.title, text: t.text.replace(/\s*[(\[]\d+(?:,\s*\d+)+[)\]]/g, ""), ids: [...ids] });
   }
   receipt.brief = brief;
 }
