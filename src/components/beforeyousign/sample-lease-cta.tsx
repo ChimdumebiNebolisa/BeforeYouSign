@@ -12,7 +12,7 @@ const SAMPLE_PATH: Record<SampleKey, string> = {
 
 const SAMPLE_LABEL: Record<SampleKey, string> = {
   standard: "My first apartment",
-  "alder-bend": "Alder Bend · Conflicting terms",
+  "alder-bend": "Conflicting terms",
   "notice-heavy": "Moving out after graduation",
 };
 
