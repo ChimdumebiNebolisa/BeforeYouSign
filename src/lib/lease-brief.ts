@@ -46,7 +46,8 @@ export function topicsFor(model: Review, brief?: LeaseBrief) {
 
 export function everyday(model: Review) {
   return [...model.responsibilities, ...model.other].filter(i => i.refs.length && !i.unavailable &&
-    !i.fact && !i.law && !model.priority.includes(i) && i.meaning.length <= 170 &&
+    !i.fact && !i.law && !model.priority.some(risk => risk.refs.some(ref => i.refs.some(source =>
+      source.page === ref.page && source.startIndex! < ref.endIndex! && ref.startIndex! < source.endIndex!))) && i.meaning.length <= 170 &&
     !/heading|signature|automated|reviewer|ai-selected/i.test(i.title) &&
     /guest|smok|quiet|parking|insurance|utilities|pets?|animal|security device|key|sublet|trash|laundry/i.test(i.title))
     .slice(0, 4);
