@@ -108,6 +108,24 @@ describe("lease follow-ups", () => {
       question: "What if she only stays two nights?" });
     expect((await result.json()).answer).toContain("wouldn’t apply");
   });
+  it("answers a lockout question without attaching a separate deadline to leave", async () => {
+    const text = "If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry.\n\nThe notice to vacate period is 24 hours.";
+    const token = signedLease(JSON.stringify([[1, text]]), "TX");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "They can lock you out, but you have 24 hours to vacate.", refs: [1, 2], laws: [] });
+    const result = await question({ state: "TX", token, pages: [{ page: 1, text }], question: "Can my landlord lock me out if I break a rule?" });
+    const data = await result.json();
+    expect(data.answer).toMatch(/lease.*lock you out.*without further notice/i);
+    expect(data.answer).not.toMatch(/24|vacate/);
+    expect(data.refs).toHaveLength(1);
+    expect(data.refs[0].quote).toContain("door locks");
+    expect(data.notes[0].summary).toContain("Texas");
+    expect(data.notes[0].summary).not.toContain("The landlord says");
+    const both = "The 24 hours apply to the notice to vacate. The lockout clause says without further notice.";
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: both, refs: [1, 2], laws: [] });
+    const comparison = await question({ state: "TX", token, pages: [{ page: 1, text }], question: "If I break a rule, do the 24 hours to vacate apply to a lockout?" });
+    expect(await comparison.json()).toMatchObject({ answer: both, refs: [expect.anything(), expect.anything()] });
+  });
+
   it("does not invent a conflict between responsibility for AC and a repair waiver", async () => {
     const text = "Tenant is responsible for all repairs, including plumbing and air conditioning, whatever the cause. Tenant waives all duties of Landlord and all remedies of Tenant under Subchapter B of Chapter 92 of the Texas Property Code.";
     const token = signedLease(JSON.stringify([[1, text]]), "US");

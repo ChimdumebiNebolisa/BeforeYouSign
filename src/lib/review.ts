@@ -341,6 +341,16 @@ export function buildReview(input: ReviewInput) {
         case "Challenging an eviction": return /jury|appeal/i.test(content);
         case "Your landlord’s legal bills": return /legal (?:costs|bills|fees)|attorney|lawyer/i.test(content);
         case "Your notice needs a signature": return /certified mail/i.test(content);
+        case "Move-out address": {
+          // Only fold the refund timing when this same passage already supplies it.
+          if (!/forwarding address/i.test(content) || refs.length !== 1 ||
+            /certified|unless|only if|forfeit|lose|withhold|fee|deduct|before|delay|extend|condition|penalty|\$|%/i.test(content)) return false;
+          const deadline = anchored.find(i => i.law?.topic === "security_deposits")?.refs
+            .find(r => samePassage(r, refs[0]))?.quote.replace(/\s+/g, " ").match(/within (\d+) days after surrender/i);
+          return !!deadline && /refund|return.{0,25}deposit/i.test(content) &&
+            [...content.matchAll(/\b(\d+)[ -](days?|hours?|weeks?|months?)\b/gi)]
+              .every(([, n, unit]) => n === deadline[1] && /^days?$/i.test(unit));
+        }
         case "Deposit refund notice": return /forfeit|lose.*deposit/i.test(content);
         case "You could lose past discounts": return /pay back|repay|discount|concession/i.test(content);
         case "Insurance": return /insurance|liability coverage/i.test(content);

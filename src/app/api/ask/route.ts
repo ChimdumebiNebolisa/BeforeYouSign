@@ -28,6 +28,7 @@ const instructions = `Answer the current renter question only about this rental 
 Use the numbered passages as the only source of lease facts. Consider exceptions, conflicts, addenda and cross references.
 If the question involves a listed conflict, explicitly explain BOTH terms, even when one is in an addendum. Don’t choose a winner even if another clause favors one party.
 If a rule favors the landlord over conflicting terms, cite it too. Do not quote an unqualified price when prices conflict.
+Keep lockouts separate from notices to vacate. Only mention a move-out deadline if asked about it or the lease explicitly ties it to a lockout.
 For questions about a landlord's powers, select the relevant supplied Texas notes even when the question doesn't use the word law.
 Start with the answer to their specific question. Use one short sentence when possible, usually under 25 words. Use plain words, contractions and "you".
 Skip recaps, jargon and advice. Never mention supplied notes or passages in the reply.
@@ -129,7 +130,7 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   const refs = [...new Set(result.refs)].map(n => hydrateEvidence(registry, passages[n - 1].chunk.id));
   if (refs.some(r => !r)) return unavailable();
   const selected = new Set(result.laws);
-  const lockout = /\block(?:s|ed|ing)?\b/i.test(question) && /\b(?:out|entry|locks)\b/i.test(question);
+  const lockout = /\b(?:lockouts?|lock(?:s|ed|ing)? (?:\w+ ){0,3}out|chang(?:e|es|ing|ed) (?:the |my )?locks)\b/i.test(question);
   if (lockout) {
     laws.forEach((law, i) => { if (law.topic === "lockouts") selected.add(i + 1); });
   }
@@ -139,13 +140,19 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
     if ((air && law.topic === "repairs") || (orders && law.topic === "early_exit")) selected.add(i + 1);
   });
   const notes = [...selected].map(n => {
-    const { summary, sources } = laws[n - 1];
-    return { summary, sources };
+    const { summary, sources, topic } = laws[n - 1];
+    const text = lockout && topic === "lockouts"
+      ? summary.replace(/^The landlord says they can change the locks and keep you out\. /, "")
+      : summary;
+    return { summary: text, sources };
   });
-  if (result.kind === "answer" && lockout && notes.length && /break|breach|rule/i.test(question) &&
-      /Texas|court process|under (?:the )?law/i.test(result.answer) &&
-      refs.some(r => /If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry/i.test(r!.quote.replace(/\s+/g, " ")))) {
-    return reply({ answer: "The lease says your landlord can lock you out without further notice if you break any rule.", refs, notes });
+  if (result.kind === "answer" && lockout && /break|breach|rule|without notice/i.test(question) &&
+    !/vacate|move out|evict|belongings|remove.*door|keys?|hours?|days?/i.test(question)) {
+    const clause = refs.find(r => /If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry/i.test(r!.quote.replace(/\s+/g, " ")));
+    if (clause && !/unless|except|provided that/i.test(clause.quote) &&
+      refs.every(r => r === clause || (/notice to vacate/i.test(r!.quote) && !/lock|entry/i.test(r!.quote)))) {
+      return reply({ answer: "The lease says your landlord can lock you out without further notice if you break any rule.", refs: [clause], notes });
+    }
   }
   // A transfer of repair costs and a waiver can point in the same direction.
   // Keep the app's sourced legal note separate from the contractual answer.

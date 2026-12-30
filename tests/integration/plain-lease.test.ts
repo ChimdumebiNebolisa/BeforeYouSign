@@ -130,6 +130,24 @@ describe("plain-language review of a multi-clause lease", () => {
     expect(buildReview(noTrigger).priority.some(row => /pay back/i.test(row.meaning))).toBe(false);
   });
 
+  it("shows the address and refund deadline once but keeps extra conditions", async () => {
+    const receipt = await analyze("TX", lease);
+    if (!receipt.ok || !receipt.report) throw Error("Expected a review");
+    const source = Object.entries(receipt.evidenceIndex!).find(([, r]) =>
+      r.quote.includes("forwarding address") && r.quote.includes("60 days after surrender"))!;
+    const clause = {
+      title: "Refund and forwarding address", priority: "high" as const, impact: "", question: "",
+      meaning: "Send a forwarding address in writing. The landlord refunds the balance within 60 days after surrender.",
+      evidence: [{ evidenceId: source[0], ...source[1], supportStatus: "grounded" as const }],
+    };
+    receipt.report.review = { clauses: [clause], total: 1, reviewed: 1, incompletePages: [] };
+    const summary = () => topicsFor(buildReview(receipt)).map(t => t.text).join(" ");
+    expect(summary().match(/forwarding address/gi)).toHaveLength(1);
+    expect(summary()).toContain("60 days after you move out");
+    clause.meaning += " You must also deliver the address by certified mail within 10 days.";
+    expect(summary()).toContain("certified mail within 10 days");
+  });
+
   it("does not repeat a late fee already shown with the conflicting rent deadlines", async () => {
     const receipt = await analyze("TX", lease + "\nRent not received by 5:00 p.m. on the 1st is late.");
     if (!receipt.ok) throw Error("Expected a review");
