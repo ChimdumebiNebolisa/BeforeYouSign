@@ -79,6 +79,15 @@ export function landlordMessage(asks: string[]) {
   return asks.length ? "Hi! " + asks.join(" ") + " Thanks!" : "";
 }
 
+// Verifier links can be absent. Within a single source, match a specific
+// consequence in both explanations, never a shared subject such as "rent".
+const consequences = [
+  /\b(?:entry|enter|come in)\b.{0,85}\b(?:without (?:any )?(?:advance )?(?:notice|warning|telling)|no notice)\b/i,
+  /\b(?:reporting|contacting|contact|report)\b.{0,45}\b(?:officials|government|authorities|agencies|code enforcement)\b/i,
+  /\b(?:change (?:the |your )?rent|rent (?:can|may|could) (?:change|increase))\b.{0,20}\b(?:at any time|anytime|mid[- ]lease)\b/i,
+  /\b(?:military|deployment)\b.{0,100}\b(?:family violence|stalking)\b|\b(?:family violence|stalking)\b.{0,100}\b(?:military|deployment)\b/i,
+];
+
 export function buildReview(input: ReviewInput) {
   const report = input.report;
   let unavailable = false;
@@ -280,15 +289,18 @@ export function buildReview(input: ReviewInput) {
     // A surviving citation alone cannot classify a mixed claim or replace a verified fact.
     const complete = refs.length > 0 && refs.length === clause.evidence.length;
     if (complete && clause.priority === "routine") return;
-    // Only the independent verifier can link a rewrite. A shared paragraph alone
-    // is never enough: it may also contain a different serious consequence.
-    const original = complete && clause.warningId && builtIn.find(item => item.id === clause.warningId &&
-      item.refs.some(ref => samePassage(ref, refs[0])));
+    const anchored = complete ? builtIn.filter(item => item.refs.some(ref => samePassage(ref, refs[0]))) : [];
+    const original = anchored.find(item => item.id === clause.warningId) ??
+      anchored.find(item => consequences.some(pattern => pattern.test(clause.meaning) &&
+        pattern.test(item.meaning + " " + item.impact)));
     if (original) {
       // Keep sourced legal context and verified amounts. A longer paraphrase
       // can also repeat nearby warnings from the same paragraph.
       if (original.law || original.fact || original.uncertain || original.id.startsWith("repayment-")) return;
-      if (!edited.has(original) && clause.meaning.length <= original.meaning.length + original.impact.length + 1) {
+      // Preserve additional restrictions (such as exclusion from an inspection)
+      // when they accompany the same warning in a verified explanation.
+      const extra = /\b(?:during an inspection|tenant (?:group|organization)|continued occupancy)\b/i.test(clause.meaning);
+      if (!edited.has(original) && (extra || clause.meaning.length <= original.meaning.length + original.impact.length + 1)) {
         original.meaning = clause.meaning;
         original.impact = "";
         original.origin = "AI interpretation and " + original.origin;

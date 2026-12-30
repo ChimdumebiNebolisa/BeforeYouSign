@@ -101,6 +101,18 @@ describe("review presentation", () => {
     expect(data.findings.at(-1)).toMatchObject({ unavailable: false, refs: [] });
     expect(data.unavailable).toBe(false);
   });
+  it("recognizes entry without notice under another title while keeping a separate penalty", () => {
+    const text = "Landlord may enter at any time without notice. Tenant must pay for a lost key.";
+    const ref = { ...noticeRef, startIndex: 0, endIndex: text.length, quote: text };
+    const flag = { id: "entry", category: "entry" as const, title: "Entry without warning", severity: "critical" as const,
+      explanation: "Your landlord can come in without telling you.", whyItMatters: "They may enter while you’re out.", evidence: [ref] };
+    const entry = { ...clause, title: "Landlord access", meaning: "Your landlord may enter without notice.", evidence: [ref] };
+    const key = { ...entry, title: "Lost key", meaning: "You pay for a lost key." };
+    const result = buildReview({ report: { ...base, moneyAndFees: [], deadlinesAndNotice: [], potentialRedFlags: [flag],
+      review: { ...review, clauses: [entry, key] } }, extractedPages: [{ page: 1, text }], stateCode: "US", texasRenterFindings: [] });
+    expect(result.priority.map(item => item.title)).toEqual(["Lost key", "Entry without warning"]);
+    expect(result.priority[1].meaning).toBe(entry.meaning);
+  });
   it("keeps the shorter warning when a matched rewrite adds extra wording", () => {
     const flag = { id: "risk", category: "other" as const, title: "Notice", severity: "critical" as const,
       explanation: "Give 30 days of notice.", whyItMatters: "Plan ahead.", evidence: [noticeRef] };
