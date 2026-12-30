@@ -97,6 +97,41 @@ describe("AI interpretation and evidence", () => {
     expect(result.report?.review?.incompletePages).toEqual([2]);
   });
 
+  it("rejects a real citation on the wrong subject even when both AI passes agree", async () => {
+    const result = await run(["The security deposit is $700.", "Rent is $900."],
+      ({ drafts }) => drafts ? { accepted: [1, 2], nonTerms: [] } : { clauses: [
+        { ...term, title: "Concession payback", meaning: "You owe past discounts immediately." },
+        { ...term, refs: [2] },
+      ] });
+    expect(result.report?.review?.incompletePages).toEqual([1]);
+    expect(result.report?.review?.clauses.map(c => c.meaning)).toEqual(["Rent is $900."]);
+  });
+  it("runs the complete local check even past the limit for single-passage requests", async () => {
+    const pages = ["Rent is $900.", ...Array(6).fill("Tenant must clean the porch."),
+      "Landlord may amend any term, including rent, at any time by posting the revised Lease on its resident portal. Continued occupancy is acceptance."];
+    const result = await run(pages, ({ drafts, focused }) =>
+      drafts ? { accepted: [1], nonTerms: [] } : { clauses: focused ? [] : [term] });
+    expect(result.groundingSummary?.recovery?.isolated).toHaveLength(6);
+    expect(result.groundingSummary?.coverage?.at(-1)).toMatchObject({ status: "built_in", reading: expect.stringMatching(/rent.*portal.*Staying/) });
+    expect(result.report?.review?.incompletePages).toEqual([2, 3, 4, 5, 6, 7]);
+  });
+
+  it("does not resolve conflicting addenda or discard extra qualifications", async () => {
+    const conflict = "If an addendum conflicts with the body of this Lease, the term most favorable to Landlord controls.";
+    const result = await run(["Rent is $900.", conflict, conflict + " Special exceptions apply."], ({ drafts, focused }) =>
+      drafts ? { accepted: [1], nonTerms: [] } : { clauses: focused ? [] : [term] });
+    expect(result.groundingSummary?.coverage?.[1]).toMatchObject({ status: "built_in", reading: expect.stringMatching(/favor the landlord/) });
+    expect(result.report?.review?.incompletePages).toEqual([3]);
+  });
+
+  it("keeps quiet hours as a routine obligation when the verifier calls it page furniture", async () => {
+    const hours = "Smoking and vaping are prohibited inside the Premises and within 15 feet of any building entrance. Quiet hours are 9:00 p.m. to 6:00 a.m.";
+    const result = await run(["Rent is $900.", hours, "Skateboarding is prohibited."], ({ drafts, focused }) =>
+      drafts ? { accepted: [1], nonTerms: [2, 3] } : { clauses: focused ? [] : [term] });
+    expect(result.groundingSummary?.coverage?.[1]).toMatchObject({ status: "built_in", reading: expect.stringMatching(/15 feet.*9:00.*6:00/) });
+    expect(result.report?.review?.incompletePages).toEqual([3]);
+  });
+
   it("uses the verifier’s match to connect a plain explanation to the original warning", async () => {
     const result = await run(["All rent for the remainder of the term becomes immediately due."], ({ drafts, warnings }) => {
       expect(warnings).toHaveLength(1);

@@ -10,7 +10,7 @@ export function cleanMoney(text: string) {
 
 // Show a fee once when its amount, trigger and source are already in the table.
 function inTable(item: ReviewItem, model: Review) {
-  if (item.id.startsWith("interpretation-") && /late (?:rent|fees?|charges?|payment)/i.test(item.title) &&
+  if (item.id.startsWith("interpretation-") && /late (?:rent|fees?|charges?|payment|and returned payments?)/i.test(item.title) &&
       /late after/i.test(model.conflictNote) && !/discount|repay|concession|method|before rent|grace|cap\b/i.test(item.meaning)) {
     const fees = model.costs.filter(i => ["Daily late charge", "Late fee", "Returned payment fee"].includes(i.title));
     const known = model.overview ? [...fees, model.overview] : fees;
@@ -18,6 +18,13 @@ function inTable(item: ReviewItem, model: Review) {
     if (model.overview && fees.some(f => f.title === "Late fee") && fees.some(f => f.title === "Daily late charge") &&
         amounts.length && amounts.every(a => known.some(f => cleanMoney(f.price ?? f.fact!.value).split(" ").includes(a))) &&
         item.refs.every(r => known.some(f => f.refs.some(g => samePassage(g, r))))) return true;
+  }
+  if (item.id.startsWith("interpretation-") && /deposit/i.test(item.title) &&
+      /(?:does not state when|no (?:due date|deadline))/i.test(item.meaning) &&
+      !/forfeit|refund|deduction|unless|before|after|penalty|nonrefundable|additional|extra/i.test(item.meaning)) {
+    const amount = cleanMoney(item.meaning).match(/\$[\d,]+(?:\.\d+)?/g) ?? [];
+    if (amount.length === 1 && model.costs.some(c => c.title === "Security deposit" &&
+      cleanMoney(c.fact!.value) === amount[0] && item.refs.every(r => c.refs.some(f => samePassage(r, f))))) return true;
   }
   return model.costs.includes(item) && (item.title === "Daily late charge" ||
     (item.title === "Overnight guest charge" && !!item.fact?.condition));

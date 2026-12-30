@@ -51,13 +51,26 @@ export function requirements(text: string) {
 // Use a direct reading only if the entire operative wording matches. An extra
 // exception or obligation must go back to the verifier.
 export function directReading(text: string) {
-  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes)\r?\n/i, "").replace(/\s+/g, " ").trim();
+  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes|changes to this lease|general provisions|smoking and quiet hours)\r?\n/i, "").replace(/\s+/g, " ").trim();
   const parts = line.split(/(?<=\.)\s+(?=[A-Z])/);
   const readings = parts.map(readSentence);
   if (readings.length && readings.every(Boolean)) return readings.join(" ");
 }
 
 function readSentence(line: string) {
+  const smoking = line.match(/^Smoking and vaping are prohibited inside the Premises and within (\d+) feet of any building entrance\.$/i);
+  if (smoking) return "No smoking or vaping inside or within " + smoking[1] + " feet of any building entrance.";
+  const hours = line.match(/^Quiet hours are (\d{1,2}:\d\d [ap]\.m\.) to (\d{1,2}:\d\d [ap]\.m\.)$/i);
+  if (hours) return "Keep noise down from " + hours[1] + " to " + hours[2];
+  if (/^This Lease and its addenda are the entire agreement\.$/i.test(line))
+    return "The lease and its addenda form the whole agreement.";
+  if (/^If any provision is invalid, the remaining provisions stay in effect\.$/i.test(line))
+    return "If one term is invalid, the others still apply.";
+  if (/^If an addendum conflicts with the body of this Lease, the term most favorable to Landlord controls\.$/i.test(line))
+    return "The lease says conflicts with addenda favor the landlord.";
+  if (/^Landlord may amend any term, including rent, at any time by posting the revised Lease on its resident portal\.$/i.test(line))
+    return "Your landlord says they can change any term, even rent, at any time by posting a revised lease on the portal.";
+  if (/^Continued occupancy is acceptance\.$/i.test(line)) return "Staying means you accept the changes.";
   if (/^Only Tenant may reside at the Premises\.$/i.test(line)) return "Only you can live there.";
   const guest = line.match(/^A guest who stays more than (\d+) nights in any calendar month is an unauthorized occupant, and Tenant will pay (\$[\d,]+(?:\.\d\d)?) per night\.$/i);
   if (guest) return "Over " + guest[1] + " nights in a calendar month makes a guest an unauthorized occupant. The charge is " +

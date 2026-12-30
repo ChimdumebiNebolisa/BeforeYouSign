@@ -49,6 +49,12 @@ function supportedFigures(draft: Candidate, quotes: string[]) {
   const prose = [draft.title, draft.meaning, draft.impact, draft.question].join(" ");
   if (/^(?:base|monthly) rent$/i.test(draft.title) && quotes.some(q => /(?:animal|pet) rent/i.test(q)) &&
     !quotes.some(q => /(?:base|monthly) rent is/i.test(q))) return false;
+  // A real quote about a deposit cannot support a statement about discounts.
+  const sourceText = quotes.join(" ").replace(/\s+/g, " ");
+  if (/\b(?:discounts?|concessions?)\b/i.test(draft.title + " " + draft.meaning) &&
+    !/\b(?:discount|concession|rebate|rent credit|rent reduction|free rent|reduced rent)s?\b/i.test(sourceText)) return false;
+  if (/\b(?:immediately due|due immediately)\b/i.test(draft.meaning) &&
+    /(?:does not|doesn.t|no)\s+(?:state |specify |give )?(?:a |the )?(?:deadline|time to pay)/i.test(draft.meaning)) return false;
   // Keep the condition limiting who can be removed from a shared lease.
   if (needsRemovalTrigger(quotes[0]!) && !explainsRemoval(draft.meaning)) return false;
   // Move-out deductions do not establish when the initial deposit is due.
@@ -179,7 +185,7 @@ export async function interpretLease(input: {
       // A retry cannot erase a rejected provision or an unexplained deadline.
       if (task.targets.includes(n) && !proposedTerms.has(n) && !task.drafts.some(d => d.refs.includes(n)) &&
         !inventory[n - 1]!.terms.length && !inventory[n - 1]!.checks.length &&
-        !/\b(?:must|shall|tenant may|landlord may|notice|sublease|deposit|cannot|may not|unless|no termination)\b/i.test(catalog[n - 1]!.text)) {
+        !/\b(?:must|shall|tenant (?:may|will|agrees)|landlord (?:may|will)|notice|sublease|deposit|cannot|may not|unless|no termination|prohibited|forbidden|required|quiet hours|responsible for|waives?|not allowed|not permitted)\b/i.test(catalog[n - 1]!.text)) {
         nonTerms.add(n);
         reviewed.add(n);
       }
@@ -302,7 +308,8 @@ export async function interpretLease(input: {
     const required = [...terms, ...checks.map(c => c.name)];
     const name = text.match(/^(?:\d+[.)] |Addendum [A-Z]: )([\w ,&-]{2,55})\n/i)?.[1] ??
       checks[0]?.name ?? "passage " + n;
-    const reading = clauses.length && !reviewed.has(n) && isolated.some(g => g.passage === n) && !failure && !signal.aborted &&
+    // The isolated request cap limits model calls, not local source verification.
+    const reading = clauses.length && !reviewed.has(n) && grouped.some(g => g.passage === n) && !failure && !signal.aborted &&
       selectModelEvidence({ ids: [id], catalogIds, registry, pages: document.pages }).length ? directReading(text) : undefined;
     if (reading) reviewed.add(n);
     return { id, page, name, required, missing: reviewed.has(n) ? [] : missing.get(n) ?? required, reading,
