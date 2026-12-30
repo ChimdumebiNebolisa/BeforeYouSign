@@ -227,7 +227,7 @@ export function findRenewalSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\bautomatic\s+renewal\b[^.\n]{0,200}/gi,
     /\bmonth-?to-?month\b[^.\n]{0,200}/gi,
-    /\b(?:(?:automatically|auto-?)\s*)?renew(?:s|al|ed)?\b[^.\n]{0,200}\b(?:terms?|lease|agreement)\b/gi,
+    /\b(?:landlord may change the rent for a )?(?:(?:automatically|auto-?)\s*)?renew(?:s|al|ed)?\b[^.\n]{0,200}\b(?:terms?|lease|agreement)\b(?: begins(?=\s*(?:[.]|$)))?/gi,
     /\b(?:extends?|extension)\b[^.\n]{0,160}\b(?:automatically|unless)\b/gi,
   ];
 

@@ -154,5 +154,5 @@ it("keeps distinct charges, limits and conditions beyond the fourth fee without 
     expect.objectContaining({ label: "Cleaning fee", value: "up to $350", timing: "conditional" }),
     expect.objectContaining({ label: "Utility billing fee", timing: "recurring" }),
   ]));
-  expect(report.potentialRedFlags.map(flag => flag.title)).not.toContain("Open-ended fee terms need review");
+  expect(report.potentialRedFlags.map(flag => flag.title)).not.toContain("Fees without a fixed price");
 });

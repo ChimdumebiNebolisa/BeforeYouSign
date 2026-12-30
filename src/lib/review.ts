@@ -63,19 +63,10 @@ export function factValue(fact: LeaseFact) {
 
 function factImpact(label: string) {
   switch (label) {
-    case "Monthly rent": return "This is the price of the home each month.";
-    case "Pet rent": return "This is a monthly charge for an animal, separate from your rent.";
-    case "Pet fee": return "This is a charge for keeping an animal.";
-    case "Daily late charge": return "This adds to what you owe each day your rent stays unpaid.";
-    case "Monthly rent discount": return "This lowers the monthly price while it applies.";
-    case "Deposit refund notice": return "The lease ties getting your deposit back to giving written notice before you leave.";
-    case "Payment method change": return "This is how much warning you get if the landlord changes how you pay.";
-    case "Renewal notice": return "If you miss this deadline, your lease may start another term.";
-    case "Security deposit": return "Check when the deposit is due and what the landlord can deduct.";
-    case "Rent due": return "";
-    case "Notice to vacate": return "This is the notice period the lease gives for leaving. It may differ from the deadline to stop renewal.";
-    case "Lease start": case "Lease end": return "";
-    case "Early termination fee": return "Leaving early could cost more than the listed fee. Check for continuing rent obligations.";
+    case "Deposit refund notice": return "The lease ties your refund to giving notice before you move out.";
+    case "Payment method change": return "This is how much notice you get before the landlord changes how you pay.";
+    case "Renewal notice": return "If you miss this deadline, your lease may renew.";
+    case "Notice to vacate": return "The deadline to stop your lease from renewing may be different.";
     default: return "";
   }
 }
@@ -138,11 +129,14 @@ export function buildReview(input: ReviewInput) {
     if (matches.length === 1 && refs.length === flag.evidence.length && flag.provenance === "deterministic") {
       const item = matches[0];
       item.refs = union(item.refs, refs);
-      if (!item.impact) item.impact = flag.whyItMatters;
+      if (priority >= 3 && !item.impact) item.impact = flag.whyItMatters;
       item.priority = Math.max(item.priority, priority);
       continue;
     }
     if (matches.length && priority === 0) continue;
+    if (priority === 0 && flag.provenance === "deterministic" && refs.length && refs.length === flag.evidence.length &&
+      terms.some(item => item.fact && !item.unavailable && item.title === flag.title &&
+        refs.every(ref => item.refs.some(other => samePassage(ref, other) && other.quote.includes(ref.quote))))) continue;
     terms.push({
       id: flag.id, category: categories[flag.category], title: flag.title, meaning: flag.explanation,
       impact: flag.whyItMatters, question: flag.question, refs, origin: displayFindingProvenance(flag.provenance), priority,
@@ -180,15 +174,18 @@ export function buildReview(input: ReviewInput) {
   if (conflict && (differentDates || rent?.fact?.value.startsWith("Multiple amounts"))) {
     const amounts = [...new Set(rent?.refs.flatMap(ref => ref.quote.match(/\$[\d,]+(?:\.\d{2})?/g) ?? []) ?? [])];
     const explanation: string[] = [];
+    let rentQuestion = "Can you confirm the monthly rent";
     if (rent?.uncertain && amounts.length > 1) {
       rent.fact = { ...rent.fact!, value: amounts.join(" or ") };
       const cents = (value: string) => Math.round(Number(value.replace(/[$,]/g, "")) * 100);
       const [low, high] = [...amounts].sort((a, b) => cents(a) - cents(b));
       if (discount && amounts.length === 2 && cents(high) - cents(low) === cents(discount.fact!.value)) {
-        explanation.push("With the " + discount.fact!.value + " monthly discount, " + high + " comes to " + low + ".");
+        explanation.push("If the " + discount.fact!.value + " discount applies, you’d pay " + low + " a month instead of " + high + ".");
+        rentQuestion = "Is my rent " + low + " after the " + discount.fact!.value + " discount";
         rent.fact.value = low + " with discount";
       } else {
         explanation.push("The lease lists " + amounts.join(" and ") + " for rent.");
+        rentQuestion = "Is my monthly rent " + amounts.join(" or ");
         if (discount) explanation.push("It also lists a " + discount.fact!.value + " monthly discount.");
       }
       if (discount) conflict.refs = union(conflict.refs, discount.refs);
@@ -201,17 +198,18 @@ export function buildReview(input: ReviewInput) {
       if (cutoff) {
         conflict.refs = union(conflict.refs, cutoff.refs);
         hiddenFacts.add(cutoff);
-        explanation.push("Rent is late after " + cutoff.fact!.value + ". Another section says it’s due on the " +
+        explanation.push("One section says rent is late after " + cutoff.fact!.value + ". Another says it’s due on the " +
           dates.filter(date => !cutoff.fact!.value.endsWith(" " + date)).join(" or ") + ".");
       } else {
-        explanation.push("The due dates disagree. One part says the " + dates.join(", another says the ") + ".");
+        explanation.push("One section says rent is due on the " + dates.join(". Another says the ") + ".");
       }
     }
     conflict.meaning = explanation.join(" ");
-    conflict.impact = differentDates ? "Paying on the later date could trigger a late fee." :
-      "Get the monthly amount in writing before you budget for it.";
-    conflict.question = differentDates ? "Can you confirm the monthly rent and whether it’s due on the " + dates.join(" or the ") + "?" :
-      "Can you confirm the monthly rent in writing?";
+    conflict.impact = differentDates ? "Waiting until the later date could cost you a late fee." :
+      "Ask your landlord to put the agreed rent in the lease.";
+    conflict.question = differentDates
+      ? (rent?.uncertain ? rentQuestion + ", and is it" : "Is rent") + " due on the " + dates.join(" or the ") + "?"
+      : rentQuestion + "?";
     conflict.uncertain = true;
     conflict.priority = 5;
   }
@@ -228,17 +226,17 @@ export function buildReview(input: ReviewInput) {
     if (row.fact && row.title === "Notice to vacate" && /^\d+ hours?$/i.test(row.fact.value) && parseInt(row.fact.value) <= 24) {
       row.priority = 4;
       row.meaning = "The lease gives you just " + row.fact.value + " after a notice to leave.";
-      row.impact = "That leaves very little time to respond.";
+      row.impact = "";
       row.question = "When would the " + row.fact.value.replace(/ hours?$/, "-hour") + " notice to leave apply?";
     }
     if (row.fact && row.title === "Daily late charge") {
-      row.meaning = "Each day rent stays unpaid adds " + row.fact!.value + " to the bill.";
+      row.meaning = "You owe an extra " + row.fact.value + " for each day your rent is late.";
       row.impact = "";
       row.question = "Is there a limit on the daily late charge?";
     }
     if (row.fact && row.title === "Overnight guest charge") {
-      row.meaning = row.fact!.condition + ", the lease lists " + row.fact!.value + ".";
-      row.impact = "It doesn’t say which nights count.";
+      row.meaning = row.fact.condition + ", you could owe " + row.fact.value + ".";
+      row.impact = "It’s unclear whether the charge covers the whole stay or just the extra nights.";
       row.question = "Which nights count toward the guest charge?";
     }
     if (row.fact && row.title === "Deposit refund notice" && row.refs.some(r => /forfeit.*entire deposit/i.test(r.quote))) {
@@ -254,7 +252,7 @@ export function buildReview(input: ReviewInput) {
     pet.question = "Will I pay a pet fee or monthly pet rent, or are both free?";
     pet.meaning = "One section charges " + pets.map(row => row.fact!.value + (row.title === "Pet rent" ? " a month" : " in fees")).join(" and ") +
       ". Another allows some pets for free.";
-    pet.impact = "Get the amount in writing before bringing a pet.";
+    pet.impact = "";
     pet.priority = 2;
     pet.uncertain = true;
     for (const row of pets.slice(1)) {
@@ -353,17 +351,16 @@ export function buildReview(input: ReviewInput) {
     questions.set(text, { text, refs: union(questions.get(text)?.refs ?? [], refs) });
   }
   const prompts = [...questions.values()];
-  const draft = prompts.slice(0, 3);
-  if (conflict?.question && questions.has(conflict.question) && !draft.some(q => q.text === conflict.question)) {
-    draft[2] = questions.get(conflict.question)!;
-  }
+  const draft = prompts.slice(0, 2);
   const both = draft.some(q => q.text === alerts.find(item => item.law?.topic === "lockouts")?.question) &&
     draft.some(q => q.text === alerts.find(item => item.law?.topic === "personal_property")?.question);
-  const message = both
-    ? "Hi! Before I sign, could you take out the parts about locking me out and taking my belongings?" +
-      (draft[2] ? " " + draft[2].text : "") + " Thanks!"
-    : draft.length ? "Hi! I have " + (draft.length === 1 ? "one question" : "a few questions") +
-      " before I sign. " + draft.map(q => q.text).join(" ") + " Thanks!" : "";
+  const asks = both
+    ? ["Could you remove the parts about locking me out and taking my belongings?"]
+    : draft.map(q => q.text);
+  if (conflict?.question && questions.has(conflict.question) && !asks.includes(conflict.question)) {
+    asks[1] = conflict.question;
+  }
+  const message = asks.length ? "Hi! " + asks.join(" ") + " Thanks!" : "";
   const costs = facts.filter(row => row.category === "Money" && !row.unavailable && !hiddenFacts.has(row));
   const deadlines = facts.filter(row => row.category === "Deadlines" && terms.includes(row) && !row.unavailable && !hiddenFacts.has(row));
   if (differentDates && conflict === rent) {

@@ -185,6 +185,12 @@ function feeClauses(findings: RuleBasedFinding[], pages: Map<number, string>) {
 function feeTerms(label: string, quote: string): Pick<LeaseFact, "timing" | "condition"> {
   const condition = quote.match(/\b(?:if|when|unless)\b[^,]*/i)?.[0] ??
     quote.match(/\b(?:after|per (?:approved )?pet|per occurrence|for each(?! day)|due at (?:lease )?signing)\b.*/i)?.[0];
+  if (!condition && label === "Returned payment fee") {
+    return { timing: "conditional", condition: "If your payment bounces, this fee comes on top of what you owe." };
+  }
+  if (label === "Cleaning fee" && /\bwill be deducted regardless of (?:the )?condition\b/i.test(quote)) {
+    return { timing: "conditional", condition: "You pay this even if you leave the place spotless." };
+  }
   const contingent = ["Late fee", "Holdover rent", "Returned payment fee", "Payment convenience fee",
     "Early termination fee", "Past-due interest", "Renewal charge", "Pet fee"].includes(label);
   let timing: LeaseFact["timing"] = "unknown";
@@ -203,19 +209,19 @@ function feeTerms(label: string, quote: string): Pick<LeaseFact, "timing" | "con
 // These statements describe consequences in the contract. State comparisons are separate.
 const seriousTerms: [RegExp, string, string, string, string][] = [
   [/\ball rent for the (?:remainder|rest) of the (?:lease|term) (?:becomes?|is) immediately due\b/i,
-    "All remaining rent at once", "The lease says you could owe every remaining rent payment at once.", "That could mean months of rent in one bill.",
+    "All remaining rent at once", "Your landlord could demand every remaining rent payment at once.", "You could owe months of rent in a single bill.",
     "Could you remove the part that makes all remaining rent due at once?"],
   [/\b(?:landlord|owner)(?: and (?:its|their) agents)? may enter (?:the )?(?:premises|unit|home) at any time,? (?:for any reason,? )?without notice\b/i,
-    "Entry without warning", "The landlord says they can come in at any time without telling you first.", "You may have no chance to be home when they visit.",
+    "Entry without warning", "Your landlord says they can come in at any time without telling you.", "They could come in while you’re away.",
     "Could we agree on advance notice before you come in, except in emergencies?"],
   [/\b(?:landlord|owner) may (?:amend|change) (?:any term,? including )?(?:the )?rent,? at any time\b/i,
-    "Your rent could change mid-lease", "The lease says the landlord can change the rent at any time.", "Your monthly price could go up before the lease ends.",
+    "Rent increases", "The lease lets your landlord change the rent at any time.", "You could pay more before your lease ends.",
     "Could we put in writing that the rent stays the same for the whole term?"],
   [/\b(?:tenant|you) (?:will|must|shall) pay (?:the )?landlord['’]s (?:attorney['’]s|legal) fees\b.{0,40}\bwhether or not (?:the )?landlord (?:prevails|wins)\b/i,
-    "You could pay even if you win", "The lease puts the landlord’s legal fees on you.", "It says you pay even if the landlord loses.",
+    "Your landlord’s legal bills", "The lease says you have to pay your landlord’s lawyer.", "You’d owe that money even if the landlord loses.",
     "Could you remove the requirement to pay your legal fees if you lose?"],
   [/\btenant waives (?:trial by jury and )?(?:the )?right to appeal an eviction (?:judgment|order)/i,
-    "Challenging an eviction", "The lease asks you to give up your right to appeal an eviction.", "That could make it harder to challenge a decision against you.",
+    "Challenging an eviction", "The lease asks you to give up your right to appeal an eviction.", "An appeal lets you ask a higher court to review the decision.",
     "Could you remove the part about giving up my right to appeal?"],
   [/\bcontacting (?:a |the )?(?:code enforcement|government)\b.{0,180}\bis a (?:material )?(?:default|breach)\b/i,
     "Reporting problems", "The lease treats contacting officials about the home as breaking the lease.", "The landlord could use your complaint against you.",
@@ -262,11 +268,13 @@ function explicitFacts(
     }
     // The price of a discount does not establish when it can be taken back.
     for (const match of text.matchAll(/\bif (?:the )?(?:tenant|resident|you) (pays? (?:rent )?late(?: even once)?(?: or ends? (?:this |the )?lease early)?|ends? (?:this |the )?lease early),?\s+(?:all (?:concessions|discounts)(?: previously given)? (?:become|are) (?:immediately )?due|(?:the )?(?:tenant|resident|you) (?:must|shall) repay all (?:prior |previous )?(?:concessions|discounts))(?=\s*(?:[.;]|$))/gi)) {
-      const when = /^end/i.test(match[1]) ? "If you leave early" :
-        / or end/i.test(match[1]) ? "If you pay late or leave early" : "If you pay late";
+      const when = /^end/i.test(match[1]) ? "If you end the lease early" :
+        "If you pay late" + (/even once/i.test(match[1]) ? " even once" : "") +
+          (/ or end/i.test(match[1]) ? " or end the lease early" : "");
       risks.push({
         id: "repayment-" + page + "-" + match.index, title: "You could lose past discounts",
-        explanation: when + ", the lease says you must pay back all the discounts you already received.",
+        explanation: when + ", you have to pay back all your past rent discounts" +
+          (/immediately due/i.test(match[0]) ? " right away." : "."),
         whyItMatters: "The amount grows each month you get the discount.", severity: "critical", category: "fees", provenance: "deterministic", evidence: cite(match),
       });
     }
@@ -447,144 +455,66 @@ function findingCategoryForKind(
   }
 }
 
-function fallbackFlagTitle(category: RuleBasedFinding["category"], quote: string): string {
-  switch (classifyFallbackClause(category, quote)) {
+function fallbackFlagCopy(kind: FallbackClauseKind, quote: string): [string, string, string] {
+  const amount = extractFeeValue(quote);
+  switch (kind) {
     case "monthly-rent":
-      return "Rent payment terms need review";
+      return ["Monthly rent", "Your lease sets out how to pay rent.", "A payment sent on the due date may arrive after the cutoff."];
     case "security-deposit":
-      return "Security deposit needs review";
+      return ["Security deposit", "The landlord holds this money during your lease.", "Deductions can reduce what you get back when you move out."];
     case "late-fee":
-      return "Late fee may increase housing cost";
+      return ["Late rent", amount ? "Paying late could cost you " + amount + "." : "You could owe a fee if rent is late.",
+        /\b(?:daily|each day|per day)\b/i.test(quote) ? "The charge can grow each day rent stays unpaid." : "Check whether the deadline is for sending the payment or for the landlord to receive it."];
     case "early-termination":
-      return "Early termination cost needs review";
+      return ["Moving out early", amount ? "Ending the lease early could cost you " + amount + "." : "You could still owe money after you move out.",
+        /remainder of (?:the )?rent/i.test(quote) ? "You could owe rent through the end of the lease." : "Ask whether paying the fee ends your rent payments too."];
     case "returned-payment":
-      return "Returned payment fee needs review";
+      return ["Returned payment", "If your payment bounces, you could owe " + (amount ?? "a fee") + ".",
+        "You still need to pay the original bill."];
     case "utility-billing-fee":
-      return "Utility billing fee needs review";
+      return ["Utility billing fee", "You may pay a fee for processing your utility bill.", "That’s separate from the cost of the utilities you use."];
     case "admin-open-ended-fee":
-      return "Open-ended fee terms need review";
+      return ["Fees without a fixed price", "The landlord may charge fees without giving a final price here.",
+        "Ask for a written list of charges and when each one applies."];
     case "application-processing-fee":
-      return "Application or processing fee needs review";
+      return ["Application costs", "You may have to pay to apply or have paperwork processed.", "Find out whether you get that money back if you don’t move in."];
     case "pet-fee":
-      return "Pet fee may increase housing cost";
+      return ["Pet fee", amount ? "Keeping a pet could cost you " + amount + "." : "The lease mentions a fee for keeping a pet.",
+        "If you have more than one pet, ask whether you pay for each one."];
     case "parking-fee":
-      return "Parking fee may increase housing cost";
+      return ["Parking", "The lease lists a separate parking charge.", "If you don’t need a space, ask whether you can skip the fee."];
     case "cleaning-fee":
-      return "Cleaning fee may affect move-out cost";
+      return ["Cleaning", amount ? "The cleaning charge could be " + amount + "." : "You may have to pay for cleaning.",
+        /regardless of (?:the )?condition/i.test(quote) ? "You’d pay even if you leave the place spotless." : "Ask what you need to clean before you hand back the keys."];
     case "package-fee":
-      return "Package fee may add extra costs";
+      return ["Package deliveries", "There’s a charge for handling packages.", "Check whether you pay per delivery or every month."];
     case "renewal-notice":
-      return "Renewal terms may limit flexibility";
+      if (/^landlord may change the rent for a renewal term by giving notice at any time before that term begins$/i.test(quote)) {
+        return ["Rent at renewal", "Your landlord can tell you the new rent any time before the next term starts.",
+          "You might have to decide whether to renew before you know the price."];
+      }
+      return ["Lease renewal", "The lease describes what happens when your term ends.",
+        "If it renews automatically, you may need to give notice even if you plan to leave on the last day."];
     case "notice":
-      return "Check the notice deadline";
+      return ["Giving notice", "The lease sets a deadline for giving notice.", "Allow time for delivery if the other person has to receive it by that date."];
     case "maintenance":
-      return "Maintenance responsibility may need clarification";
+      if (/\btenant is responsible for all repairs\b[^.]*\b(?:whatever|regardless of) the cause\b/i.test(quote)) {
+        return ["Who pays for repairs", "The lease makes you responsible even for damage you didn’t cause.",
+          "Ask who pays if something breaks from normal use."];
+      }
+      return ["Repairs and upkeep", "Who pays for a repair can depend on what broke and why.", "Before hiring someone, find out who needs to approve the work."];
     case "entry":
-      return "Landlord entry terms may need review";
+      return ["Landlord visits", "The lease covers when your landlord can come in.", "Check how much notice you get before a visit."];
     case "subletting":
-      return "Subletting limits may need review";
+      return ["Subletting", "The lease limits when someone else can rent your place.", "You may need permission before another person moves in."];
     case "guests":
-      return "Guest limits may need review";
+      return ["Overnight guests", "The lease limits how long a guest can stay.", "For a longer visit, you may need written permission."];
     case "utilities":
-      return "Utility responsibility may need review";
+      return ["Utility bills", "The lease says who pays for utilities.", "You may need to set up accounts in your name before moving in."];
     case "general-fee":
-      return "Fee may increase total housing cost";
+      return ["Extra charge", "The lease mentions a cost besides rent.", "Ask when you’d owe it and whether you’d pay it more than once."];
     default:
-      return "Lease term needs review";
-  }
-}
-
-function fallbackFlagExplanation(category: RuleBasedFinding["category"], quote: string): string {
-  switch (classifyFallbackClause(category, quote)) {
-    case "monthly-rent":
-      return "This clause states the base rent amount, due date, or payment rules.";
-    case "security-deposit":
-      return "This clause states a deposit amount or how the deposit may be used.";
-    case "late-fee":
-      return "This clause adds a late charge and may add daily costs if rent stays unpaid.";
-    case "early-termination":
-      return "This clause may charge a fee or continuing rent if you move out before the term ends.";
-    case "returned-payment":
-      return "This clause adds a charge when a payment is returned, rejected, or reversed.";
-    case "utility-billing-fee":
-      return "This clause adds a utility-related billing or processing charge beyond rent.";
-    case "admin-open-ended-fee":
-      return "This clause leaves some fees or charges open-ended or dependent on later discretion.";
-    case "application-processing-fee":
-      return "This clause adds an application or processing charge before or during the lease.";
-    case "pet-fee":
-      return "This clause adds a charge tied to keeping an approved pet.";
-    case "parking-fee":
-      return "This clause adds a charge for parking or vehicle access.";
-    case "cleaning-fee":
-      return "This clause may add cleaning or move-out charges.";
-    case "package-fee":
-      return "This clause adds a charge tied to package handling.";
-    case "renewal-notice":
-      return "This clause controls renewal, move-out notice, or month-to-month timing.";
-    case "notice":
-      return "Check who must give notice, when it is due, and which exceptions apply.";
-    case "maintenance":
-      return "This clause assigns repair, upkeep, or reporting responsibilities.";
-    case "entry":
-      return "This clause describes when the landlord may enter the unit.";
-    case "subletting":
-      return "This clause limits subletting, assignment, or short-term rental use.";
-    case "guests":
-      return "This clause limits how long guests may stay without written approval.";
-    case "utilities":
-      return "This clause may affect which utilities you must pay for.";
-    case "general-fee":
-      return "This clause suggests charges beyond the base rent.";
-    default:
-      return "This clause may affect your costs or lease obligations.";
-  }
-}
-
-function fallbackFlagWhyItMatters(category: RuleBasedFinding["category"], quote: string): string {
-  switch (classifyFallbackClause(category, quote)) {
-    case "monthly-rent":
-      return "Rent timing and payment rules affect your monthly budget.";
-    case "security-deposit":
-      return "Deposit terms affect move-in cost and potential move-out deductions.";
-    case "late-fee":
-      return "Late-fee structures can become expensive if payment is delayed.";
-    case "early-termination":
-      return "Moving early could cost more than the listed termination fee.";
-    case "returned-payment":
-      return "Payment problems can create extra charges quickly.";
-    case "utility-billing-fee":
-      return "Utility-related fees can raise your recurring monthly cost.";
-    case "admin-open-ended-fee":
-      return "Open-ended charges make the true lease cost harder to predict.";
-    case "application-processing-fee":
-      return "Required service fees can increase the true cost of signing.";
-    case "pet-fee":
-      return "Pet charges can raise the ongoing monthly cost.";
-    case "parking-fee":
-      return "Parking charges can materially change the total monthly cost.";
-    case "cleaning-fee":
-      return "Move-out cleaning charges can reduce what you expect to get back.";
-    case "package-fee":
-      return "Small recurring or per-use fees can add up over the lease term.";
-    case "renewal-notice":
-      return "Missing a notice deadline can trigger extra rent obligations.";
-    case "notice":
-      return "The notice period affects how much time you have to respond or make plans.";
-    case "maintenance":
-      return "Repair duties can create unexpected out-of-pocket costs.";
-    case "entry":
-      return "Entry terms affect your privacy expectations and notice planning.";
-    case "subletting":
-      return "These limits can reduce flexibility if your housing needs change.";
-    case "guests":
-      return "Guest limits can affect ordinary use of the home.";
-    case "utilities":
-      return "Utility responsibility changes your true monthly cost.";
-    case "general-fee":
-      return "Unexpected fees can raise your total housing cost.";
-    default:
-      return "Clarifying this clause helps avoid surprises later.";
+      return ["Other lease term", "We couldn’t tell how this part applies to you.", "Ask your landlord for an example in writing."];
   }
 }
 
@@ -828,41 +758,42 @@ export function buildRuleOnlyFallbackReport(input: {
   const potentialRedFlags = uniqueRankedCandidates.map(({ finding, severity }, index) => {
     const kind = classifyFallbackClause(finding.category, finding.quote);
     const category = findingCategoryForKind(kind, finding.category);
+    const [title, explanation, whyItMatters] = fallbackFlagCopy(kind, finding.quote);
     return {
       id: `rule-flag-${index + 1}`,
       category,
-      title: fallbackFlagTitle(finding.category, finding.quote),
+      title,
       severity,
       provenance: "deterministic" as const,
-      explanation: fallbackFlagExplanation(finding.category, finding.quote),
-      whyItMatters: fallbackFlagWhyItMatters(finding.category, finding.quote),
+      explanation,
+      whyItMatters,
       evidence: toEvidence(input.evidenceRegistry, input.documentId, finding, pageTexts, category),
     };
   });
 
   const missingOrUnclear: string[] = [];
   if (byCategory.notice.length === 0) {
-    missingOrUnclear.push("Notice timing was not clearly stated.");
+    missingOrUnclear.push("We couldn’t find a deadline for giving notice.");
   }
   if (byCategory.renewal.length === 0) {
-    missingOrUnclear.push("Renewal terms were not clearly stated.");
+    missingOrUnclear.push("We couldn’t tell whether the lease renews automatically.");
   }
   if (byCategory.utilities.length === 0) {
-    missingOrUnclear.push("Utility responsibility was not clearly stated.");
+    missingOrUnclear.push("We couldn’t tell who pays the utility bills.");
   }
   if (byCategory.maintenance.length === 0) {
-    missingOrUnclear.push("Maintenance responsibility was not clearly stated.");
+    missingOrUnclear.push("We couldn’t tell who handles repairs.");
   }
 
-  const summary =
-    moneyAndFees.length > 0
-      ? "We reviewed your lease and highlighted key costs, deadlines, and responsibilities."
-      : "We reviewed your lease and highlighted the main terms to check before signing.";
+  const rent = moneyAndFees.find(row => row.label === "Monthly rent" && row.evidence?.length);
+  const summary = rent?.value.startsWith("$") ? "The lease lists rent at " + rent.value + " a month." :
+    rent?.value.startsWith("Multiple amounts") ? "The lease gives different amounts for monthly rent." :
+    "We couldn’t confirm the monthly rent from the text we read.";
 
   const fallbackRiskReason =
     input.deterministicRisk.reasons.length > 0
       ? input.deterministicRisk.reasons.slice(0, 3).join(" ")
-      : "This lease may need more review because of renter-facing terms found in the text.";
+      : "We couldn’t identify a specific reason for this rating.";
 
   return normalizeReportForCredibility({
     summary,

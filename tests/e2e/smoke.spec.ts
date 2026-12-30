@@ -13,11 +13,11 @@ test.describe("landing smoke", () => {
   test("keeps the legal disclaimer in the footer only", async ({ page }) => {
     await page.goto("/");
     const footer = page.getByRole("contentinfo");
-    const title = "A starting point. Not a legal opinion.";
+    const title = "About this review";
     await expect(footer.getByRole("heading", { name: title })).toBeVisible();
-    await expect(footer).toContainText("BeforeYouSign does not recommend whether to sign");
+    await expect(footer).toContainText("We can’t tell you whether to sign");
     await expect(page.getByRole("heading", { name: title })).toHaveCount(1);
-    await expect(page.getByRole("main")).not.toContainText("BeforeYouSign does not recommend whether to sign");
+    await expect(page.getByRole("main")).not.toContainText("We can’t tell you whether to sign");
   });
 
   test("shows the primary review action above the fold and keeps paste keyboard accessible", async ({ page }) => {

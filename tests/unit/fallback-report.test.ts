@@ -685,7 +685,7 @@ describe("buildRuleOnlyFallbackReport", () => {
     });
 
     expect(
-      report.potentialRedFlags.find((finding) => finding.title === "Security deposit needs review")?.severity,
+      report.potentialRedFlags.find((finding) => finding.title === "Security deposit")?.severity,
     ).toBe("minor");
     expect(report.potentialRedFlags.find((finding) => finding.category === "renewal")?.severity).toBe("moderate");
   });
@@ -760,7 +760,7 @@ describe("buildRuleOnlyFallbackReport", () => {
 
     expect(report.potentialRedFlags[0]).toMatchObject({
       category: "maintenance",
-      title: "Maintenance responsibility may need clarification",
+      title: "Repairs and upkeep",
     });
   });
 

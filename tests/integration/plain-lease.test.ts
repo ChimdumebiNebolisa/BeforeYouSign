@@ -101,7 +101,10 @@ describe("plain-language review of a multi-clause lease", () => {
       ],
     } } });
     expect(augmented.priority).toEqual(result.priority);
-    expect(result.message).toMatch(/1st.*5th/);
+    expect(result.message).toContain("Is my rent $1,300.00 after the $75.00 discount, and is it due on the 1st or the 5th?");
+    expect(result.message).toContain("locking me out and taking my belongings");
+    expect(repayment?.meaning).toContain("even once");
+    expect(repayment?.meaning).toContain("right away");
     const noTrigger = await analyze("TX", lease);
     if (!noTrigger.ok) throw new Error("Expected a report");
     expect(buildReview(noTrigger).priority.some(row => /pay back/i.test(row.meaning))).toBe(false);
@@ -127,6 +130,29 @@ describe("plain-language review of a multi-clause lease", () => {
     const ordinary = await analyze("WA", "Rent is $900. Landlord may not enter without notice. Landlord may enter at any time without notice in an emergency. Landlord must pay legal fees. No remaining rent becomes immediately due.");
     if (!ordinary.ok) throw new Error("Expected a report");
     expect(buildReview(ordinary).priority).toEqual([]);
+  });
+
+  it("explains a returned payment in the renter’s own figures", async () => {
+    const receipt = await analyze("CA", "Monthly rent is $980. A returned payment incurs a charge of $37.00.");
+    if (!receipt.ok || !receipt.report) throw new Error("Expected a report");
+    expect(receipt.report.summary).toContain("$980");
+    expect(receipt.report.potentialRedFlags).toContainEqual(expect.objectContaining({
+      title: "Returned payment", explanation: "If your payment bounces, you could owe $37.00.",
+    }));
+    expect(buildReview(receipt).costs).toContainEqual(expect.objectContaining({
+      title: "Returned payment fee", fact: expect.objectContaining({ value: "$37.00", condition: expect.stringContaining("bounces") }),
+    }));
+  });
+
+  it("ties the cleaning charge and renewal price to their actual conditions", async () => {
+    const change = "Landlord may change the rent for a renewal term by giving notice at any time before that term begins";
+    const receipt = await analyze("CA", "Monthly rent is $950. Tenant will pay a security deposit of $700. " +
+      "A cleaning fee of $165 will be deducted regardless of the condition of the Premises. " + change + ".");
+    if (!receipt.ok) throw new Error("Expected a report");
+    const review = buildReview(receipt);
+    expect(review.findings.filter(item => item.title === "Security deposit")).toHaveLength(1);
+    expect(review.costs.find(item => item.title === "Cleaning fee")?.fact?.condition).toContain("even if");
+    expect(review.other.find(item => item.title === "Rent at renewal")?.refs[0].quote).toBe(change);
   });
 
   it("does not invent questions for a clear lease", async () => {

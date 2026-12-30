@@ -130,7 +130,7 @@ export function Overview({ model, onOpen, limited }: {
       <section id="dates" className="scroll-mt-5 border-t border-border py-6">
         <h2 className={title}>Dates to remember</h2>
         {deadlines.length ? <FactList heading="" items={deadlines} onOpen={onOpen} /> :
-          <p className="mt-2">No separate deadlines confirmed in the text we reviewed.</p>}
+          <p className="mt-2">We couldn’t find any deadlines in the text we read.</p>}
       </section>
     </>
   );
@@ -140,7 +140,9 @@ export function OtherFindings({ model, onOpen }: { model: Model; onOpen: OpenSou
   if (!model.other.length) return null;
   return <details className="border-t border-border py-2">
     <summary className="cursor-pointer py-3 font-bold text-primary">Other lease details ({model.other.length})</summary>
-    <ul className="divide-y divide-border">{model.other.map(item => <Finding key={item.id} item={item} onOpen={onOpen} />)}</ul>
+    <ul className="divide-y divide-border">{model.other.map(item => item.category === "Missing or unclear"
+      ? <li key={item.id} className="py-3 text-sm">{item.meaning}</li>
+      : <Finding key={item.id} item={item} onOpen={onOpen} />)}</ul>
   </details>;
 }
 

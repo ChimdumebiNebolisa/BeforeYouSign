@@ -68,7 +68,7 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace }: {
         </details>
         <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
           {report?.review && <span>AI reviewed {report.review.reviewed} of {report.review.total} passages. </span>}
-          This review can miss things. It covers selected state rules only and isn’t legal advice.
+          We check only some state rules and can miss things. This review isn’t legal advice.
           Save a copy before you close this page.
         </p>
       </div>
