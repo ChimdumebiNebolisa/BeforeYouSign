@@ -134,6 +134,28 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
     const { summary, sources } = laws[n - 1];
     return { summary, sources };
   });
+  // A per-night charge after a threshold can mean all nights or just the excess.
+  // Calculate only a single stay from a cited clause with no explicit counting rule.
+  const stays = [...question.matchAll(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten) nights?\b/gi)];
+  const guestFees = model.costs.filter(i => i.title === "Overnight guest charge");
+  if (result.kind === "answer" && stays.length === 1 && guestFees.length === 1 &&
+      /\b(cost|charge|pay|fee|how much)\b/i.test(question) && !/\b(already|previous|another|additional|extra|split|different months)\b/i.test(question)) {
+    const guest = guestFees[0];
+    const stay = stays[0][1].toLowerCase();
+    const nights = Number(stay) || "zero one two three four five six seven eight nine ten".split(" ").indexOf(stay);
+    const limit = Number(guest.fact?.condition?.match(/more than (\d+) nights/i)?.[1]);
+    const cents = Math.round(100 * Number(guest.fact?.value.split(" ")[0].replace(/[$,]/g, "")));
+    const cited = refs.some(r => guest.refs.some(g => r.page === g.page && r.quote.includes(g.quote)));
+    if (cited && nights > limit && nights <= 31 && Number.isSafeInteger(cents * nights) && cents > 0 &&
+        !/\b(?:(?:additional|excess|every|all|each extra) nights?|starting (?:on|with)|beginning (?:on|with)|nights? (?:after|beyond|over|in excess)|entire stay|retroactively)\b/i.test(refs.map(r => r.quote).join(" "))) {
+      const total = (days: number) => "$" + (days * cents / 100).toLocaleString("en-US");
+      const extra = nights - limit;
+      const answer = nights + " nights in one month would exceed the " + limit + "-night limit. " +
+        "It could cost " + total(extra) + " for " + extra + (extra === 1 ? " extra night" : " extra nights") + " or " + total(nights) +
+        " for all " + nights + ". The lease doesn’t say which.";
+      return reply({ answer, refs, notes });
+    }
+  }
   // Never resolve a verified price conflict by quoting just the cheaper term.
   if (pet && result.kind === "answer" && /\b(?:pets?|cats?|dogs?|animals?)\b/i.test(question) &&
     !/\b(?:service|assistance|support)\b/i.test(question) &&

@@ -82,6 +82,15 @@ describe("lease follow-ups", () => {
     const result = await question({ token, pages: [{ page: 1, text }], question: "Can I bring a dog?" });
     expect((await result.json()).answer).toContain("pet terms disagree");
   });
+  it("calculates both guest totals when the model gives only one", async () => {
+    const text = "A guest who stays more than 2 nights in any calendar month is an unauthorized occupant, and Tenant will pay $30.00 per night.";
+    const token = signedLease(JSON.stringify([[1, text]]), "US");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "It could cost $90.", refs: [1], laws: [] });
+    const result = await question({ token, pages: [{ page: 1, text }], question: "How much would five nights cost?" });
+    const data = await result.json();
+    expect(data.answer).toMatch(/\$90.*\$150/);
+    expect(data.refs[0].quote).toContain("$30.00");
+  });
   it("drops unsupported answers and absent source IDs", async () => {
     for (const refs of [[999], [1]]) {
       respond({ kind: "answer", answer: "You pay $999.", refs, laws: [] });

@@ -130,6 +130,18 @@ describe("plain-language review of a multi-clause lease", () => {
     expect(buildReview(noTrigger).priority.some(row => /pay back/i.test(row.meaning))).toBe(false);
   });
 
+  it("does not repeat a late fee already shown with the conflicting rent deadlines", async () => {
+    const receipt = await analyze("TX", lease + "\nRent not received by 5:00 p.m. on the 1st is late.");
+    if (!receipt.ok) throw Error("Expected a review");
+    const model = buildReview(receipt);
+    const fee = model.costs.find(item => item.title === "Late fee")!;
+    const repeat = { ...fee, id: "interpretation-copy", title: "Late payment charges", meaning: "Pay $115 plus $12 each day." };
+    model.priority.push(repeat);
+    expect(topicsFor(model).flatMap(g => g.items)).not.toContain(repeat);
+    repeat.meaning += " The lease also lists a $300 cap.";
+    expect(topicsFor(model).flatMap(g => g.items)).toContain(repeat);
+  });
+
   it("explains serious costs and lost rights separately from legal comparisons", async () => {
     const clauses = [
       "All rent for the remainder of the term becomes immediately due.",
