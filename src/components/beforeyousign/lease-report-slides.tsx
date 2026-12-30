@@ -112,7 +112,7 @@ export function Overview({ model, onOpen, limited, brief, sample }: {
       {!!groups.length && <section id="concerns" className="pt-6">
         <h2 className={title}>What to watch for</h2>
         {groups.some(g => g.items.some(i => i.law)) &&
-          <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-destructive">
+          <p id="law-warning" className="mt-1 flex items-center gap-2 text-sm font-semibold text-destructive">
             <TriangleAlert size={16} aria-hidden /> May conflict with law
           </p>}
         <ul className="mt-1 divide-y divide-border">
@@ -120,8 +120,8 @@ export function Overview({ model, onOpen, limited, brief, sample }: {
             const law = items.find(item => item.law)?.law;
             const refs = [...new Map(items.flatMap(i => i.refs).map(r => [r.evidenceId, r])).values()];
             const item = { ...items[0], title, meaning: text, refs, law };
-            return <li key={item.id} className="relative py-4" data-finding={item.id} aria-description={law ? "May conflict with law" : undefined}>
-              <h3 className="flex min-h-7 items-center gap-2 pr-12 font-heading text-lg font-extrabold">
+            return <li key={item.id} className="relative py-4" data-finding={item.id}>
+              <h3 aria-describedby={law ? "law-warning" : undefined} className="flex min-h-7 items-center gap-2 pr-12 font-heading text-lg font-extrabold">
                 {law && <TriangleAlert size={16} className="shrink-0 text-destructive" aria-hidden />}
                 {title}
               </h3>
