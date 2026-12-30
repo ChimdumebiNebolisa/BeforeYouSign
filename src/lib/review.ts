@@ -285,8 +285,10 @@ export function buildReview(input: ReviewInput) {
     const original = complete && clause.warningId && builtIn.find(item => item.id === clause.warningId &&
       item.refs.some(ref => samePassage(ref, refs[0])));
     if (original) {
-      if (original.fact || original.uncertain || original.id.startsWith("repayment-")) return;
-      if (!edited.has(original) && clause.meaning.length <= 280) {
+      // Keep sourced legal context and verified amounts. A longer paraphrase
+      // can also repeat nearby warnings from the same paragraph.
+      if (original.law || original.fact || original.uncertain || original.id.startsWith("repayment-")) return;
+      if (!edited.has(original) && clause.meaning.length <= original.meaning.length + original.impact.length + 1) {
         original.meaning = clause.meaning;
         original.impact = "";
         original.origin = "AI interpretation and " + original.origin;
@@ -303,7 +305,7 @@ export function buildReview(input: ReviewInput) {
       span(matches[0][0].refs[0]) === span(refs[0]) ? matches[0][0] : undefined;
     // A model paraphrase cannot replace the more specific, verified conflict.
     if (complete && ((conflict && conflict.priority === 5 && /\b(?:rent|due date)\b/i.test(clause.title) &&
-      !/repay|discount|concession|penalt|late fee/i.test(clause.title) && refs.every(r => conflict.refs.some(a => samePassage(a, r)))) ||
+      !/repay|discount|concession|penalt|late (?:rent|payment|fee|charge)/i.test(clause.title) && refs.every(r => conflict.refs.some(a => samePassage(a, r)))) ||
       (pets.length && /\bpets?\b/i.test(clause.title) && refs.every(r => pets[0].refs.some(a => samePassage(a, r)))))) return;
     if (complete) {
       const sameTitle = (item: ReviewItem) => item.title.toLowerCase() === clause.title.toLowerCase() &&

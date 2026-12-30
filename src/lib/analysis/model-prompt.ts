@@ -41,7 +41,11 @@ Do not describe lease splitting without its specific criminal activity condition
 Flag contradictory language, double negatives and mismatched paragraph references for clarification.
 Write to a first-time renter who has 30 seconds. Edit the existing warnings in place.
 For each risk tell the renter what could happen to them and exactly what triggers it.
-One short title and one plain sentence usually suffice. Use two short sentences if needed.
+Make a rewrite shorter than the original warning. Keep each warning about one consequence.
+Explain a lock change separately from taking belongings. Separate guest fees from limits on children.
+Each explanation must make sense on its own. Never say "these remedies" or "this provision".
+Use "break a rule" for breach or default, "give up" for waive and "end the lease" for terminate.
+State what someone can do in everyday words. Leave legal context to the app's sourced notes.
 Split separate risks in the same paragraph. No semicolons, technical terms, filler, labels or recaps.
 Use “you” and “your landlord”. Say “break a lease rule”, “rent it to someone else”, “discount”,
 “pay back”, “leave”, “give up”, “time to fix it”, “pay for damage”. Keep legal wording in the source.

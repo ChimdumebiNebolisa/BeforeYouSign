@@ -58,9 +58,9 @@ describe("buildReportMarkdown", () => {
     const md = buildReportMarkdown({ report, texasRenterFindings: [], mode: "ai_partial" });
     expect(md).toContain("Page 1 · Section 2");
     expect(md).toContain("Which payment methods?");
-    expect(md).toContain("Review gaps on pages 2");
+    expect(md).toContain("We couldn’t verify everything on page 2");
     report.review.incompletePages = [];
-    expect(buildReportMarkdown({ report, texasRenterFindings: [] })).not.toContain("Review gaps");
+    expect(buildReportMarkdown({ report, texasRenterFindings: [] })).not.toContain("We couldn’t verify everything on");
   });
   it("includes disclaimer, mode, and summary sections", () => {
     const md = buildReportMarkdown({
@@ -332,7 +332,7 @@ describe("workspace downloads", () => {
   it.each(downloads)("exports only verified wording and all workspace questions in $name", ({ build }) => {
     const md = build(input);
     expect(md).toContain("Partial AI review");
-    expect(md).toContain("Review gaps on pages 2");
+    expect(md).toContain("We couldn’t verify everything on page 2");
     expect(md).toContain("Some citations could not be verified");
     expect(md).toContain("Source unavailable");
     expect(md).toContain("conditional");
