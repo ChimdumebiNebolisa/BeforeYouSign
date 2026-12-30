@@ -112,7 +112,7 @@ export function LandingIntakeCard({
               disabled={!draft.trim() || tooLong}>Use pasted text</button>
           </form>
         ) : null}
-        {activeTab === "sample" && onStartSample ? <SampleLeaseCta embedded onStartSample={onStartSample} /> : null}
+        {activeTab === "sample" && onStartSample ? <SampleLeaseCta embedded onStartSample={onStartSample} onStartUpload={onStartUpload} /> : null}
       </div>
 
       <details className="border-t border-border/70 pt-2 text-[11px] text-muted-foreground">
