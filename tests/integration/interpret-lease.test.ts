@@ -124,6 +124,14 @@ describe("AI interpretation and evidence", () => {
     expect(result.report?.review?.incompletePages).toEqual([3]);
   });
 
+  it("keeps quiet hours as a routine obligation when the verifier calls it page furniture", async () => {
+    const hours = "Smoking and vaping are prohibited inside the Premises and within 15 feet of any building entrance. Quiet hours are 9:00 p.m. to 6:00 a.m.";
+    const result = await run(["Rent is $900.", hours, "Skateboarding is prohibited."], ({ drafts, focused }) =>
+      drafts ? { accepted: [1], nonTerms: [2, 3] } : { clauses: focused ? [] : [term] });
+    expect(result.groundingSummary?.coverage?.[1]).toMatchObject({ status: "built_in", reading: expect.stringMatching(/15 feet.*9:00.*6:00/) });
+    expect(result.report?.review?.incompletePages).toEqual([3]);
+  });
+
   it("uses the verifier’s match to connect a plain explanation to the original warning", async () => {
     const result = await run(["All rent for the remainder of the term becomes immediately due."], ({ drafts, warnings }) => {
       expect(warnings).toHaveLength(1);

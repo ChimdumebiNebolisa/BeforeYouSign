@@ -185,7 +185,7 @@ export async function interpretLease(input: {
       // A retry cannot erase a rejected provision or an unexplained deadline.
       if (task.targets.includes(n) && !proposedTerms.has(n) && !task.drafts.some(d => d.refs.includes(n)) &&
         !inventory[n - 1]!.terms.length && !inventory[n - 1]!.checks.length &&
-        !/\b(?:must|shall|tenant may|landlord may|notice|sublease|deposit|cannot|may not|unless|no termination)\b/i.test(catalog[n - 1]!.text)) {
+        !/\b(?:must|shall|tenant (?:may|will|agrees)|landlord (?:may|will)|notice|sublease|deposit|cannot|may not|unless|no termination|prohibited|forbidden|required|quiet hours|responsible for|waives?|not allowed|not permitted)\b/i.test(catalog[n - 1]!.text)) {
         nonTerms.add(n);
         reviewed.add(n);
       }

@@ -51,13 +51,17 @@ export function requirements(text: string) {
 // Use a direct reading only if the entire operative wording matches. An extra
 // exception or obligation must go back to the verifier.
 export function directReading(text: string) {
-  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes|changes to this lease|general provisions)\r?\n/i, "").replace(/\s+/g, " ").trim();
+  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes|changes to this lease|general provisions|smoking and quiet hours)\r?\n/i, "").replace(/\s+/g, " ").trim();
   const parts = line.split(/(?<=\.)\s+(?=[A-Z])/);
   const readings = parts.map(readSentence);
   if (readings.length && readings.every(Boolean)) return readings.join(" ");
 }
 
 function readSentence(line: string) {
+  const smoking = line.match(/^Smoking and vaping are prohibited inside the Premises and within (\d+) feet of any building entrance\.$/i);
+  if (smoking) return "No smoking or vaping inside or within " + smoking[1] + " feet of any building entrance.";
+  const hours = line.match(/^Quiet hours are (\d{1,2}:\d\d [ap]\.m\.) to (\d{1,2}:\d\d [ap]\.m\.)$/i);
+  if (hours) return "Keep noise down from " + hours[1] + " to " + hours[2];
   if (/^This Lease and its addenda are the entire agreement\.$/i.test(line))
     return "The lease and its addenda form the whole agreement.";
   if (/^If any provision is invalid, the remaining provisions stay in effect\.$/i.test(line))
