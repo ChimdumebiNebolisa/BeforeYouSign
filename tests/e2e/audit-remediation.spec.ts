@@ -335,7 +335,9 @@ test.describe("audit remediation", () => {
     await expect(page.locator('[data-page-number="1"] mark')).toHaveCount(0);
     await page.getByRole("button", { name: "Back to finding" }).click();
     await expect(source).toBeFocused();
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(top, 0);
+    await expect(source).toBeInViewport();
+    // Firefox can round the restored scroll position by one CSS pixel.
+    await expect.poll(() => page.evaluate(y => Math.abs(window.scrollY - y), top)).toBeLessThanOrEqual(1);
   });
 
   test("reflows at every width with 44px controls and reduced motion", async ({ page }) => {
