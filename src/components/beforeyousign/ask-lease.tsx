@@ -50,7 +50,7 @@ export function AskLease({ receipt, model, onOpen, value, setValue, sample }: {
     if (turns.length) latest.current?.scrollIntoView({ block: "nearest" });
   }, [turns]);
   const suggestions = receipt.brief?.suggestions.length ? receipt.brief.suggestions : suggestionsFor(model);
-  const example = model.priority.find(i => i.id.startsWith("repayment-")) ?? model.priority[0];
+  const example = model.deadlines.find(i => /^(Renewal notice|Move-out notice)$/.test(i.title));
 
   async function send(text: string) {
     const question = text.trim();
@@ -92,8 +92,8 @@ export function AskLease({ receipt, model, onOpen, value, setValue, sample }: {
     <h2 className="font-heading text-2xl font-extrabold tracking-tight text-primary">Ask about your lease</h2>
     {sample && <p className="mt-2">This is a sample. Review your own lease to ask questions.</p>}
     {sample && example && <details className="mt-2">
-      <summary className="cursor-pointer py-3 font-semibold text-link">What happens if I pay late?</summary>
-      {example.meaning} {example.impact} <SourceLink item={example} onOpen={onOpen} prefix="example" />
+      <summary className="cursor-pointer py-3 font-semibold text-link">How early do I need to say I’m leaving?</summary>
+      Give notice at least {example.fact?.value} before the lease ends. Check how the lease says to deliver it. <SourceLink item={example} onOpen={onOpen} prefix="example" />
     </details>}
     <div aria-live="polite">
       {turns.map((t, i) => <div key={i} ref={i === turns.length - 1 ? latest : undefined} className="mt-5">
