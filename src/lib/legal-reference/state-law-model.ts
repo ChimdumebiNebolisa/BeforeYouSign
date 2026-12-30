@@ -11,6 +11,14 @@ export const STATE_LAW_TOPICS = [
 
 export type StateLawTopic = (typeof STATE_LAW_TOPICS)[number]["id"];
 
+// Additional Texas checks do not imply these topics are covered in every state.
+const texasLabels = {
+  personal_property: "Taking your belongings",
+  families: "Children in the home",
+  assistance_animals: "Fees for assistance animals",
+  early_exit: "Leaving early for safety or military service",
+};
+
 export type StateLawSource = {
   citation: string;
   url: string;
@@ -47,7 +55,7 @@ export type StateLawRecord = StateLawRecordBase & (
 export type StateLawFinding = {
   ruleId: string;
   state: StateCode;
-  topic: StateLawTopic;
+  topic: StateLawTopic | keyof typeof texasLabels;
   outcome: "potential_mismatch" | "question_to_verify";
   excerpt: string;
   page: number;
@@ -66,8 +74,8 @@ export type StateLawTopicCoverage = {
   limits: { summary: string; sources: StateLawRecord["sources"] }[];
 };
 
-export function stateLawTopicLabel(topic: StateLawTopic): string {
-  return STATE_LAW_TOPICS.find(({ id }) => id === topic)!.label;
+export function stateLawTopicLabel(topic: StateLawFinding["topic"]): string {
+  return STATE_LAW_TOPICS.find(({ id }) => id === topic)?.label ?? texasLabels[topic as keyof typeof texasLabels];
 }
 
 const DAY_MS = 86_400_000;
@@ -79,7 +87,7 @@ export function parseStateLawDate(value: string): number {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? time : Number.NaN;
 }
 
-export function stateLawRecordIsCurrent(record: StateLawRecord, now = Date.now()): boolean {
+export function stateLawRecordIsCurrent(record: Pick<StateLawRecord, "verifiedOn" | "effectiveOn" | "effectiveThrough">, now = Date.now()): boolean {
   const today = Math.floor(now / DAY_MS) * DAY_MS;
   const verified = parseStateLawDate(record.verifiedOn);
   return verified <= today && today - verified <= STATE_LAW_MAX_AGE_DAYS * DAY_MS &&

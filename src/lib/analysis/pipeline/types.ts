@@ -58,6 +58,7 @@ export type AnalysisInput =
     };
 
 export type DeterministicAnalysis = {
+  missingDisclosures?: string[];
   rentSnippets: { page: number; quote: string }[];
   depositSnippets: { page: number; quote: string }[];
   feeSnippets: { page: number; quote: string }[];

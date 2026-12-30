@@ -38,10 +38,10 @@ export function ReviewHeader({ receipt, questions, reviewed, onNewReview, onView
   const button = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm sm:px-3 font-semibold text-primary";
   return (
     <header className="border-b border-border bg-card">
-      <div className="mx-auto flex max-w-[105rem] flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-x-4 px-4 py-2 sm:px-6 lg:gap-x-7">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-x-4 px-4 py-2 sm:px-6 lg:gap-x-7">
         <div className="relative mr-auto h-10 w-28 min-[370px]:w-36 sm:w-[10.5rem] overflow-hidden">
           <Image unoptimized loading="eager" src="/images/before-you-sign-logo.png" alt="BeforeYouSign" width={1024} height={409}
-            className="absolute top-1/2 left-1/2 w-[129%] max-w-none -translate-1/2" />
+            className="absolute top-1/2 left-1/2 w-[122%] max-w-none -translate-1/2" />
         </div>
         <div className="order-last flex min-w-0 basis-full items-center gap-2 min-[900px]:order-none min-[900px]:flex-1 min-[900px]:border-l min-[900px]:border-border min-[900px]:pl-5">
           <div className="min-w-0 flex-1">
@@ -52,7 +52,7 @@ export function ReviewHeader({ receipt, questions, reviewed, onNewReview, onView
             </h1>
             <p className="text-xs leading-5 text-muted-foreground">
               {getStateName(stateCode)}{pages ? " · " + pages + (pages === 1 ? " page" : " pages") : ""}
-              {" · "}{report?.review ? "AI-assisted" : receipt.aiEvidence?.length ? "AI-selected excerpts" : "Rule-based"}
+              {" · "}{report?.review ? "AI-assisted" : receipt.aiEvidence?.length ? "AI-selected excerpts" : "Built-in checks"}
             </p>
           </div>
           {onViewText && pages ? (
@@ -72,7 +72,7 @@ export function ReviewHeader({ receipt, questions, reviewed, onNewReview, onView
                   <Menu.Popup ref={popup => labelFocusGuards(popup?.parentElement ?? null)} className="max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-card p-1 shadow-lg">
                     <ReportDownloadButton {...common} report={report}
                       deterministicRiskBand={receipt.deterministicRiskBand} deterministicRiskReasons={receipt.deterministicRiskReasons} />
-                    <ChecklistDownloadButton {...common} report={report} reviewed={reviewed} />
+                    {questions.length > 0 && <ChecklistDownloadButton {...common} report={report} reviewed={reviewed} />}
                   </Menu.Popup>
                 </Menu.Positioner>
               </Menu.Portal>

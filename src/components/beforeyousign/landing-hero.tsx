@@ -4,7 +4,7 @@ import { LANDING_HEADLINE, LANDING_SUBHEADLINE } from "@/lib/public-copy";
 
 type LandingHeroProps = {
   onReviewLease: () => void;
-  onRunSample: () => void;
+  onRunSample?: () => void;
 };
 
 export function LandingHero({ onReviewLease, onRunSample }: LandingHeroProps) {
@@ -25,13 +25,13 @@ export function LandingHero({ onReviewLease, onRunSample }: LandingHeroProps) {
         >
           Review a lease
         </button>
-        <button
+        {onRunSample && <button
           type="button"
           onClick={onRunSample}
           className="h-11 rounded-lg border border-control-border bg-card px-8 text-sm font-semibold text-primary transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           Run sample lease
-        </button>
+        </button>}
       </div>
       <p className="bys-hero-disclaimer">
         <span className="inline-flex items-start gap-2">

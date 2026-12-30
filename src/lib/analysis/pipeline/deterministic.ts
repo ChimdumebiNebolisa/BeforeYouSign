@@ -48,7 +48,19 @@ export function runDeterministicAnalysis(
     unclearPhrases: unclearLeasePhrases,
   });
 
+  const missingDisclosures: string[] = [];
+  if (stateCode === "TX" && stateLawCoverage.some(item => item.status === "rule_available") && pages.length && /\b(?:residential lease|premises|dwelling|residence)\b/i.test(fullLeaseText) &&
+    /\b(?:lease term|term begins|term of (?:this |the )?lease)\b/i.test(fullLeaseText)) {
+    if (!/\bflood(?:ing|plain|s|ed)?\b/i.test(fullLeaseText)) {
+      missingDisclosures.push("I couldn’t find a flood notice here. Ask for a copy. It may come separately, and some short stays are exempt (Texas Property Code § 92.0135).");
+    }
+    if (!/\b(?:owner|holder of (?:record )?title|landlord)[’'s]*\s*(?:name and |mailing |street |business )*address\b|\b(?:owner|landlord)\b[^\n.]{0,75}\b(?:p\.?o\.? box|\d+ [a-z][a-z ]+ (?:street|st|drive|dr|road|rd|lane|ln|avenue|ave))\b/i.test(fullLeaseText)) {
+      missingDisclosures.push("I couldn’t confirm the owner’s name and mailing address here. Ask where to find them. They may be posted or provided separately (Texas Property Code § 92.201).");
+    }
+  }
+
   return {
+    missingDisclosures,
     rentSnippets,
     depositSnippets,
     feeSnippets,

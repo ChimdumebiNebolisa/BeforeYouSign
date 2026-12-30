@@ -83,3 +83,10 @@ export function getStateGuidanceStatus(code: StateCode): StateGuidanceStatus {
 export function hasStateSpecificGuidance(code: StateCode): boolean {
   return getStateGuidanceStatus(code) === "supported";
 }
+
+// A mailing address or a statute citation does not locate the rented home.
+export function propertyState(text: string) {
+  const address = /\b(?:residence|dwelling|premises|property|apartment|home|unit)\s+(?:is\s+)?(?:located\s+)?at\s+\d[^.!?;]{1,145}?,\s*([a-z]+(?:\s+[a-z]+){0,2})\s+\d{5}\b/i;
+  const name = text.match(address)?.[1].replace(/\s+/g, " ").toUpperCase();
+  return STATE_OPTIONS.find(s => s.code === name || s.name.toUpperCase() === name);
+}

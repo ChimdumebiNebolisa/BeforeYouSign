@@ -18,15 +18,12 @@ export function reviewWarnings(receipt: ReviewStatus, unavailable: boolean) {
     const reason = aiStatus === "capacity" ? "AI review is paused or has reached its limit." :
       aiStatus === "request_size" ? "This lease is too long for AI review." :
       aiStatus === "no_excerpts" ? "AI could not verify any interpretations." : "AI review is unavailable.";
-    warnings.push(reason + " Your rule-based review is ready.");
+    warnings.push(reason + " The built-in checks still ran.");
   }
   if (unavailable) warnings.push("Some citations could not be verified. Check the original wording.");
   if (stateLawCoverage ? !stateLawCoverage.length || stateLawCoverage.some(item => item.status === "unavailable") :
     (receipt.stateGuidance ?? getStateGuidanceStatus(receipt.stateCode)) !== "supported") {
-    warnings.push("Some state checks are unavailable. See Renter Protections for coverage.");
-  }
-  if (receipt.stateLawFindings?.some(item => item.outcome === "potential_mismatch")) {
-    warnings.push("A lease term may differ from a state reference. Check Renter Protections.");
+    warnings.push("Some state checks are unavailable. See the coverage details below.");
   }
   return warnings.filter((warning): warning is string => Boolean(warning));
 }

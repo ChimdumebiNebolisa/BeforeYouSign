@@ -1,11 +1,11 @@
 "use client";
 
 import { UploadLeaseCta } from "@/components/beforeyousign/upload-lease-cta";
-import { PasteTextDialog } from "@/components/beforeyousign/paste-text-dialog";
+import { ANALYSIS_LIMITS } from "@/lib/analysis/limits";
 import { SampleLeaseCta } from "@/components/beforeyousign/sample-lease-cta";
 import { parseStateCode, STATE_OPTIONS, type StateCode } from "@/lib/jurisdiction/states";
 import { PRIVACY_CONTINUE_LINE, UPLOAD_LIMITS_NOTE } from "@/lib/public-copy";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 export type IntakeTab = "upload" | "paste" | "sample";
 
@@ -18,8 +18,8 @@ const TABS: { id: IntakeTab; label: string }[] = [
 type LandingIntakeCardProps = {
   onStartUpload: (file: File) => void;
   onStartPaste: (text: string) => void;
-  onStartSample: (text: string) => void;
-  pasteOpenRequestVersion?: number;
+  onStartSample?: (text: string) => void;
+  initialText: string;
   activeTab: IntakeTab;
   onTabChange: (tab: IntakeTab) => void;
   stateCode: StateCode | null;
@@ -54,12 +54,15 @@ export function LandingIntakeCard({
   onStartUpload,
   onStartPaste,
   onStartSample,
-  pasteOpenRequestVersion = 0,
+  initialText,
   activeTab,
   onTabChange,
   stateCode,
   onStateChange,
 }: LandingIntakeCardProps) {
+  const [draft, setDraft] = useState(initialText);
+  const tooLong = draft.length > ANALYSIS_LIMITS.maxChars;
+  const tabs = onStartSample ? TABS : TABS.filter(tab => tab.id !== "sample");
   const tabRefs = useRef<Record<IntakeTab, HTMLButtonElement | null>>({
     upload: null,
     paste: null,
@@ -84,7 +87,7 @@ export function LandingIntakeCard({
       <RentalStateSelect id="lease-state" stateCode={stateCode} onStateChange={onStateChange} />
 
       <div className="flex rounded-lg bg-muted p-1" role="tablist" aria-label="Lease intake options">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -104,14 +107,14 @@ export function LandingIntakeCard({
             ].join(" ")}
             onClick={() => onTabChange(tab.id)}
             onKeyDown={(event) => {
-              const currentIndex = TABS.findIndex((item) => item.id === tab.id);
+              const currentIndex = tabs.findIndex((item) => item.id === tab.id);
               if (event.key === "ArrowRight") {
                 event.preventDefault();
-                moveTab(TABS[(currentIndex + 1) % TABS.length].id);
+                moveTab(tabs[(currentIndex + 1) % tabs.length].id);
               }
               if (event.key === "ArrowLeft") {
                 event.preventDefault();
-                moveTab(TABS[(currentIndex - 1 + TABS.length) % TABS.length].id);
+                moveTab(tabs[(currentIndex - 1 + tabs.length) % tabs.length].id);
               }
             }}
           >
@@ -128,9 +131,20 @@ export function LandingIntakeCard({
       >
         {activeTab === "upload" ? <UploadLeaseCta onStartUpload={onStartUpload} /> : null}
         {activeTab === "paste" ? (
-          <PasteTextDialog embedded onStartPaste={onStartPaste} openRequestVersion={pasteOpenRequestVersion} />
+          <form onSubmit={event => {
+            event.preventDefault();
+            if (draft.trim() && !tooLong) onStartPaste(draft);
+          }}>
+            <label className="text-sm text-muted-foreground" htmlFor="lease-text">Paste your lease</label>
+            <textarea id="lease-text" className="mt-2 h-48 w-full rounded-xl border border-control-border bg-card p-3 text-base"
+              value={draft} onChange={event => setDraft(event.target.value)} aria-invalid={tooLong}
+              placeholder="Paste your residential lease text here…" />
+            {tooLong && <p role="alert" className="text-destructive">Paste up to {ANALYSIS_LIMITS.maxChars.toLocaleString()} characters.</p>}
+            <button type="submit" className="mt-4 h-11 w-full rounded-xl bys-primary-action text-sm font-bold shadow-sm"
+              disabled={!draft.trim() || tooLong}>Use pasted text</button>
+          </form>
         ) : null}
-        {activeTab === "sample" ? <SampleLeaseCta embedded onStartSample={onStartSample} /> : null}
+        {activeTab === "sample" && onStartSample ? <SampleLeaseCta embedded onStartSample={onStartSample} /> : null}
       </div>
 
       <details className="border-t border-border/70 pt-2 text-[11px] text-muted-foreground">

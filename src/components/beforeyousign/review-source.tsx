@@ -17,12 +17,13 @@ export type ReviewSelection = {
   findingId: string;
 };
 
+export type OpenSource = (selection: ReviewSelection) => void;
+
 type ReviewSourceProps = {
   pages: LeaseTextPage[];
   fileName: string;
   extractedFromPdf: boolean;
   evidenceIndex?: EvidenceIndex;
-  split: boolean;
   open: boolean;
   selection: ReviewSelection | null;
   onChangeIndex: (index: number) => void;
@@ -32,7 +33,7 @@ type ReviewSourceProps = {
 const iconButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-primary hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
 
 export function ReviewSource({
-  pages, fileName, extractedFromPdf, evidenceIndex, split, open, selection, onChangeIndex, onReturn,
+  pages, fileName, extractedFromPdf, evidenceIndex, open, selection, onChangeIndex, onReturn,
 }: ReviewSourceProps) {
   const scrollPositionRef = useRef(0);
   const highlight = useMemo(() => {
@@ -49,27 +50,19 @@ export function ReviewSource({
     <div
       data-lease-text-viewer
       className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-card"
-      onKeyDown={(event) => {
-        if (split && selection && event.key === "Escape") {
-          event.preventDefault();
-          onReturn();
-        }
-      }}
     >
       <div className="shrink-0 border-b border-border bg-secondary px-3 py-2 sm:px-5">
         <div className="flex min-h-11 items-center gap-2">
           <FileText aria-hidden className="size-5 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
-            {split ? <h2 className={titleClass}>Lease source</h2> : <Drawer.Title className={titleClass}>Lease source</Drawer.Title>}
+            <Drawer.Title className={titleClass}>Lease source</Drawer.Title>
             <p className="truncate text-xs leading-5 text-muted-foreground">
               {pageLabel}{extractedFromPdf && " · Extracted PDF text"} · {selection?.originLabel ?? fileName}
             </p>
           </div>
-          {!split && (
             <Drawer.Close aria-label="Close source" className={iconButton}>
               <X aria-hidden className="size-5" />
             </Drawer.Close>
-          )}
         </div>
         {selection && (
           <div className="flex flex-wrap items-center justify-between gap-1">
@@ -120,8 +113,6 @@ export function ReviewSource({
       />
     </div>
   );
-
-  if (split) return viewer;
 
   return (
     <Drawer.Root open={open} onOpenChange={(next) => { if (!next) onReturn(); }} swipeDirection="down">

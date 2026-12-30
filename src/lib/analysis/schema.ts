@@ -39,6 +39,7 @@ export type Finding = {
   provenance?: FindingProvenance;
   explanation: string;
   whyItMatters: string;
+  question?: string;
   evidence: EvidenceRef[];
 };
 
@@ -159,6 +160,7 @@ function parseFinding(v: unknown): Finding | null {
     ...(o.provenance ? { provenance: o.provenance as FindingProvenance } : {}),
     explanation: o.explanation.trim(),
     whyItMatters: o.whyItMatters.trim(),
+    ...(isNonEmptyString(o.question) ? { question: o.question.trim() } : {}),
     evidence,
   };
 }

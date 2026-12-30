@@ -11,6 +11,8 @@ import {
 } from "@/lib/legal-reference/state-law-model";
 import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
 
+import { texasLeaseChecks } from "./texas-lease-checks";
+
 const segmenter = new Intl.Segmenter("en-US", { granularity: "sentence" });
 const topicPatterns: Record<StateLawTopic, RegExp> = {
   security_deposits: /\b(?:security|damage|refundable) deposit\b|\bdeposit\b.{0,60}\b(?:refunded|returned|deduct|retained)/i,
@@ -126,6 +128,7 @@ export function stateLawReadyForPublicLaunch(now = Date.now()): boolean {
 export function scanStateLaw(state: StateCode, pages: ExtractedTextPage[], now = Date.now()): StateLawFinding[] {
   const records = currentRecords(state, now);
   if (!records.length) return [];
+  const alerts = state === "TX" ? texasLeaseChecks(pages, now) : [];
   const byTopic = new Map<StateLawTopic, StateLawFinding[]>();
 
   for (const page of pages) {
@@ -134,7 +137,10 @@ export function scanStateLaw(state: StateCode, pages: ExtractedTextPage[], now =
       if (!excerpt || excerpt.length > 1_200) continue;
       const startIndex = index + segment.length - segment.trimStart().length;
       const normalized = excerpt.replace(/\s+/g, " ");
+      if (/^(?:\d+\.\s*)?(?:condition,? )?(?:maintenance and repairs|repairs|landlord access|security deposit|late fees?|utilities)\s*:?$/i.test(normalized)) continue;
       for (const record of records) {
+        if (record.topic === "repairs" && /\brepair (?:charges?|fees?)\b/i.test(normalized) &&
+          !/\b(?:responsible|perform|make|maintain)\b/i.test(normalized)) continue;
         if (!topicPatterns[record.topic].test(normalized)) continue;
         const outcome = record.status === "scope_limit" ? VERIFY : compareClause(record, normalized);
         if (!outcome) continue;
@@ -155,7 +161,7 @@ export function scanStateLaw(state: StateCode, pages: ExtractedTextPage[], now =
     }
   }
 
-  return [...byTopic.values()].flatMap((findings) => findings
+  return alerts.concat([...byTopic.values()].flatMap((findings) => findings
     .sort((a, b) => Number(b.outcome === MISMATCH) - Number(a.outcome === MISMATCH))
-    .slice(0, 2));
+    .filter((finding, index) => finding.outcome === MISMATCH || index < 2)).filter(f => !alerts.some(a => a.topic === f.topic && f.outcome !== MISMATCH)));
 }

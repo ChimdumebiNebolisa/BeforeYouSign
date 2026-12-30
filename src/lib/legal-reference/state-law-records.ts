@@ -2,10 +2,10 @@ import type { StateLawRecord, StateLawSource } from "./state-law-model";
 
 const verification = { verifiedOn: "2026-12-16", verifiedBy: "Codex" };
 
-function texas(section: string, part = ""): StateLawSource {
+export function texas(section: string, part = ""): StateLawSource {
   return {
     citation: `Texas Property Code § ${section}${part}`,
-    url: `https://tcss.legis.texas.gov/docs/PR/htm/PR.92.htm#${section}`,
+    url: `https://tcss.legis.texas.gov/resources/PR/htm/PR.${section.split(".")[0]}.htm#${section}`,
   };
 }
 
@@ -79,8 +79,8 @@ export const STATE_LAW_RECORDS: readonly StateLawRecord[] = [
     id: "tx-deposit-return", state: "TX", topic: "security_deposits", status: "rule", ...verification,
     sources: [texas("92.103", "(a)"), texas("92.107")],
     check: { kind: "deposit_deadline", days: 30, trigger: "surrender", needsForwardingAddress: true },
-    summary: "Texas sets a 30-day period after surrender for returning the security deposit, subject to the requirement to give the landlord a written forwarding address.",
-    question: "When does the lease say the refund is due if you give a written forwarding address when you surrender the premises?",
+    summary: "Texas generally gives the landlord 30 days after you give back the home to return your deposit. They can wait for your new address in writing.",
+    question: "When will I get my deposit back if I give you my new address in writing?",
   },
   {
     id: "tx-deposit-wear", state: "TX", topic: "security_deposits", status: "rule", ...verification,
@@ -91,8 +91,8 @@ export const STATE_LAW_RECORDS: readonly StateLawRecord[] = [
   {
     id: "tx-late-fee-time", state: "TX", topic: "late_fees", status: "rule", ...verification,
     sources: [texas("92.019", "(a)–(a-1)")], check: { kind: "late_fee_wait", fullDays: 2 },
-    summary: "Texas requires written lease notice of a reasonable late fee and two full days of unpaid rent after the original due date. The statute uses different reasonableness benchmarks by building size and allows certain costs above them.",
-    question: "How many full days must pass before the fee is charged, and what is the basis for the amount?",
+    summary: "Texas says rent must still be unpaid two full days after it was due before the landlord can collect a late fee. The fee must be in the lease and reasonable. Building size and actual costs can matter.",
+    question: "What is the first day you can charge a late fee, and how much could I owe?",
   },
   {
     id: "tx-repair-duty", state: "TX", topic: "repairs", status: "rule", ...verification,
@@ -103,8 +103,8 @@ export const STATE_LAW_RECORDS: readonly StateLawRecord[] = [
   {
     id: "tx-landlord-entry-scope", state: "TX", topic: "landlord_entry", status: "scope_limit", ...verification,
     sources: [{ citation: "Texas State Law Library, Landlord Entry", url: "https://sll.texas.gov/faqs/landlord-entry/" }],
-    summary: "Texas's State Law Library explains that entry terms generally come from the lease and that emergency and repair circumstances may matter.",
-    question: "What reasons, hours, and advance notice does the lease set for ordinary visits?",
+    summary: "In Texas, your lease usually sets the rules for landlord visits. Repairs and emergencies can be different.",
+    question: "How much warning will I get before a visit?",
   },
   {
     id: "tx-lockout-conditions", state: "TX", topic: "lockouts", status: "rule", ...verification,
@@ -357,8 +357,8 @@ export const STATE_LAW_RECORDS: readonly StateLawRecord[] = [
   {
     id: "va-security-deposit-return", state: "VA", topic: "security_deposits", status: "rule", ...verification,
     sources: [virginia("1226", 2)], check: { kind: "question" },
-    summary: "Virginia ordinarily requires itemization and any refund within 45 days of the later of termination and vacating. Forwarding-address, certain utility claims, and contractor estimates can affect the handling.",
-    question: "Which date occurs later, and does a statutory exception affect the refund or accounting?",
+    summary: "Virginia usually gives the landlord 45 days to send a list of charges and your refund. Count from when the lease ends or you move out, whichever comes last. Your new address, utility bills and repair estimates can affect this.",
+    question: "When will I get my refund and a list of charges?",
   },
   {
     id: "va-deposit-wear", state: "VA", topic: "security_deposits", status: "rule", ...verification,
@@ -369,20 +369,20 @@ export const STATE_LAW_RECORDS: readonly StateLawRecord[] = [
   {
     id: "va-late-fee", state: "VA", topic: "late_fees", status: "rule", ...verification,
     sources: [virginia("1204", 1, "(E)")], check: { kind: "late_fee_cap", rentPercent: 10 },
-    summary: "Virginia requires late charges to be in the written lease and caps them at the lesser of 10% of the periodic rent and 10% of the remaining balance.",
-    question: "What are the periodic rent and unpaid balance used to calculate the lower limit?",
+    summary: "Virginia requires the lease to list late fees. The limit is 10% of the rent for that period or 10% of what you still owe, whichever is less.",
+    question: "If I already paid part of the rent, how much is the late fee?",
   },
   {
     id: "va-repairs", state: "VA", topic: "repairs", status: "rule", ...verification,
     sources: [virginia("1220", 2, "(A), (D)")], check: { kind: "question" },
-    summary: "Virginia imposes habitability and maintenance duties. Certain specified maintenance tasks may be assigned to the tenant by written agreement subject to statutory conditions.",
-    question: "Does this clause specify a permitted responsibility or broadly shift the landlord's habitability duties?",
+    summary: "Virginia requires landlords to keep homes fit to live in. You can agree in writing to do some upkeep, but there are limits.",
+    question: "Which repairs will you pay for, and which will I pay for?",
   },
   {
     id: "va-routine-maintenance-entry", state: "VA", topic: "landlord_entry", status: "rule", ...verification,
     sources: [virginia("1229", 3, "(A)(4)")], check: { kind: "entry_notice", hours: 72, purpose: "routine_maintenance" },
-    summary: "Virginia generally requires at least 72 hours' notice of routine maintenance the tenant did not request, with separate treatment for impractical or emergency circumstances.",
-    question: "Was maintenance requested by the tenant, and does the notice specify when maintenance can occur?",
+    summary: "For routine work you did not ask for, Virginia usually requires at least 72 hours of warning. Emergencies and cases where notice is impractical can be different.",
+    question: "How will you tell me when someone is coming to do repairs?",
   },
   {
     id: "va-unlawful-exclusion", state: "VA", topic: "lockouts", status: "rule", ...verification,
@@ -393,8 +393,8 @@ export const STATE_LAW_RECORDS: readonly StateLawRecord[] = [
   {
     id: "va-essential-services-interruption", state: "VA", topic: "utility_shutoffs", status: "rule", ...verification,
     sources: [virginia("1243.1", 4, "(A)")], check: { kind: "utility_shutoff" },
-    summary: "Virginia provides a remedy where a landlord willfully interrupts an essential service to a tenant without court authority.",
-    question: "Who would interrupt the service, and would the landlord have court authority?",
+    summary: "In Virginia, you can ask a court for help if your landlord cuts off an essential service on purpose without court approval.",
+    question: "When could you turn off my water or power?",
   },
   {
     id: "ma-deposit-cap", state: "MA", topic: "security_deposits", status: "rule", ...verification,

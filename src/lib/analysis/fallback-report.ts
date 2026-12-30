@@ -1,5 +1,5 @@
 import { classifyLeaseMoneyLabel, normalizeReportForCredibility } from "@/lib/analysis/report-normalization";
-import type { BeforeYouSignReport, FindingCategory, LeaseFact } from "@/lib/analysis/schema";
+import type { BeforeYouSignReport, Finding, FindingCategory, LeaseFact } from "@/lib/analysis/schema";
 import { SPELLED_NUMBER_PATTERN, type RuleBasedFinding } from "@/lib/analysis/rules";
 import type { DeterministicLeaseRisk } from "@/lib/analysis/scoring";
 import { FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
@@ -200,18 +200,47 @@ function feeTerms(label: string, quote: string): Pick<LeaseFact, "timing" | "con
 
 // These facts have no corresponding risk detector. Only use explicit, exact
 // lease wording, and register its original offsets before publishing it.
+// These statements describe consequences in the contract. State comparisons are separate.
+const seriousTerms: [RegExp, string, string, string, string][] = [
+  [/\ball rent for the (?:remainder|rest) of the (?:lease|term) (?:becomes?|is) immediately due\b/i,
+    "All remaining rent at once", "The lease says you could owe every remaining rent payment at once.", "That could mean months of rent in one bill.",
+    "Could you remove the part that makes all remaining rent due at once?"],
+  [/\b(?:landlord|owner)(?: and (?:its|their) agents)? may enter (?:the )?(?:premises|unit|home) at any time,? (?:for any reason,? )?without notice\b/i,
+    "Entry without warning", "The landlord says they can come in at any time without telling you first.", "You may have no chance to be home when they visit.",
+    "Could we agree on advance notice before you come in, except in emergencies?"],
+  [/\b(?:landlord|owner) may (?:amend|change) (?:any term,? including )?(?:the )?rent,? at any time\b/i,
+    "Your rent could change mid-lease", "The lease says the landlord can change the rent at any time.", "Your monthly price could go up before the lease ends.",
+    "Could we put in writing that the rent stays the same for the whole term?"],
+  [/\b(?:tenant|you) (?:will|must|shall) pay (?:the )?landlord['’]s (?:attorney['’]s|legal) fees\b.{0,40}\bwhether or not (?:the )?landlord (?:prevails|wins)\b/i,
+    "You could pay even if you win", "The lease puts the landlord’s legal fees on you.", "It says you pay even if the landlord loses.",
+    "Could you remove the requirement to pay your legal fees if you lose?"],
+  [/\btenant waives (?:trial by jury and )?(?:the )?right to appeal an eviction (?:judgment|order)/i,
+    "Challenging an eviction", "The lease asks you to give up your right to appeal an eviction.", "That could make it harder to challenge a decision against you.",
+    "Could you remove the part about giving up my right to appeal?"],
+  [/\bcontacting (?:a |the )?(?:code enforcement|government)\b.{0,180}\bis a (?:material )?(?:default|breach)\b/i,
+    "Reporting problems", "The lease treats contacting officials about the home as breaking the lease.", "The landlord could use your complaint against you.",
+    "Can you remove the penalty for reporting a problem to officials?"],
+  [/\btenant (?:releases and )?(?:will|must|shall) indemnify (?:the )?landlord\b.{0,145}\bincluding (?:those )?caused by (?:the )?negligence (?:or intentional acts )?of (?:the )?landlord\b/i,
+    "Paying for the landlord’s mistakes", "The lease says you could be billed for harm the landlord caused.", "This could include someone else’s claim for damages.",
+    "Can we change this so I don’t have to cover damage you cause?"],
+  [/\bnotices from (?:the )?tenant are effective only if sent by certified mail and signed for by (?:the )?landlord\b/i,
+    "Your notice needs a signature", "The lease says to use certified mail and get the landlord’s signature.", "If they don’t sign, you could miss a deadline even if you mailed it on time.",
+    "If no one signs for my letter, how can I make sure my notice counts?"],
+];
+
 function explicitFacts(
   pages: ExtractedTextPage[],
   registry: EvidenceRegistry,
   documentId: string,
   money: LeaseFact[],
   deadlines: LeaseFact[],
+  risks: Finding[],
 ) {
   const date = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{4}/;
   const onDate = /(?: at \d{1,2}:\d{2} [ap]\.?m\.?)?(?: on)? /.source + "(" + date.source + ")";
-  const term = new RegExp("\\blease(?: term)? (?:shall )?(?:begins?|starts?|commences?)" + onDate +
+  const term = new RegExp("\\b(?:lease(?: term)?|the term) (?:shall )?(?:begins?|starts?|commences?)" + onDate +
     ",? and (?:shall )?(?:ends?|expires?)" + onDate + "\\b", "gi");
-  const due = /\b(?:(?:the|your) )?(?:monthly )?(?:base )?rent(?: is|:)?(?: \$[\d,]+(?:\.\d{2})?(?: per month)?,?)? (?:is )?due (?:in advance )?(?:on )?(?:the )?((?:first(?: \(1st\))?|(?:[1-9]|[12]\d|3[01])(?:st|nd|rd|th))(?: calendar)?(?: day)?(?: of (?:the|each|every) month)?)\b/gi;
+  const due = /\b(?:(?:the|your) )?(?:monthly )?(?:base )?rent(?: is|:)?(?: \$[\d,]+(?:\.\d{2})?(?: per month)?,?)? (?:is )?due (?:in advance )?(?:on (?:or before )?)?(?:the )?((?:first(?: \(1st\))?|(?:[1-9]|[12]\d|3[01])(?:st|nd|rd|th))(?: calendar)?(?: day)?(?: of (?:the|each|every) month)?)\b/gi;
   const unspecified = /\b(?:some )?(?:(?:other|additional) )?(?:administrative|processing|application|parking|pet) fees? may apply\b[^.\n;]*/gi;
   const dailyLateCharge = /\bif rent remains unpaid\b[^.\n;]{0,100}\bdaily charge of (\$[\d,]+(?:\.\d{2})?\b)[^.\n;]*/gi;
   for (const { page, text } of pages) {
@@ -220,6 +249,34 @@ function explicitFacts(
     const cite = (match: RegExpExecArray) => [registerSpanEvidence(registry, {
       documentId, page, startIndex: match.index, endIndex: match.index + match[0].length, text: match[0],
     })];
+    for (const sentence of text.matchAll(/[^.!?\s](?:[^.!?]|\.(?=\d))*(?:[.!?]|$)/g)) {
+      const words = sentence[0].replace(/\s+/g, " ");
+      if (words.length > 1200 || /\b(?:except|unless|emergenc(?:y|ies)|not permitted|does not apply|only if required)\b/i.test(words)) continue;
+      for (const [pattern, title, explanation, whyItMatters, question] of seriousTerms) {
+        if (!pattern.test(words)) continue;
+        const existing = risks.find(risk => risk.title === title);
+        if (existing) existing.evidence.push(...cite(sentence));
+        else risks.push({ id: "term-" + risks.length, title, explanation, whyItMatters, question,
+          severity: "critical", category: "other", provenance: "deterministic", evidence: cite(sentence) });
+      }
+    }
+    // The price of a discount does not establish when it can be taken back.
+    for (const match of text.matchAll(/\bif (?:the )?(?:tenant|resident|you) (pays? (?:rent )?late(?: even once)?(?: or ends? (?:this |the )?lease early)?|ends? (?:this |the )?lease early),?\s+(?:all (?:concessions|discounts)(?: previously given)? (?:become|are) (?:immediately )?due|(?:the )?(?:tenant|resident|you) (?:must|shall) repay all (?:prior |previous )?(?:concessions|discounts))(?=\s*(?:[.;]|$))/gi)) {
+      const when = /^end/i.test(match[1]) ? "If you leave early" :
+        / or end/i.test(match[1]) ? "If you pay late or leave early" : "If you pay late";
+      risks.push({
+        id: "repayment-" + page + "-" + match.index, title: "You could lose past discounts",
+        explanation: when + ", the lease says you must pay back all the discounts you already received.",
+        whyItMatters: "The amount grows each month you get the discount.", severity: "critical", category: "fees", provenance: "deterministic", evidence: cite(match),
+      });
+    }
+    for (const match of text.matchAll(/\bRent not received by (\d{1,2}:\d\d\s*[ap]\.?m\.?) on the (\d{1,2}(?:st|nd|rd|th)) is late\b/gi)) {
+      deadlines.push({ label: "Late payment cutoff", value: match[1] + " on the " + match[2], evidence: cite(match) });
+    }
+    for (const match of text.matchAll(/\bA guest who stays more than (\d+) nights? in (?:any|a) calendar month[^.;\n]{0,85}\btenant (?:will|must|shall) pay (\$[\d,]+(?:\.\d{2})?) per night\b/gi)) {
+      money.push({ label: "Overnight guest charge", value: match[2] + " per night", timing: "conditional",
+        condition: "If a guest stays more than " + match[1] + " nights in a calendar month", evidence: cite(match) });
+    }
     for (const match of text.matchAll(term)) {
       const evidence = cite(match);
       deadlines.push(
@@ -230,6 +287,31 @@ function explicitFacts(
     for (const match of text.matchAll(due)) {
       if (!startsClause(match.index)) continue;
       deadlines.push({ label: "Rent due", value: match[1], evidence: cite(match) });
+    }
+    // Read the charge next to its own amount. A fee and monthly pet rent often share a line.
+    const extraCosts = [
+      ["Pet fee", /\$[\d,]+(?:\.\d{2})?\s+(?:non[- ]?refundable\s+)?(?:animal|pet) fee\b/gi],
+      ["Pet rent", /\$[\d,]+(?:\.\d{2})?\s+(?:monthly\s+)?(?:animal|pet) rent\b/gi],
+      ["Monthly rent discount", /\b(?:move-in )?(?:concession|discount) of \$[\d,]+(?:\.\d{2})? per month\b/gi],
+      ["Daily late charge", /\badditional \$[\d,]+(?:\.\d{2})? for each day (?:the )?rent remains unpaid\b/gi],
+    ] as const;
+    for (const [label, pattern] of extraCosts) {
+      for (const match of text.matchAll(pattern)) {
+        if (/\b(?:no|waives?|waived|not required to pay) (?:the |a )?$/i.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
+        const value = extractCurrencyValue(match[0])!;
+        if (money.some(f => f.label === label && f.value === value)) continue;
+        const timing = label === "Pet fee" || label === "Daily late charge" ? "conditional" : "recurring";
+        money.push({ label, value, timing, evidence: cite(match) });
+      }
+    }
+    for (const match of text.matchAll(/\b(?:the )?notice to vacate period is (\d+ (?:hours?|days?))\b/gi)) {
+      deadlines.push({ label: "Notice to vacate", value: match[1], evidence: cite(match) });
+    }
+    for (const match of text.matchAll(/\b(?:Tenant|Resident) may keep [^.!?]{1,90}\b(?:dogs?|cats?|pets?|animals?) with no fee and no monthly (?:animal|pet) rent\b/gi)) {
+      for (const row of money.filter(f => f.label === "Pet fee" || f.label === "Pet rent")) {
+        row.condition = "Another part says some pets are free. Ask which rule applies.";
+        row.evidence?.push(...cite(match));
+      }
     }
     for (const match of text.matchAll(dailyLateCharge)) {
       money.push({
@@ -507,7 +589,7 @@ function fallbackFlagWhyItMatters(category: RuleBasedFinding["category"], quote:
 }
 
 function formatResponsibilityLine(label: string, quote: string): string {
-  const clause = shortClause(quote, 140);
+  const clause = shortClause(quote, 240);
   const normalizedLabel = label.toLowerCase();
   const normalizedClause = clause.toLowerCase().trimStart();
 
@@ -640,6 +722,8 @@ export function buildRuleOnlyFallbackReport(input: {
 
   byCategory.fees = feeClauses(byCategory.fees, pageTexts);
   for (const feeFinding of byCategory.fees) {
+    if (/\b(?:animal|pet) fee and \$[\d,]+(?:\.\d{2})?$/i.test(feeFinding.quote) &&
+      pageTexts.get(feeFinding.page)?.includes(feeFinding.quote + " monthly")) continue;
     const label = feeLabelFromQuote(feeFinding.quote);
     moneyAndFees.push({
       label,
@@ -650,14 +734,20 @@ export function buildRuleOnlyFallbackReport(input: {
   }
 
   const deadlinesAndNotice: LeaseFact[] = [];
-  for (const noticeFinding of byCategory.notice.slice(0, 6)) {
+  const risks: Finding[] = [];
+  for (const noticeFinding of byCategory.notice) {
+    const text = pageTexts.get(noticeFinding.page) ?? "";
+    const start = text.indexOf(noticeFinding.quote);
+    const method = start >= 0 && /\b(?:payment )?method on\s*$/i.test(text.slice(Math.max(0, start - 35), start));
     deadlinesAndNotice.push({
-      label: noticeLabelFromQuote(noticeFinding.quote),
+      label: method ? "Payment method change" : /notice of surrender.*refund/i.test(noticeFinding.quote)
+        ? "Deposit refund notice" : noticeLabelFromQuote(noticeFinding.quote),
       value: extractDeadlineValue(noticeFinding.quote) ?? "Review notice clause",
       evidence: toEvidence(input.evidenceRegistry, input.documentId, noticeFinding, pageTexts, "notice"),
     });
   }
-  for (const renewalFinding of byCategory.renewal.slice(0, 2)) {
+  for (const renewalFinding of byCategory.renewal) {
+    if (/\brenewal term by giving notice at any time\b/i.test(renewalFinding.quote)) continue;
     deadlinesAndNotice.push({
       label: "Renewal Terms",
       value: /month-?to-?month/i.test(renewalFinding.quote)
@@ -668,13 +758,26 @@ export function buildRuleOnlyFallbackReport(input: {
   }
 
   if (input.pages && input.evidenceRegistry) {
-    explicitFacts(input.pages, input.evidenceRegistry, input.documentId, moneyAndFees, deadlinesAndNotice);
+    explicitFacts(input.pages, input.evidenceRegistry, input.documentId, moneyAndFees, deadlinesAndNotice, risks);
   }
 
   const responsibilities = [
     ...byCategory.utilities.slice(0, 2).map((f) => formatResponsibilityLine("Utilities", f.quote)),
     ...byCategory.maintenance.slice(0, 2).map((f) => formatResponsibilityLine("Maintenance", f.quote)),
   ];
+  if (input.pages && input.evidenceRegistry) {
+    for (const { page, text } of input.pages) {
+      const insurance = /\b(?:Tenant|Resident) (?:will|must|shall) (?:maintain|carry|keep) (?:renter[’']?s? |liability )?insurance\b[^.!?\n]{0,185}/i.exec(text);
+      if (!insurance) continue;
+      registerSpanEvidence(input.evidenceRegistry, { documentId: input.documentId, page,
+        text: insurance[0], startIndex: insurance.index, endIndex: insurance.index + insurance[0].length });
+      responsibilities.push("Insurance: " + insurance[0]);
+      break;
+    }
+    for (const f of [...byCategory.maintenance.slice(0, 2), ...byCategory.utilities.slice(0, 2)]) {
+      toEvidence(input.evidenceRegistry, input.documentId, f, pageTexts, f.category === "utilities" ? "utilities" : "maintenance");
+    }
+  }
   if (responsibilities.length === 0) {
     responsibilities.push("Tenant and landlord responsibilities were not clearly separated.");
   }
@@ -686,16 +789,6 @@ export function buildRuleOnlyFallbackReport(input: {
       ...responsibilities.slice(0, 2),
     ]),
   );
-
-  const categoryMap: Record<RuleBasedFinding["category"], "fees" | "notice" | "renewal" | "maintenance" | "utilities"> = {
-    rent: "fees",
-    deposit: "fees",
-    fees: "fees",
-    notice: "notice",
-    renewal: "renewal",
-    maintenance: "maintenance",
-    utilities: "utilities",
-  };
 
   const redFlagCandidates = [
     ...byCategory.fees,
@@ -712,7 +805,6 @@ export function buildRuleOnlyFallbackReport(input: {
       return {
         finding,
         severity: findingSeverity(finding),
-        sourceCategory: categoryMap[finding.category],
         documentOffset: foundOffset >= 0 ? foundOffset : sourceOrder,
         sourceOrder,
       };
@@ -733,23 +825,7 @@ export function buildRuleOnlyFallbackReport(input: {
     return true;
   });
 
-  const selectedCandidates: typeof uniqueRankedCandidates = [];
-  const selectedCategories = new Set<(typeof uniqueRankedCandidates)[number]["sourceCategory"]>();
-  for (const candidate of uniqueRankedCandidates) {
-    if (selectedCategories.has(candidate.sourceCategory)) continue;
-    selectedCandidates.push(candidate);
-    selectedCategories.add(candidate.sourceCategory);
-    if (selectedCandidates.length === 4) break;
-  }
-  if (selectedCandidates.length < 4) {
-    for (const candidate of uniqueRankedCandidates) {
-      if (selectedCandidates.includes(candidate)) continue;
-      selectedCandidates.push(candidate);
-      if (selectedCandidates.length === 4) break;
-    }
-  }
-
-  const potentialRedFlags = selectedCandidates.map(({ finding, severity }, index) => {
+  const potentialRedFlags = uniqueRankedCandidates.map(({ finding, severity }, index) => {
     const kind = classifyFallbackClause(finding.category, finding.quote);
     const category = findingCategoryForKind(kind, finding.category);
     return {
@@ -764,24 +840,6 @@ export function buildRuleOnlyFallbackReport(input: {
     };
   });
 
-  const questionsToAsk = Array.from(
-    new Set([
-      ...(moneyAndFees.length > 1
-        ? ["Can you list every required fee and explain when each one applies?"]
-        : []),
-      ...(byCategory.notice.length > 0 || byCategory.renewal.length > 0
-        ? ["What notice period do I need to move out or avoid automatic renewal?"]
-        : []),
-      ...(byCategory.utilities.length > 0
-        ? ["Which utilities are included in rent, and which ones do I pay directly?"]
-        : []),
-      ...(byCategory.maintenance.length > 0
-        ? ["Which repairs are my responsibility versus the landlord's?"]
-        : []),
-      "Can we get any unclear terms clarified in writing before I sign?",
-    ]),
-  ).slice(0, 5);
-
   const missingOrUnclear: string[] = [];
   if (byCategory.notice.length === 0) {
     missingOrUnclear.push("Notice timing was not clearly stated.");
@@ -794,9 +852,6 @@ export function buildRuleOnlyFallbackReport(input: {
   }
   if (byCategory.maintenance.length === 0) {
     missingOrUnclear.push("Maintenance responsibility was not clearly stated.");
-  }
-  if (missingOrUnclear.length === 0) {
-    missingOrUnclear.push("Some terms may still need clarification in the full lease document.");
   }
 
   const summary =
@@ -817,13 +872,9 @@ export function buildRuleOnlyFallbackReport(input: {
     moneyAndFees,
     deadlinesAndNotice,
     responsibilities,
-    potentialRedFlags,
-    questionsToAsk,
-    nextSteps: [
-      "Confirm the total monthly cost, including recurring fees.",
-      "Ask for written clarification on any unclear lease terms.",
-      "Consider speaking with a qualified attorney or tenant resource if any term is unclear.",
-    ],
+    potentialRedFlags: [...risks, ...potentialRedFlags],
+    questionsToAsk: [],
+    nextSteps: [],
     missingOrUnclear,
     disclaimer: FIXED_REPORT_DISCLAIMER,
   });

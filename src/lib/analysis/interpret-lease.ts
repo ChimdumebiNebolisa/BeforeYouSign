@@ -64,6 +64,16 @@ function explainsRemoval(text: string) {
   return /\b(?:criminal (?:activity|conduct|act)|crime)\b/i.test(text);
 }
 
+// An amendment may be reviewed again in a later batch, with the citations reversed.
+function conflictKey(c: ClauseInterpretation) {
+  if (!/\b(?:conflict|differ|disagree|contradict|inconsistent|clash)/i.test(c.title + " " + c.meaning)) return;
+  const topic = /\b(?:pet|animal)s?\b/i.test(c.title) ? "pets" :
+    /\brent\b/i.test(c.title) ? "rent" : undefined;
+  if (!topic) return;
+  const figures = materialTerms(c.meaning + " " + c.impact).map(normalizeFigures).sort();
+  return [topic, ...c.evidence.map(e => e.evidenceId).sort(), ...figures].join("|");
+}
+
 export async function interpretLease(input: {
   document: NormalizedDocument;
   registry: EvidenceRegistry;
@@ -175,7 +185,15 @@ export async function interpretLease(input: {
       }
       for (const n of refs) if (task.targets.includes(n)) reviewed.add(n);
       if (!clauses.some(c => c.meaning === draft.meaning && c.evidence[0]?.evidenceId === evidence[0]?.evidenceId)) {
-        clauses.push({ ...interpretation, evidence });
+        const routine = evidence.every(ref => /\b(?:quiet hours|smoking|vaping)\b/i.test(ref.quote) &&
+          !/\$|penalty|fine\b|evict|terminat|breach|default|charge/i.test(ref.quote));
+        const clause = { ...interpretation, evidence };
+        if (routine) {
+          clause.priority = "routine";
+          clause.question = "";
+        }
+        const key = conflictKey(clause);
+        if (!key || !clauses.some(other => conflictKey(other) === key)) clauses.push(clause);
       }
     }
   }
