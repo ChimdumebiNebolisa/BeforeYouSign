@@ -64,7 +64,7 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
         ) : <p role="alert">We couldn’t prepare a review. Check the lease text or try another copy.</p>}
         {report && <AskLease receipt={receipt} model={model} sample={sample} onOpen={openSource} value={question} setValue={setQuestion} />}
         <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
-          {receipt.stateCode === "TX" ? "Selected Texas laws only." : "We didn’t check state laws."} For education only. Save before closing.
+          {receipt.stateCode === "TX" ? "Selected Texas laws only." : "We didn’t check state laws."} Save before closing.
         </p>
       </div>
       <ReviewSource open={open} pages={extractedPages ?? []} fileName={receipt.fileName}

@@ -17,6 +17,7 @@ export type ReviewItem = {
   refs: EvidenceRef[];
   question?: string;
   fact?: LeaseFact;
+  price?: string;
   unavailable?: boolean;
   uncertain?: boolean;
   combined?: boolean;
@@ -181,6 +182,7 @@ export function buildReview(input: ReviewInput) {
   const conflict = rent?.uncertain || differentDates ? rent ?? due[0] : undefined;
   const folded = new Set<ReviewItem>();
   const hiddenFacts = new Set<ReviewItem>();
+  let conflictNote = "";
   if (conflict && (differentDates || rent?.fact?.value.startsWith("Multiple amounts"))) {
     const amounts = [...new Set(rent?.refs.flatMap(ref => ref.quote.match(/\$[\d,]+(?:\.\d{2})?/g) ?? []) ?? [])];
     const explanation: string[] = [];
@@ -190,7 +192,7 @@ export function buildReview(input: ReviewInput) {
       const cents = (value: string) => Math.round(Number(value.replace(/[$,]/g, "")) * 100);
       const [low, high] = [...amounts].sort((a, b) => cents(a) - cents(b));
       if (discount && amounts.length === 2 && cents(high) - cents(low) === cents(discount.fact!.value)) {
-        explanation.push(high + " drops to " + low + " if the " + discount.fact!.value + " discount applies.");
+        rent.price = high + " or " + low + " with " + discount.fact!.value + " off";
         rentQuestion = "Is my rent " + low + " after the " + discount.fact!.value + " discount";
         rent.fact.value = low + " with discount";
       } else {
@@ -208,13 +210,14 @@ export function buildReview(input: ReviewInput) {
       if (cutoff) {
         conflict.refs = union(conflict.refs, cutoff.refs);
         hiddenFacts.add(cutoff);
-        explanation.push("Rent is late after " + cutoff.fact!.value + ", but another section says it’s due by the " +
-          dates.filter(date => !cutoff.fact!.value.endsWith(" " + date)).join(" or ") + ".");
+        explanation.push("Late after " + cutoff.fact!.value + " or due by the " +
+          dates.filter(date => !cutoff.fact!.value.endsWith(" " + date)).join(" or ") + "? The deadlines disagree.");
       } else {
-        explanation.push("One section says rent is due on the " + dates.join(". Another says the ") + ".");
+        explanation.push("Rent deadlines disagree. Due on the " + dates.join(" or the ") + "?");
       }
     }
-    conflict.meaning = explanation.join(" ");
+    conflictNote = explanation.join(" ");
+    conflict.meaning = [conflict.price && conflict.price + ".", conflictNote].filter(Boolean).join(" ");
     conflict.impact = differentDates ? "Confirm the deadline." :
       "Ask your landlord to put the agreed rent in the lease.";
     conflict.question = differentDates
@@ -269,6 +272,7 @@ export function buildReview(input: ReviewInput) {
     pet.question = "Will I pay a pet fee or monthly pet rent, or are both free?";
     pet.meaning = "One section charges " + pets.map(row => row.fact!.value + (row.title === "Pet rent" ? " a month" : " in fees")).join(" plus ") +
       ". Another allows some pets for free.";
+    pet.price = pets.map(row => row.fact!.value + (row.title === "Pet rent" ? "/month" : "")).join(" + ") + " or free for some pets";
     pet.impact = "";
     pet.priority = 2;
     pet.uncertain = true;
@@ -404,5 +408,5 @@ export function buildReview(input: ReviewInput) {
   const summary = overview ? [overview.meaning, overview.impact].filter(Boolean).join(" ") :
     rent && !rent.uncertain ? "Your rent is " + rent.fact!.value + " a month." : "";
   return { findings, priority, costs, deadlines, other, responsibilities, questions: prompts,
-    overview, summary, unavailable };
+    overview, conflictNote, summary, unavailable };
 }

@@ -131,7 +131,7 @@ export function AskLease({ receipt, model, onOpen, value, setValue, sample }: {
       {!turns.length && <div className="mt-3 flex flex-wrap gap-2">{suggestions.map((q, i) =>
         <button key={i} className="min-h-11 rounded-xl border border-control-border bg-card px-3 py-2 text-left text-sm font-semibold text-link"
           disabled={!!pending} onClick={() => { setValue(q); input.current?.focus(); }}>{q}</button>)}</div>}
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">OpenAI receives your question, recent chat and lease text. Downloads exclude chat.</p>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">OpenAI receives your chat and lease text. Downloads exclude chat.</p>
     </>}
   </section>;
 }

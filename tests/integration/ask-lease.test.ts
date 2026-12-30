@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acquireSharedAdmission } from "@/lib/analysis/shared-admission";
 import { POST } from "@/app/api/ask/route";
 import { signedLease } from "@/lib/analysis/lease-assistant";
 import { finishReview } from "@/lib/analysis/finish-review";
@@ -10,7 +11,7 @@ import { resolveVerifiedEvidence } from "@/lib/evidence/resolve-verified-evidenc
 
 vi.mock("@/lib/analysis/shared-admission", () => ({
   usesSharedAdmission: () => false, reserveAiReview: async () => true, aiReviewConfigured: () => true,
-  acquireSharedAdmission: async () => ({ release: async () => undefined }),
+  acquireSharedAdmission: vi.fn(async () => ({ release: async () => undefined })),
 }));
 const leaseText = "Residential lease. Monthly rent is $1,250. Landlord may enter the premises at any time without notice. All rent for the remainder of the term becomes immediately due.";
 const pages = [{ page: 1, text: leaseText }];
@@ -46,6 +47,16 @@ describe("lease follow-ups", () => {
     expect((await question({ state: "TX" })).status).toBe(403);
     expect((await question({ token: signedLease(JSON.stringify([[1, leaseText]]), "US", 1) })).status).toBe(403);
     expect((await question({ question: "x".repeat(701) })).status).toBe(400);
+    expect(fetchModel).not.toHaveBeenCalled();
+  });
+  it("shows the actual wait time when chat is at capacity", async () => {
+    vi.mocked(acquireSharedAdmission).mockResolvedValueOnce({
+      problem: { code: "rate_limited", message: "Busy", httpStatus: 429, retryAfterSeconds: 301 },
+    });
+    const res = await question();
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("301");
+    expect((await res.json()).error).toMatch(/6 minutes/);
     expect(fetchModel).not.toHaveBeenCalled();
   });
   it("verifies answers and returns clickable evidence for the current review", async () => {
