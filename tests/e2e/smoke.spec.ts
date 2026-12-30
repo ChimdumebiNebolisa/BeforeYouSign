@@ -70,7 +70,7 @@ test.describe("landing smoke", () => {
     page.on("request", r => { if (r.url().endsWith("/api/analyze")) submitted = true; });
     await page.goto("/");
     await page.getByRole("tab", { name: "Sample" }).click();
-    await page.getByRole("combobox").selectOption({ label: "Alder Bend · Conflicting terms" });
+    await page.getByRole("combobox").selectOption({ label: "Conflicting terms" });
     await page.getByRole("button", { name: "Use this example" }).click();
     await expect(page.getByText("Alder Bend, Unit C.pdf")).toBeVisible();
     await expect(page.getByText(/5 pages/)).toBeVisible({ timeout: 15000 });
