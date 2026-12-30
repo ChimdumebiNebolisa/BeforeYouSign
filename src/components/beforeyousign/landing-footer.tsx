@@ -14,11 +14,11 @@ export function LandingFooter() {
             <p className="font-[family-name:var(--font-headline)] text-base font-bold text-foreground">BeforeYouSign</p>
             <p className="mt-2 text-xs text-muted-foreground">Residential lease review for students and renters.</p>
           </div>
-          <h2 className="pt-3 text-sm font-semibold text-foreground">A starting point. Not a legal opinion.</h2>
+          <h2 className="pt-3 text-sm font-semibold text-foreground">About this review</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Educational information, not legal advice. BeforeYouSign does not recommend whether to sign, determine
-            whether a term is lawful, or check city rules. It does not replace an attorney, tenant resource, or university
-            legal service.
+            This review explains your lease and does not provide legal advice. We can’t tell you whether to sign
+            or whether a term is legal. We don’t check city rules. For help with your situation, talk to a lawyer,
+            a tenant organization or your university’s legal service.
           </p>
           <details className="bys-footer-privacy">
             <summary>Privacy &amp; processing</summary>

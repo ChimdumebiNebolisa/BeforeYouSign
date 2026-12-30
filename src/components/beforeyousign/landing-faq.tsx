@@ -11,7 +11,6 @@ export function LandingFaq() {
   return (
     <section id="faq" className="bys-landing-container bys-landing-faq" aria-labelledby="faq-heading">
       <h2 id="faq-heading" className="bys-landing-heading">FAQ</h2>
-      <p className="bys-faq-intro">Common questions about BeforeYouSign.</p>
       <div className="bys-faq-surface">
         {LANDING_FAQ.map((item, index) => {
           const isOpen = openIndex === index;

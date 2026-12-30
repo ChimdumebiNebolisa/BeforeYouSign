@@ -47,6 +47,10 @@ function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: E
     if (!items.length) return;
     lines.push("## " + label, "");
     for (const item of items) {
+      if (item.category === "Missing or unclear") {
+        lines.push("- " + escapeMd(item.meaning));
+        continue;
+      }
       lines.push("- **" + escapeMd(item.title) + "**" + (item.law ? " · May conflict with law" : ""),
         "  - " + escapeMd([item.meaning, item.impact].filter(Boolean).join(" ")), ...(item.refs.length ? sources(item.refs) : []));
       if (item.law) {

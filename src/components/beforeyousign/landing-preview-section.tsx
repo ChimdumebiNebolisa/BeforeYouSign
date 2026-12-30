@@ -2,21 +2,21 @@ const SAMPLE_CLAUSES = [
   {
     label: "5. Rent",
     excerpt: "Rent is $1,250 per month.",
-    continuation: "The tenant shall pay this amount each month during the lease term.",
+    continuation: "Rent is due on the first day of each month.",
     question: <>What will I pay<br />each month?</>,
     tone: "yellow",
   },
   {
     label: "8. Late fees",
     excerpt: "A $75 late fee applies after five days.",
-    continuation: "If rent is more than five days late, a late fee of $75 will be assessed.",
+    continuation: "The landlord will charge this fee only once per missed payment.",
     question: <>When do late<br />fees start?</>,
     tone: "purple",
   },
   {
     label: "12. Move-out notice",
     excerpt: "Give 30 days’ written notice before moving out.",
-    continuation: "The tenant must give written notice at least 30 days before moving out.",
+    continuation: "Send your notice to the leasing office by email.",
     question: <>When must I<br />give notice?</>,
     tone: "blue",
   },
@@ -27,12 +27,11 @@ export function LandingPreviewSection() {
     <section className="bys-sample-section" aria-labelledby="sample-preview-heading">
       <div className="bys-landing-container bys-sample-layout">
         <div className="bys-sample-intro">
-          <h2 id="sample-preview-heading" className="bys-landing-heading">See what it finds.</h2>
+          <h2 id="sample-preview-heading" className="bys-landing-heading">When does a late fee kick in?</h2>
           <p className="bys-sample-description">
-            BeforeYouSign highlights common areas that affect your costs, deadlines, and responsibilities. It shows
-            the exact lease language so you can prepare questions.
+            In this example, paying six days late costs you $75. Open the page number in your review to see the exact wording.
           </p>
-          <p className="bys-sample-disclosure">These are illustrative examples, not a review of your lease.</p>
+          <p className="bys-sample-disclosure">Your lease may have different terms.</p>
         </div>
 
         <article className="bys-sample-sheet" aria-label="Illustrative residential lease with questions">

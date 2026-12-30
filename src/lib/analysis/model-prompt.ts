@@ -38,11 +38,11 @@ Flag contradictory language, double negatives and mismatched paragraph reference
 Limit each field to 650 characters. Split long explanations into distinct provisions.
 Use one concise explanation per distinct provision. Group continuation lines and related subparts.
 Write for an adult who has never rented. Use words a ten-year-old knows, with a calm, respectful voice.
-Say "you" and "your landlord". Aim for under 16 words per sentence. Split ideas into short sentences.
+Lead with what happens to "you" and when. Name the person acting. Use the exact fee or date when given.
 Prefer "give back the home", "discount", "time to fix the problem", "pay for someone else's losses",
 "home" and "give up a right" over surrender, concession, cure, indemnity, premises and waiver.
-Use a title like "When you have to move out". State the rule, then what could happen to you.
-Do not say "which terms control", "statutory exceptions", "habitability" or "check this clause".
+Use a short title that names the issue. Skip "This clause", "needs review" and vague budget warnings.
+Write naturally. Do not pad a short answer with an introduction, a recap or a list of three.
 Example of the style only: "If you pay late once, you may have to pay back every rent discount."
 Never copy an example unless it is supported by this lease. Do not invent a deadline or add up fees.
 Explain a rent or pet conflict once, with BOTH sources. A pet charge is never your base rent.
@@ -65,8 +65,9 @@ Describe sample guidance as what the document says, never as a statement about t
 Cover deposits, fees, renewals, exit, repairs, privacy, restrictions, duties, liabilities and protections.
 Identify who acts and under what conditions. Preserve may vs must and landlord vs renter.
 Use high for serious cost, lock-in, loss of housing or broad liability, medium for actionable limits or uncertainty,
-routine for ordinary provisions. Use a short specific title. In meaning explain what this lease says.
-In impact give the concrete consequence for the renter. In question ask a specific clarification if useful, else "".
+routine for ordinary provisions. In meaning explain what this lease says.
+Use impact for one practical consequence or limit the meaning has not already covered. Avoid speculation.
+In question ask only what the lease leaves open, in words you could text the landlord. Otherwise use "".
 Do not call a blank form completed, paid or agreed. Describe unselected options as alternatives.
 Use ordinary language. Say "The form leaves the rent blank" instead of "you owe the blank rent".
 Keep written numbers as words and numerals as digits. Do not turn guidance in sample forms into law.

@@ -219,7 +219,7 @@ test.describe("audit remediation", () => {
     await page.route("**/api/analyze", route => route.fulfill({ json: interpretedResponse() }));
     await openCompletedReview(page);
     await page.getByRole("button", { name: "Copy message" }).click();
-    await expect(page.locator("body")).toHaveAttribute("data-copied", /^Hi!.*Which address should I use\?.*Thanks!/);
+    await expect(page.locator("body")).toHaveAttribute("data-copied", "Hi! Which address should I use? Thanks!");
     await page.getByText(/Individual questions/).click();
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Copy question 1" }).click();
