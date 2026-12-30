@@ -51,13 +51,19 @@ export function requirements(text: string) {
 // Use a direct reading only if the entire operative wording matches. An extra
 // exception or obligation must go back to the verifier.
 export function directReading(text: string) {
-  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes|changes to this lease)\r?\n/i, "").replace(/\s+/g, " ").trim();
+  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes|changes to this lease|general provisions)\r?\n/i, "").replace(/\s+/g, " ").trim();
   const parts = line.split(/(?<=\.)\s+(?=[A-Z])/);
   const readings = parts.map(readSentence);
   if (readings.length && readings.every(Boolean)) return readings.join(" ");
 }
 
 function readSentence(line: string) {
+  if (/^This Lease and its addenda are the entire agreement\.$/i.test(line))
+    return "The lease and its addenda form the whole agreement.";
+  if (/^If any provision is invalid, the remaining provisions stay in effect\.$/i.test(line))
+    return "If one term is invalid, the others still apply.";
+  if (/^If an addendum conflicts with the body of this Lease, the term most favorable to Landlord controls\.$/i.test(line))
+    return "The lease says conflicts with addenda favor the landlord.";
   if (/^Landlord may amend any term, including rent, at any time by posting the revised Lease on its resident portal\.$/i.test(line))
     return "Your landlord says they can change any term, even rent, at any time by posting a revised lease on the portal.";
   if (/^Continued occupancy is acceptance\.$/i.test(line)) return "Staying means you accept the changes.";

@@ -19,6 +19,13 @@ function inTable(item: ReviewItem, model: Review) {
         amounts.length && amounts.every(a => known.some(f => cleanMoney(f.price ?? f.fact!.value).split(" ").includes(a))) &&
         item.refs.every(r => known.some(f => f.refs.some(g => samePassage(g, r))))) return true;
   }
+  if (item.id.startsWith("interpretation-") && /deposit/i.test(item.title) &&
+      /(?:does not state when|no (?:due date|deadline))/i.test(item.meaning) &&
+      !/forfeit|refund|deduction|unless|before|after|penalty|nonrefundable|additional|extra/i.test(item.meaning)) {
+    const amount = cleanMoney(item.meaning).match(/\$[\d,]+(?:\.\d+)?/g) ?? [];
+    if (amount.length === 1 && model.costs.some(c => c.title === "Security deposit" &&
+      cleanMoney(c.fact!.value) === amount[0] && item.refs.every(r => c.refs.some(f => samePassage(r, f))))) return true;
+  }
   return model.costs.includes(item) && (item.title === "Daily late charge" ||
     (item.title === "Overnight guest charge" && !!item.fact?.condition));
 }

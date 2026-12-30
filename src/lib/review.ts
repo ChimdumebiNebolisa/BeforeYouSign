@@ -352,10 +352,12 @@ export function buildReview(input: ReviewInput) {
         case "Repair rights": return /repairs?|remedies/i.test(content);
         case "Rent increases": return /portal|posted changes|change.*(?:rent|terms)|rent.*change/i.test(content);
         case "Overnight guest charge": return /guests?|per night/i.test(content);
+        case "Children in the home": return /\b(?:child|children|kids?) under\b/i.test(content);
         case "Taking your belongings": return /(?:sell|sale|seize|take).*(?:medical|belongings|property|things|possessions)/i.test(content);
         case "Utilities": return /shutoff|suspend|disconnect|electricity/i.test(content);
         case "Rent changes": return /portal|posted changes|change.*(?:rent|terms)|rent.*change/i.test(content);
-        case "Lockouts": return /remove.*door|lock.*out/i.test(content);
+        case "Lockouts": return /remove.*door|lock.*out/i.test(content) ||
+          (/without further notice/i.test(item.refs[0].quote) && /without further notice/i.test(content) && /no time to fix/i.test(content));
         default: return false;
       }
     }));

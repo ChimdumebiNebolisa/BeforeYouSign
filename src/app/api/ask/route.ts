@@ -129,7 +129,8 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   const refs = [...new Set(result.refs)].map(n => hydrateEvidence(registry, passages[n - 1].chunk.id));
   if (refs.some(r => !r)) return unavailable();
   const selected = new Set(result.laws);
-  if (/\block(?:s|ed|ing)?\b/i.test(question) && /\b(?:out|entry|locks)\b/i.test(question)) {
+  const lockout = /\block(?:s|ed|ing)?\b/i.test(question) && /\b(?:out|entry|locks)\b/i.test(question);
+  if (lockout) {
     laws.forEach((law, i) => { if (law.topic === "lockouts") selected.add(i + 1); });
   }
   const air = /\b(?:ac|a\/c|air condition(?:er|ing))\b/i.test(question) && /pay|fix|repair|responsible/i.test(question);
@@ -141,6 +142,11 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
     const { summary, sources } = laws[n - 1];
     return { summary, sources };
   });
+  if (result.kind === "answer" && lockout && notes.length && /break|breach|rule/i.test(question) &&
+      /Texas|court process|under (?:the )?law/i.test(result.answer) &&
+      refs.some(r => /If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry/i.test(r!.quote.replace(/\s+/g, " ")))) {
+    return reply({ answer: "The lease says your landlord can lock you out without further notice if you break any rule.", refs, notes });
+  }
   // A transfer of repair costs and a waiver can point in the same direction.
   // Keep the app's sourced legal note separate from the contractual answer.
   if (result.kind === "answer" && refs.length === 1 && directReading(refs[0]!.quote)) {
