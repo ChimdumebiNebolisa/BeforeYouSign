@@ -402,6 +402,15 @@ test.describe("audit remediation", () => {
     await expect(page.locator("mark")).toHaveCSS("animation-name", "none");
   });
 
+  test("explains a lost connection and keeps the pasted lease", async ({ page }) => {
+    await page.route("**/api/analyze", route => route.abort("failed"));
+    await enterPastedLease(page);
+    await page.getByRole("button", { name: "Review my lease" }).click();
+    await expect(page.getByText("We lost the connection. Your lease is still here. Try again.")).toBeVisible();
+    await page.getByRole("button", { name: "Edit lease text" }).click();
+    await expect(page.getByLabel("Paste your lease")).toHaveValue(SOURCE_TEXT);
+  });
+
   test("cancels a pending request, preserves input and ignores a stale response", async ({ page }) => {
     let release = () => {};
     const gate = new Promise<void>(resolve => { release = resolve; });

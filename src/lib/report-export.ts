@@ -10,7 +10,7 @@ import { isClickableGroundedEvidence, type ClickableGroundedEvidence } from "@/l
 import { resolveVerifiedEvidence } from "@/lib/evidence/resolve-verified-evidence";
 import { getStateGuidanceStatus, getStateName } from "@/lib/jurisdiction/states";
 import { buildReview, factValue, stateEvidence, type ReviewQuestion } from "@/lib/review";
-import { topicsFor, quickCosts, rentConflict, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
+import { topicsFor, rentConflict, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
 import { reviewWarnings } from "@/lib/review-warnings";
 
 export type ReviewExportInput = {
@@ -45,38 +45,43 @@ export function sanitizeExportFilename(fileName: string): string {
 
 function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: EvidenceRef[]) => string[], brief?: LeaseBrief) {
   const lines: string[] = [];
+  function lawNotes(item: typeof model.findings[number], explanation = item.meaning) {
+    if (!item.law) return;
+    if (!explanation.includes(item.law.summary)) lines.push("  - " + escapeMd(item.law.summary));
+    for (const source of item.law.sources) lines.push("  - " + escapeMd(source.citation) + " " + source.url);
+    lines.push("  - Sources checked " + item.law.verifiedOn);
+  }
   function section(label: string, items: typeof model.findings) {
     if (!items.length) return;
     lines.push("## " + label, "");
+    let previousTitle = "";
     for (const item of items) {
       if (item.category === "Missing or unclear") {
         lines.push("- " + escapeMd(item.meaning));
         continue;
       }
-      lines.push("- **" + escapeMd(item.title) + "**" + (item.law ? " · May conflict with law" : ""),
-        "  - " + escapeMd([item.meaning, item.impact].filter(Boolean).join(" ")), ...(item.refs.length ? sources(item.refs) : []));
-      if (item.law) {
-        if (item.law.summary !== item.meaning) lines.push("  - " + escapeMd(item.law.summary));
-        for (const source of item.law.sources) lines.push("  - " + escapeMd(source.citation) + " " + source.url);
-        lines.push("  - Sources checked " + item.law.verifiedOn);
+      if (item.title !== previousTitle || item.law) {
+        lines.push("- **" + escapeMd(item.title) + "**" + (item.law ? " · May conflict with law" : ""));
       }
+      previousTitle = item.law ? "" : item.title;
+      lines.push("  - " + escapeMd([item.meaning, item.impact].filter(Boolean).join(" ")), ...(item.refs.length ? sources(item.refs) : []));
+      lawNotes(item);
     }
     lines.push("");
   }
-  for (const row of quickCosts(model)) {
-    lines.push("- **" + escapeMd(row.label) + "** " + escapeMd([row.value, row.note].filter(Boolean).join(" · ")));
-  }
-  lines.push("");
-  if (rentConflict(model)) lines.push(escapeMd(rentConflict(model)), "");
+  if (model.overview) lines.push(escapeMd([rentConflict(model), model.overview.impact].filter(Boolean).join(" ")), "");
   const subtotal = moveInSubtotal(model.costs);
   if (subtotal) lines.push("Due by move-in for " + subtotal.due.map(i => escapeMd(i.title)).join(" and ") + " · " + subtotal.amount, "");
-  for (const group of topicsFor(model, brief)) {
-    lines.push("### " + escapeMd(group.title), "", escapeMd(group.text), "");
+  const groups = topicsFor(model, brief);
+  if (groups.length) lines.push("## What to watch for", "");
+  for (const group of groups) {
+    const law = group.items.some(item => item.law);
+    lines.push("### " + escapeMd(group.title) + (law ? " · May conflict with law" : ""), "",
+      escapeMd(group.text), "", ...sources(group.items.flatMap(item => item.refs)));
+    for (const item of group.items) lawNotes(item, group.text);
+    lines.push("");
   }
-  lines.push("## Lease passages and sources", "");
-  section("What to watch for", model.priority);
-
-  section("Your responsibilities", model.responsibilities);
+  section("Your responsibilities", model.responsibilities.filter(item => !model.priority.includes(item) && !item.repeated));
   section("Other lease details", model.other);
   return lines;
 }
@@ -100,8 +105,11 @@ export function markdownReview(input: ReviewExportInput, reviewed?: ReadonlySet<
   function sources(refs: EvidenceRef[] = []) {
     if (!refs.length) return ["  - No verified passage linked."];
     const valid = refs.filter(verified);
-    const lines = valid.map(ref => "  - Source: p. " + ref.page + " [" + escapeMd(ref.evidenceId) +
-      ']: "' + escapeMd(ref.quote.replace(/\s+/g, " ").trim()) + '"');
+    const unique = new Map(valid.map(ref => [ref.evidenceId, ref]));
+    const lines = [...unique.values()].map(ref => {
+      const label = extractedPages ? "Page " + ref.page : "Source: p. " + ref.page + " [" + escapeMd(ref.evidenceId) + "]";
+      return "  - " + label + ': "' + escapeMd(ref.quote.replace(/\s+/g, " ").trim()) + '"';
+    });
     if (valid.length !== refs.length) lines.push("  - Source unavailable for part or all of this finding. Check the original wording.");
     return lines;
   }
@@ -141,8 +149,10 @@ export function markdownReview(input: ReviewExportInput, reviewed?: ReadonlySet<
   const warnings = reviewWarnings({ ...input, stateCode, document: extraction ? { extraction } : undefined }, unavailable)
     .flatMap(message => [escapeMd(message), ""]);
   const money = model ? model.costs.map(item => ({ ...item.fact!, evidence: item.refs,
+    ...(item.price ? { value: item.price } : {}),
     ...(item.uncertain && item.priority < 3 ? { condition: item.meaning } : {}) })) : report.moneyAndFees;
-  const dates = model ? model.deadlines.map(item => ({ ...item.fact!, evidence: item.refs })) : report.deadlinesAndNotice;
+  const dates = model ? model.deadlines.map(item => ({ ...item.fact!, evidence: item.refs,
+    ...(item.title === "Renewal notice" ? { condition: [item.fact!.condition, item.impact].filter(Boolean).join(" ") } : {}) })) : report.deadlinesAndNotice;
   const factLines = ["## Money and fees", "", ...facts(money), "## Deadlines and notices", "", ...facts(dates)];
   if (model && unavailable) {
     factLines.push("Source unavailable for part or all of a finding. Check the original wording.", "");
@@ -189,7 +199,7 @@ export function buildReportMarkdown(input: ReviewExportInput): string {
     "",
   ];
 
-  if (fileName?.trim()) {
+  if (fileName?.trim() && fileName !== "pasted-lease.txt") {
     lines.push(`**Lease:** ${escapeMd(fileName.trim())}`, "");
   }
 
@@ -198,7 +208,7 @@ export function buildReportMarkdown(input: ReviewExportInput): string {
   lines.push(...warnings);
 
   if (model) {
-    lines.push(...reviewSections(model, sources, input.brief), ...factLines, ...questionLines, ...stateLines);
+    lines.push(...factLines, ...reviewSections(model, sources, input.brief), ...questionLines, ...stateLines);
     const coverage = input.groundingSummary?.coverage;
     if (coverage?.length) {
       const verifiedCount = coverage.filter(c => c.status === "verified").length;

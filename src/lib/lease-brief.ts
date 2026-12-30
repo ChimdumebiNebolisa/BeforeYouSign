@@ -215,10 +215,10 @@ export function topicsFor(model: Review, brief?: LeaseBrief) {
 export function suggestionsFor(model: Review) {
   const terms = model.findings.flatMap(i => i.refs.map(r => r.quote)).join(" ");
   const questions: string[] = [];
-  if (/\bguests?\b/i.test(terms)) questions.push("Guests for a week?");
+  if (/\bguests?\b/i.test(terms)) questions.push("Can a guest stay for a week?");
   if (/\b(pets?|animals?)\b/i.test(terms)) questions.push("Can I bring a dog?");
-  if (/early|terminat|renew/i.test(terms)) questions.push("Moving out early?");
-  if (/late|discount/i.test(terms)) questions.push("Paying late?");
+  if (/early|terminat|renew/i.test(terms)) questions.push("What if I need to move out early?");
+  if (/late|discount/i.test(terms)) questions.push("What if I pay rent late?");
   return [...questions, "What do I need to pay before moving in?", "When should I give notice?"].slice(0, 3);
 }
 

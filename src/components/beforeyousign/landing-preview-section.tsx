@@ -1,22 +1,22 @@
 const SAMPLE_CLAUSES = [
   {
     label: "Late rent",
-    excerpt: "One late payment could cost you $450.",
-    continuation: "If you’ve had the $75 discount for six months, you’d have to pay all six months of savings back.",
+    excerpt: "One late payment means you have to pay back every rent discount.",
+    continuation: "After six months at $75 off, that’s $450.",
     question: "What if I’m late just once?",
     tone: "yellow",
   },
   {
     label: "Guests",
-    excerpt: "A week costs $100.",
-    continuation: "The first three nights are free. The next four cost $25 each.",
+    excerpt: "Seven nights in one month would cost $100.",
+    continuation: "If it’s their first visit that month, three nights are free. The next four cost $25 each.",
     question: "Can my partner stay for a week?",
     tone: "purple",
   },
   {
     label: "Moving out",
-    excerpt: "You could be signed up for another year.",
-    continuation: "To stop the lease from renewing, give written notice at least 60 days before it ends.",
+    excerpt: "Your lease renews for another year unless you give notice.",
+    continuation: "Give written notice at least 60 days before the lease ends.",
     question: "Can I just leave when the lease ends?",
     tone: "blue",
   },

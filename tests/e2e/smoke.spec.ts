@@ -44,6 +44,16 @@ test.describe("landing smoke", () => {
     await expect(text).toHaveValue("Tenant pays $850 each month.");
   });
 
+  test("returns from the preview to the unfinished lease without losing text", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Paste Text" }).click();
+    await page.getByLabel("Paste your lease").fill("Rent is $885 per month.");
+    await page.getByRole("button", { name: "Preview a report" }).click();
+    await page.getByRole("button", { name: "Review my own lease" }).click();
+    await expect(page.getByRole("tab", { name: "Paste Text" })).toBeFocused();
+    await expect(page.getByLabel("Paste your lease")).toHaveValue("Rent is $885 per month.");
+  });
+
   test("reviews without a location and skips state law in the report and download", async ({ page }) => {
     await page.setViewportSize({ width: 690, height: 900 });
     await page.goto("/");
@@ -93,7 +103,7 @@ test.describe("landing smoke", () => {
     page.on("request", r => { if (r.url().endsWith("/api/analyze")) requests++; });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "What can I ask about my lease?" })).toBeVisible();
-    await page.getByRole("button", { name: "Try a sample" }).click();
+    await page.getByRole("button", { name: "Preview a report" }).click();
     await expect(page.getByRole("heading", { name: "Your lease review" })).toBeFocused();
     await expect(page.locator("#concerns").getByText(/pay back all/)).toBeVisible();
     await expect(page.locator("#costs")).toContainText("$1,250");
@@ -116,10 +126,19 @@ test.describe("landing smoke", () => {
     expect(markdown).toContain("State-law coverage and limits");
     expect(markdown).toContain("§ 92.0135");
     expect(markdown).toContain("§ 92.201");
+    expect(markdown.match(/You could lose past discounts/g)).toHaveLength(1);
+    expect(markdown.match(/\*\*Monthly rent:?\*\*/g)).toHaveLength(1);
+    expect(markdown).not.toMatch(/ev-[a-f0-9]{8}-/);
+    expect(markdown).toContain("Each additional night costs $25.");
     await expect(page.locator("header")).not.toContainText("AI-assisted");
-    await expect(page.getByRole("heading", { name: "Ask about your lease" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sample lease review" })).toBeVisible();
+    await expect(page.locator("#ask")).toContainText("$100");
+    await expect(page.locator("#costs")).toContainText("$25 per night");
+    await page.locator("#ask").getByRole("button", { name: /View in lease/ }).click();
+    await expect(page.locator("mark[data-bys-quote-highlight]")).toContainText("Each additional night costs $25.");
+    await page.getByRole("button", { name: "Back to finding" }).click();
     expect(requests).toBe(0);
-    await page.getByRole("button", { name: "New review" }).click();
+    await page.getByRole("button", { name: "Review my own lease" }).click();
     await expect(page.getByRole("button", { name: /Choose PDF/ })).toBeVisible();
   });
 });

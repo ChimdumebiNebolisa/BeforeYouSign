@@ -36,7 +36,7 @@ export function SampleLeaseCta({
         {!embedded ? (
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sample lease</span>
         ) : (
-          <span className="text-sm text-muted-foreground">Pick a situation to try.</span>
+          <span className="text-sm text-muted-foreground">Choose a sample lease to review.</span>
         )}
         <select
           className={[
@@ -85,8 +85,8 @@ export function SampleLeaseCta({
               }
               setHasLoaded(true);
               onStartSample(trimmed);
-            } catch (e) {
-              setLoadError(e instanceof Error ? e.message : "Could not load the sample lease.");
+            } catch {
+              setLoadError("We couldn’t load this sample. Try again or choose another lease.");
             } finally {
               setIsLoading(false);
             }
@@ -97,7 +97,7 @@ export function SampleLeaseCta({
         {isLoading ? "Loading sample…" : "Use this example"}
       </button>
 
-      {loadError ? <p className="mt-2 text-sm font-medium text-destructive">{loadError}</p> : null}
+      {loadError ? <p role="alert" className="mt-2 text-sm font-medium text-destructive">{loadError}</p> : null}
 
       {hasLoaded ? (
         <p className="mt-2 text-xs text-muted-foreground">Loaded: {SAMPLE_LABEL[sampleKey]}</p>

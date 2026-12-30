@@ -53,7 +53,7 @@ async function run() {
   note("Upload action is visible", await page.getByRole("button", { name: /Choose PDF/ }).isVisible());
   note("Simple upload and scanned PDF guidance", !/Rental property state/i.test(landingBody) && /scanned/i.test(landingBody));
   checkBanned(landingBody, "landing");
-  await page.getByRole("button", { name: "Try a sample" }).click();
+  await page.getByRole("button", { name: "Preview a report" }).click();
   await page.locator("#review-analysis").waitFor();
   const reportBody = await page.locator("body").innerText();
   note("Report explains the repayment trigger", /pay back all/i.test(reportBody));

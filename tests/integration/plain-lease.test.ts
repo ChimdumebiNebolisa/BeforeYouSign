@@ -74,6 +74,10 @@ describe("plain-language review of a multi-clause lease", () => {
     expect(review.questions.every(q => q.refs.length > 0)).toBe(true);
     expect(receipt.stateLawFindings!.find(f => f.topic === "repairs")?.excerpt).toContain("all repairs");
     expect(receipt.stateLawFindings!.find(f => f.topic === "late_fees")?.summary).toMatch(/two full days/);
+    const download = buildReportMarkdown({ ...receipt, report, questions: [] });
+    expect(download).toMatch(/Monthly rent:\*\* .*1,375.*1,300.*75/);
+    expect(download).toMatch(/Pet rent:\*\* .*40.*350.*free/);
+    expect(download).toContain("1st or 5th");
     const warnings = receipt.stateLawFindings!.filter(f => f.outcome === "potential_mismatch");
     expect(warnings.map(f => f.topic)).toEqual(expect.arrayContaining([
       "lockouts", "personal_property", "repairs", "early_exit", "families", "assistance_animals", "security_deposits",
