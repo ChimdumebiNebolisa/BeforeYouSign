@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Copy } from "lucide-react";
 import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
 import type { EvidenceRef } from "@/lib/analysis/schema";
@@ -35,10 +35,11 @@ function CopyDraft({ text }: { text: string }) {
   </div>;
 }
 
-export function AskLease({ receipt, model, onOpen, input, sample }: {
+export function AskLease({ receipt, model, onOpen, value, setValue, sample }: {
   receipt: AnalysisSuccessResponse; model: ReturnType<typeof buildReview>; onOpen: OpenSource;
-  input: RefObject<HTMLTextAreaElement | null>; sample?: boolean;
+  value: string; setValue: (value: string) => void; sample?: boolean;
 }) {
+  const input = useRef<HTMLTextAreaElement>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
@@ -77,7 +78,7 @@ export function AskLease({ receipt, model, onOpen, input, sample }: {
         return;
       }
       setTurns(prev => [...prev, { ...data, question }]);
-      if (input.current) input.current.value = "";
+      setValue("");
     } catch {
       if (!controller.signal.aborted) setError("I couldn’t get an answer. Your question is still here. Try again.");
     } finally {
@@ -114,8 +115,8 @@ export function AskLease({ receipt, model, onOpen, input, sample }: {
     </div>
     {receipt.askToken && <>
       <form className="mt-4 flex items-end gap-2 rounded-xl border border-control-border bg-card p-2 focus-within:ring-2 focus-within:ring-primary"
-        onSubmit={event => { event.preventDefault(); void send(input.current?.value ?? ""); }}>
-        <textarea ref={input} maxLength={700} aria-label="Ask about your lease" rows={2} readOnly={!!pending}
+        onSubmit={event => { event.preventDefault(); void send(value); }}>
+        <textarea id="lease-question" value={value} onChange={e => setValue(e.target.value)} ref={input} maxLength={700} aria-label="Ask about your lease" rows={2} readOnly={!!pending}
           className="min-w-0 flex-1 resize-y bg-transparent p-2 outline-none" placeholder={turns.length ? "Ask a follow-up…" : "Describe your situation…"}
           onKeyDown={event => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -129,7 +130,7 @@ export function AskLease({ receipt, model, onOpen, input, sample }: {
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       {!turns.length && <div className="mt-3 flex flex-wrap gap-2">{suggestions.map((q, i) =>
         <button key={i} className="min-h-11 rounded-xl border border-control-border bg-card px-3 py-2 text-left text-sm font-semibold text-link"
-          disabled={!!pending} onClick={() => { if (input.current) { input.current.value = q; input.current.focus(); } }}>{q}</button>)}</div>}
+          disabled={!!pending} onClick={() => { setValue(q); input.current?.focus(); }}>{q}</button>)}</div>}
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">We send your question, recent replies and lease text to OpenAI. Chat stays out of your download.</p>
     </>}
   </section>;

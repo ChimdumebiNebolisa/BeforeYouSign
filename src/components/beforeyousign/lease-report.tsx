@@ -19,7 +19,7 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
 }) {
   const { report, extractedPages } = receipt;
   const model = useMemo(() => buildReview(receipt), [receipt]);
-  const question = useRef<HTMLTextAreaElement>(null);
+  const [question, setQuestion] = useState("");
   const [selection, select] = useState<ReviewSelection | null>(null);
   const [open, setOpen] = useState(false);
   const origin = useRef(0);
@@ -55,10 +55,10 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
           <>
             <Overview model={model} brief={receipt.brief} onOpen={openSource} limited={warnings.length > 0}
               ask={receipt.askToken ? topic => {
-                if (!question.current) return;
-                question.current.value = "About " + topic.toLowerCase() + " — ";
-                question.current.focus();
-                question.current.scrollIntoView({ block: "center" });
+                setQuestion("About " + topic.toLowerCase() + " — ");
+                const input = document.getElementById("lease-question");
+                input?.focus();
+                input?.scrollIntoView({ block: "center" });
               } : undefined} />
             <OtherFindings model={model} onOpen={openSource} />
           </>
@@ -67,7 +67,7 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
           <summary className="cursor-pointer py-3 font-bold text-primary">State sources and coverage</summary>
           <StateLawReportSection receipt={receipt} onOpenEvidence={openSource} />
         </details>}
-        {report && <AskLease receipt={receipt} model={model} sample={sample} onOpen={openSource} input={question} />}
+        {report && <AskLease receipt={receipt} model={model} sample={sample} onOpen={openSource} value={question} setValue={setQuestion} />}
         <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
           {report?.review && <span>AI reviewed {report.review.reviewed} of {report.review.total} passages. </span>}
           {receipt.stateCode === "TX" ? "We check selected Texas laws." : "We didn’t check state laws."} We can miss things. This review isn’t legal advice.
