@@ -21,7 +21,7 @@ Open the URL printed by Next.js, usually [http://localhost:3000](http://localhos
 
 ## Try a sample
 
-Select **Try a sample** to open a fictional report without sending a lease to the provider. For your own lease, upload a PDF or paste the text. Check the Texas selection and read the processing notice before choosing **Review my lease**.
+Select **Try a sample** to open a fictional report without sending a lease to the provider. To try a five-page PDF with conflicting terms, select **Sample** in the review form and choose **Alder Bend**. Select **Use this example** to load the PDF, then **Review my lease** to analyze it. For your own lease, upload a PDF or paste the text. Check the Texas selection and read the processing notice before choosing **Review my lease**.
 
 The report groups related consequences and keeps their evidence one click away. Use **Ask about your lease** to describe a scenario, follow up or request a message draft. **Download full report** saves the review and source appendix without the conversation. Closing or refreshing the page clears the review.
 
@@ -51,7 +51,7 @@ flowchart TD
   F --> H["Lease viewer and one report"]
 ```
 
-- The [analysis pipeline](src/lib/analysis/pipeline/run-analysis.ts) checks limits and prepares the document. `pdf-parse` extracts text by page. Pasted text and [samples](public/sample-leases/) use one synthetic page. The browser uses `pdf-lib` for preview metadata.
+- The [analysis pipeline](src/lib/analysis/pipeline/run-analysis.ts) checks limits and prepares the document. `pdf-parse` extracts text by page. Pasted text and text samples use one synthetic page. The [Alder Bend sample](public/sample-leases/alder-bend.pdf) follows the PDF upload path. The browser uses `pdf-lib` for preview metadata.
 - [Rules](src/lib/analysis/rules.ts) identify lease terms. [Scoring](src/lib/analysis/scoring.ts) assigns review priority. [State checks](src/lib/legal-reference/state-law-review.ts) use the selected state and current reference records.
 - [AI interpretation](src/lib/analysis/interpret-lease.ts) uses the built-in warnings as context. An independent pass verifies the explanations and identifies rewrites of the same issue. A separate [summary step](src/lib/analysis/finish-review.ts) groups verified findings. The app restores risks absent from the checked summary. The server checks cited passages and figures, retries gaps within limits and drops unsupported claims. If no interpretations pass, the rule-based report remains available.
 - [The workspace](src/components/beforeyousign/lease-report.tsx) uses [a shared review model](src/lib/review.ts) for all modes. The [evidence resolver](src/lib/evidence/resolve-verified-evidence.ts) checks the ID, page, quote and offsets against the extracted text and any supplied evidence index. A conflicting citation cannot trigger a highlight.

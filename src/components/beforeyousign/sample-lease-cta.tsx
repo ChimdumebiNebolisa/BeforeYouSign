@@ -2,25 +2,27 @@
 
 import { useState } from "react";
 
-type SampleKey = "standard" | "fee-heavy" | "notice-heavy";
+type SampleKey = "standard" | "alder-bend" | "notice-heavy";
 
 const SAMPLE_PATH: Record<SampleKey, string> = {
   standard: "/sample-leases/standard.txt",
-  "fee-heavy": "/sample-leases/fee-heavy.txt",
+  "alder-bend": "/sample-leases/alder-bend.pdf",
   "notice-heavy": "/sample-leases/notice-heavy.txt",
 };
 
 const SAMPLE_LABEL: Record<SampleKey, string> = {
   standard: "My first apartment",
-  "fee-heavy": "A pet and a parking spot",
+  "alder-bend": "Alder Bend · Conflicting terms",
   "notice-heavy": "Moving out after graduation",
 };
 
 export function SampleLeaseCta({
   onStartSample,
+  onStartUpload,
   embedded = false,
 }: {
   onStartSample: (text: string) => void;
+  onStartUpload: (file: File) => void;
   embedded?: boolean;
 }) {
   const [sampleKey, setSampleKey] = useState<SampleKey>("standard");
@@ -42,6 +44,7 @@ export function SampleLeaseCta({
             embedded ? "mt-3" : "mt-2 text-center [text-align-last:center]",
           ].join(" ")}
           value={sampleKey}
+          disabled={isLoading}
           onChange={(e) => {
             setSampleKey(e.target.value as SampleKey);
             setHasLoaded(false);
@@ -68,6 +71,12 @@ export function SampleLeaseCta({
               const res = await fetch(SAMPLE_PATH[sampleKey]);
               if (!res.ok) {
                 throw new Error("The sample lease could not be loaded. Try again or paste your own text.");
+              }
+              if (sampleKey === "alder-bend") {
+                const pdf = await res.blob();
+                if (!pdf.size) throw new Error("Sample file was empty.");
+                onStartUpload(new File([pdf], "Alder Bend, Unit C.pdf", { type: "application/pdf" }));
+                return;
               }
               const text = await res.text();
               const trimmed = text.trim();

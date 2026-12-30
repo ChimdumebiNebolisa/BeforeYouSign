@@ -65,6 +65,29 @@ test.describe("landing smoke", () => {
     expect(markdown).not.toContain("Texas Property Code");
   });
 
+  test("loads the five-page Alder Bend sample as a PDF and waits for confirmation", async ({ page }) => {
+    let submitted = false;
+    page.on("request", r => { if (r.url().endsWith("/api/analyze")) submitted = true; });
+    await page.goto("/");
+    await page.getByRole("tab", { name: "Sample" }).click();
+    await page.getByRole("combobox").selectOption({ label: "Alder Bend · Conflicting terms" });
+    await page.getByRole("button", { name: "Use this example" }).click();
+    await expect(page.getByText("Alder Bend, Unit C.pdf")).toBeVisible();
+    await expect(page.getByText(/5 pages/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("checkbox", { name: "This rental property is in Texas" })).toBeChecked();
+    expect(submitted).toBe(false);
+    const response = page.waitForResponse("**/api/analyze");
+    await page.getByRole("button", { name: "Review my lease" }).click();
+    const analysis = await response;
+    expect(analysis.request().headers()["content-type"]).toContain("multipart/form-data");
+    const result = JSON.parse((await analysis.text()).trim().split("\n").at(-1)!);
+    const receipt = result.response ?? result;
+    expect(receipt.extractedPages).toHaveLength(5);
+    expect(receipt.extractedPages[0].text).toContain("Alder Bend");
+    expect(receipt.extractedPages[3].text).toContain("Addendum B");
+    await expect(page.locator("#costs")).toContainText("$1,540");
+  });
+
   test("opens the example immediately without an analysis request or a state prompt", async ({ page }) => {
     let requests = 0;
     page.on("request", r => { if (r.url().endsWith("/api/analyze")) requests++; });
