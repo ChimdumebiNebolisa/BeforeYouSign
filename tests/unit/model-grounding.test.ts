@@ -37,6 +37,31 @@ function setup(text: string) {
 }
 
 describe("groundModelClaims", () => {
+  it("requires the deadline and its purpose to come from the same clause", () => {
+    const { registry, baseReport } = setup(
+      "Tenant must give 60 days' written notice before moving out. Landlord must give 30 days' notice before a rent increase.",
+    );
+    const claims = ["30 days", "60 days"].map((value) => claim({
+      kind: "deadline", category: "notice", label: "Move-out notice", value,
+      explanation: "Tenant must give " + value + "' written notice before moving out.",
+      evidenceId: registry.chunks[0].id,
+    }));
+    const result = groundModelClaims({ candidate: { claims }, registry, baseReport });
+    expect(result.groundingSummary).toEqual({ materialClaims: 2, groundedClaims: 1, droppedClaims: 1 });
+    expect(result.report.deadlinesAndNotice).toMatchObject([{ label: "Move-out notice", value: "60 days" }]);
+  });
+
+  it("does not use a day count as a percentage or change the month of a date", () => {
+    for (const [value, quote] of [
+      ["10%", "Late payment fee applies after 10 days."],
+      ["May 1, 2027", "Tenant must give move-out notice by March 1, 2027."],
+    ]) {
+      expect(modelClaimSupportChecks(claim({
+        label: "Notice", value, explanation: "Check the notice.",
+      }), quote).numbersAreSupported).toBe(false);
+    }
+  });
+
   it("accepts a claim only when the cited chunk supports its category and numbers", () => {
     const { registry, baseReport } = setup("Monthly rent is $1,450 and is due on the first day of each month.");
     const candidateClaim = claim({ evidenceId: registry.chunks[0]!.id });

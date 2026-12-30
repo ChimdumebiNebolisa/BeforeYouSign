@@ -1,7 +1,7 @@
 import type { BeforeYouSignReport, EvidenceRef } from "@/lib/analysis/schema";
 
 type LabeledRow = BeforeYouSignReport["moneyAndFees"][number];
-type DeadlineKind = "rent-increase" | "move-out" | "renewal" | "termination" | "notice" | "other";
+type DeadlineKind = "entry" | "rent-increase" | "move-out" | "renewal" | "termination" | "notice" | "other";
 
 const GENERIC_MONEY_LABELS = new Set([
   "additional fee",
@@ -127,10 +127,13 @@ function normalizeMoneyAndFees(rows: LabeledRow[]): LabeledRow[] {
 function deadlineKind(row: LabeledRow): DeadlineKind {
   const text = normalizeTextKey(`${row.label} ${row.value} ${evidenceText(row.evidence)}`);
 
+  if (row.label === "Entry notice") return "entry";
+  if (row.label === "Move-out notice") return "move-out";
+  if (row.label === "Renewal notice" || row.label === "Renewal Terms") return "renewal";
   if (/\brent increase\b|\bincrease rent\b|\brent may be adjusted\b/.test(text)) {
     return "rent-increase";
   }
-  if (/\bmove\s*out\b|\bmove-out\b|\bvacate\b/.test(text)) {
+  if (/\bmov(?:e|ing)[ -]?out\b|\bvacat(?:e|ed|ing)\b/.test(text)) {
     return "move-out";
   }
   if (/\brenew\b|\bnon-renew\b|\bend of the initial term\b|\bmonth-to-month\b/.test(text)) {
@@ -148,6 +151,8 @@ function deadlineKind(row: LabeledRow): DeadlineKind {
 
 function normalizedDeadlineLabel(row: LabeledRow): string {
   switch (deadlineKind(row)) {
+    case "entry":
+      return "Entry notice";
     case "rent-increase":
       return "Rent increase notice";
     case "move-out":
@@ -168,7 +173,8 @@ function normalizedEvidenceQuoteKey(row: LabeledRow): string {
 }
 
 function normalizedDayWindow(row: LabeledRow): string | null {
-  const text = `${row.value} ${evidenceText(row.evidence)}`;
+  const text = hasReviewClauseValue(row) || /month-to-month/i.test(row.value)
+    ? evidenceText(row.evidence) : row.value;
   const dayMatch = text.match(/\b\d{1,3}\s*(?:calendar\s+)?days?\b/i);
   return dayMatch ? dayMatch[0].replace(/\s+/g, " ") : null;
 }
@@ -181,7 +187,7 @@ function normalizedDeadlineValue(row: LabeledRow): string {
   const dayWindow = normalizedDayWindow(row);
   if (dayWindow) return dayWindow;
 
-  if (/month-?to-?month/i.test(`${row.value} ${evidenceText(row.evidence)}`)) {
+  if (/month-?to-?month/i.test(row.value)) {
     return "Potential month-to-month renewal";
   }
 

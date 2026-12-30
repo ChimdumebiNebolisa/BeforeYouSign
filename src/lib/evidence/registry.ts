@@ -96,7 +96,7 @@ export function registerSpanEvidence(
     return hydrateEvidence(registry, existing.id)!;
   }
 
-  const id = `ev-${input.documentId.slice(0, 8)}-${input.page}-${input.startIndex}`;
+  const id = `ev-${input.documentId.slice(0, 8)}-${input.page}-${input.startIndex}-${input.endIndex}`;
   const chunk: EvidenceChunk = {
     id,
     page: input.page,

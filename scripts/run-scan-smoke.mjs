@@ -47,7 +47,7 @@ try {
     stdio: "inherit",
     windowsHide: true,
   });
-  process.exit(result.status ?? 1);
+  process.exitCode = result.status ?? 1;
 } finally {
   stopServer();
 }

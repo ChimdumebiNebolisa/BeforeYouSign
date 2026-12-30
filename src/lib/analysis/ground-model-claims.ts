@@ -86,14 +86,9 @@ function numbersAreSupported(claimText: string, evidenceText: string): boolean {
   const claimNumbers = claim.match(/\d+(?:\.\d+)?/g) ?? [];
   if (!claimNumbers.every((number) => evidenceNumbers.has(number))) return false;
 
-  const measurementKey = (match: RegExpMatchArray) =>
-    `${match[1]}:${match[2]?.replace(/s$/, "")}`;
-  const evidenceMeasurements = new Set(
-    [...evidence.matchAll(/(\d+(?:\.\d+)?)\s*(%|days?|hours?|months?|years?)\b/g)].map(measurementKey),
-  );
-  return [...claim.matchAll(/(\d+(?:\.\d+)?)\s*(%|days?|hours?|months?|years?)\b/g)]
-    .map(measurementKey)
-    .every((measurement) => evidenceMeasurements.has(measurement));
+  const measurements = /\$\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:%|(?:business |calendar )?(?:days?|hours?|weeks?|months?|years?)\b)|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s+\d{4})?\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g;
+  const evidenceMeasurements = new Set(evidence.match(measurements));
+  return (claim.match(measurements) ?? []).every((value) => evidenceMeasurements.has(value));
 }
 
 function wordingIsSupported(claimText: string, evidenceText: string): boolean {
@@ -123,7 +118,22 @@ function kindPolicyIsSupported(claim: ModelLeaseClaim, text: string, quote: stri
     return FINANCIAL_WORDS.test(text) && FINANCIAL_WORDS.test(quote);
   }
   if (claim.kind === "deadline") {
-    return TEMPORAL_WORDS.test(text) && TEMPORAL_WORDS.test(quote);
+    const purposes = [
+      /\b(?:mov(?:e|ing)[ -]?out|vacat(?:e|ing))\b/i,
+      /\b(?:enter|entering|entry|access)\b/i,
+      /\b(?:rent increase|increase rent|rent may be adjusted)\b/i,
+      /\b(?:renew(?:s|al|ed)?|month-to-month)\b/i,
+      /\bterminat(?:e|es|ion)\b/i,
+    ];
+    // A source chunk can include unrelated deadlines for different parties.
+    return quote.split(/[;.!?\n]|\b(?:and|but|while|whereas)\b/i).some((clause) =>
+      TEMPORAL_WORDS.test(clause) &&
+      normalizedText(clause).includes(normalizedText(claim.value)) &&
+      isEvidenceRelevantToFindingCategory(claim.category, clause) &&
+      purposes.every((purpose) => !purpose.test(claim.label) || purpose.test(clause)) &&
+      partiesAreSupported(text, clause) && modalitiesAreSupported(text, clause) &&
+      numbersAreSupported(text, clause) && wordingIsSupported(text, clause),
+    );
   }
   return partiesAreSupported(text, quote) && modalitiesAreSupported(text, quote);
 }

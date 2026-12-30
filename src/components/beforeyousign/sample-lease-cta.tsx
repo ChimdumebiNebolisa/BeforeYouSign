@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type SampleKey = "standard" | "fee-heavy" | "notice-heavy";
 
@@ -27,6 +27,8 @@ export function SampleLeaseCta({
   const [hasLoaded, setHasLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const pendingSample = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingSample.current?.abort(), []);
 
   return (
     <div className="flex w-full min-w-0 flex-col">
@@ -42,6 +44,7 @@ export function SampleLeaseCta({
             embedded ? "mt-3" : "mt-2 text-center [text-align-last:center]",
           ].join(" ")}
           value={sampleKey}
+          disabled={isLoading}
           onChange={(e) => {
             setSampleKey(e.target.value as SampleKey);
             setHasLoaded(false);
@@ -62,14 +65,17 @@ export function SampleLeaseCta({
         disabled={isLoading}
         onClick={() => {
           const run = async () => {
+            const controller = new AbortController();
+            pendingSample.current = controller;
             setIsLoading(true);
             setLoadError(null);
             try {
-              const res = await fetch(SAMPLE_PATH[sampleKey]);
+              const res = await fetch(SAMPLE_PATH[sampleKey], { signal: controller.signal });
               if (!res.ok) {
                 throw new Error("The sample lease could not be loaded. Try again or paste your own text.");
               }
               const text = await res.text();
+              if (controller.signal.aborted) return;
               const trimmed = text.trim();
               if (!trimmed) {
                 throw new Error("Sample file was empty.");
@@ -77,9 +83,11 @@ export function SampleLeaseCta({
               setHasLoaded(true);
               onStartSample(trimmed);
             } catch (e) {
+              if (controller.signal.aborted) return;
               setLoadError(e instanceof Error ? e.message : "Could not load the sample lease.");
             } finally {
-              setIsLoading(false);
+              pendingSample.current = null;
+              if (!controller.signal.aborted) setIsLoading(false);
             }
           };
           void run();

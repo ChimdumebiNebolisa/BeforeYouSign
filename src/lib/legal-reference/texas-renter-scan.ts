@@ -106,24 +106,14 @@ function expandToSentence(text: string, start: number, end: number): string {
   let e = end;
 
   while (s > 0 && !/[.!?\r\n]/.test(text[s - 1] ?? "")) s--;
-  if (s > 0 && /[.!?\r\n]/.test(text[s - 1] ?? "")) s++;
   while (s < text.length && /\s/.test(text[s] ?? "")) s++;
 
   while (e < text.length && !/[.!?\r\n]/.test(text[e] ?? "")) e++;
   if (e < text.length) e++;
 
-  let quote = text.slice(s, e).replace(/\s+/g, " ").trim();
-  const matched = text.slice(start, end).replace(/\s+/g, " ").trim();
-  if (matched && !quote.toLowerCase().includes(matched.slice(0, Math.min(15, matched.length)).toLowerCase())) {
-    quote = text
-      .slice(Math.max(0, start - 20), Math.min(text.length, end + 160))
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-  if (quote.length > MAX_QUOTE_CHARS) {
-    quote = `${quote.slice(0, MAX_QUOTE_CHARS).trim()}…`;
-  }
-  return quote;
+  // Keep a literal page slice around the match so source navigation works.
+  s = Math.max(s, Math.min(start, end - MAX_QUOTE_CHARS));
+  return text.slice(s, Math.min(e, s + MAX_QUOTE_CHARS)).trim();
 }
 
 function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {

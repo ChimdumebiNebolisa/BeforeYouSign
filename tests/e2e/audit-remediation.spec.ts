@@ -299,6 +299,26 @@ test.describe("audit remediation", () => {
     await expect(page.getByRole("heading", { name: "Your lease review" })).toBeFocused({ timeout: RESULT_READY_TIMEOUT_MS });
   });
 
+  test("times out a stalled response body after headers arrive", async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = window.fetch;
+      window.fetch = async (input, init) => {
+        if (input !== "/api/analyze") return original(input, init);
+        return new Response(new ReadableStream({
+          start(controller) {
+            init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
+          },
+        }));
+      };
+    });
+    await page.clock.install();
+    await enterPastedLease(page);
+    await page.getByRole("button", { name: "Continue to analysis" }).click();
+    await expect(page.getByRole("button", { name: "Cancel analysis" })).toBeVisible();
+    await page.clock.fastForward(56_000);
+    await expect(page.getByText(/Analysis took too long to finish/i)).toBeVisible();
+  });
+
   test("reports a timeout separately from user cancellation", async ({ page }) => {
     await page.unroute("**/api/analyze", fulfillAnalysis);
     let releaseResponse = () => {};

@@ -8,6 +8,16 @@ export type DeterministicLeaseRisk = {
   reasons: string[];
 };
 
+export function assignsMajorRepairsToTenant(quote: string): boolean {
+  return /\b(?:tenant|resident)\b[^.;]{0,120}\b(?:structural|hvac|plumbing|electrical|roof)\b/i.test(quote) &&
+    !/\b(?:tenant|resident)\s+(?:is\s+)?not\s+responsible\b|\b(?:hvac|furnace)\s+(?:air\s+)?filters?\b/i.test(quote);
+}
+
+export function hasUtilityPayer(quote: string): boolean {
+  return /\b(?:tenant|resident|landlord|owner)\b[^.]{0,200}\b(?:responsible(?:\s+for)?|pays?|shall\s+pay|must\s+pay|reimburs(?:e|es|ement))\b/i.test(quote) ||
+    /\b(?:utilities?|electricity|electric|gas|water|sewer|trash)\b[^.]{0,200}\b(?:paid\s+by|responsibility\s+of)\s+(?:the\s+)?(?:tenant|resident|landlord|owner)\b/i.test(quote);
+}
+
 /**
  * Semi-deterministic score (SPEC 2.7): sums weighted signals from extracted text and rule snippets.
  * Bands: low 0–1, medium 2–4, high 5+.
@@ -76,14 +86,7 @@ export function computeDeterministicLeaseRisk(input: {
   const utilitiesVague = utilitiesSnips.some(
     (finding) =>
       /\butilities\b/i.test(finding.quote) &&
-      !(
-        /\b(?:tenant|landlord)\b[^.]{0,200}\b(?:responsible(?:\s+for)?|pays?|shall\s+pay|must\s+pay|reimburs(?:e|es|ement))\b/i.test(
-          finding.quote,
-        ) ||
-        /\b(?:utilities?|electric|gas|water|sewer|trash)\b[^.]{0,200}\b(?:paid\s+by|responsibility\s+of)\s+(?:the\s+)?(?:tenant|landlord)\b/i.test(
-          finding.quote,
-        )
-      ),
+      !hasUtilityPayer(finding.quote),
   );
   if (utilitiesVague) {
     score += 1;
@@ -91,10 +94,7 @@ export function computeDeterministicLeaseRisk(input: {
   }
 
   const tenantMajorMaint = input.findings.some(
-    (f) =>
-      f.category === "maintenance" &&
-      /\btenant\b/i.test(f.quote) &&
-      /\b(?:structural|hvac|plumbing|electrical|roof)\b/i.test(f.quote),
+    (f) => f.category === "maintenance" && assignsMajorRepairsToTenant(f.quote),
   );
   if (tenantMajorMaint) {
     score += 1;

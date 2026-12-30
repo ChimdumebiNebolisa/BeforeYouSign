@@ -39,7 +39,7 @@ async function fetchAnalysis(
   input: RequestInfo | URL,
   init: RequestInit,
   externalSignal: AbortSignal,
-): Promise<Response> {
+): Promise<{ ok: boolean; status: number; text: string }> {
   const controller = new AbortController();
   let timedOut = false;
   const abortFromExternal = () => controller.abort();
@@ -49,7 +49,8 @@ async function fetchAnalysis(
     controller.abort();
   }, ANALYSIS_REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    const response = await fetch(input, { ...init, signal: controller.signal });
+    return { ok: response.ok, status: response.status, text: await response.text() };
   } catch (error) {
     if (timedOut) {
       throw new Error("Analysis took too long to finish. Please retry or paste the lease text instead.");
@@ -228,7 +229,7 @@ export function LandingClient() {
       setSelectedFindingId(null);
       setStatusMessage(null);
 
-      let res: Response;
+      let res: Awaited<ReturnType<typeof fetchAnalysis>>;
       if (intake.kind === "upload") {
         const formData = new FormData();
         formData.append("file", intake.file, intake.file.name);
@@ -252,7 +253,7 @@ export function LandingClient() {
       if (requestId !== analysisRequestIdRef.current) return;
 
       if (!res.ok) {
-        const text = await res.text();
+        const text = res.text;
         let message = formatAnalysisError(text, res.status);
         try {
           const errJson = JSON.parse(text) as { error?: unknown };
@@ -272,7 +273,7 @@ export function LandingClient() {
         throw new Error(message);
       }
 
-      const data = (await res.json()) as AnalysisSuccessResponse & { report?: unknown; reportError?: string | null };
+      const data = JSON.parse(res.text) as AnalysisSuccessResponse;
 
       if (requestId !== analysisRequestIdRef.current) return;
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

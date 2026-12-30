@@ -1,7 +1,7 @@
 import { classifyLeaseMoneyLabel, normalizeReportForCredibility } from "@/lib/analysis/report-normalization";
 import type { BeforeYouSignReport, FindingCategory } from "@/lib/analysis/schema";
 import { SPELLED_NUMBER_PATTERN, type RuleBasedFinding } from "@/lib/analysis/rules";
-import type { DeterministicLeaseRisk } from "@/lib/analysis/scoring";
+import { assignsMajorRepairsToTenant, hasUtilityPayer, type DeterministicLeaseRisk } from "@/lib/analysis/scoring";
 import { FIXED_REPORT_DISCLAIMER } from "@/lib/public-copy";
 import type { ExtractedTextPage } from "@/lib/pdf/extract-text";
 import type { EvidenceRegistry } from "@/lib/evidence/types";
@@ -11,11 +11,15 @@ import type { GroundedEvidenceRef } from "@/lib/evidence/types";
 import { isEvidenceRelevantToFindingCategory } from "@/lib/analysis/evidence-relevance";
 
 function extractCurrencyValue(text: string): string | null {
-  const match = text.match(/\$[\d,]+(?:\.\d{2})?/);
+  const match = text.match(/\$[\d,]+(?:\.\d{2})?\b/);
   return match ? match[0] : null;
 }
 
 function extractFeeValue(text: string): string | null {
+  const capped = text.match(/^[^$%]*\b(up to\s+\$[\d,]+(?:\.\d{2})?\b)/i);
+  if (capped) return capped[1];
+  const percentagePlusDaily = text.match(/\b\d+(?:\.\d+)?\s*%[^$.;\n]{0,80}\bplus\s+\$[\d,]+(?:\.\d{2})?\s+(?:for\s+)?(?:each|per)\s+(?:additional\s+)?day\b/i);
+  if (percentagePlusDaily) return percentagePlusDaily[0];
   const greaterOf = text.match(
     /\b(?:greater|lesser)\s+of\s+(?:\$[\d,]+(?:\.\d{2})?\s*,?\s*or\s+\d+(?:\.\d+)?\s*%\s+of\s+(?:the\s+)?(?:(?:current|monthly|past-due|unpaid)\s+){0,3}(?:rent|balance|amount\s+due)|\d+(?:\.\d+)?\s*%\s+of\s+(?:the\s+)?(?:(?:current|monthly|past-due|unpaid)\s+){0,3}(?:rent|balance|amount\s+due)\s*,?\s*or\s+\$[\d,]+(?:\.\d{2})?)\b/i,
   );
@@ -32,7 +36,7 @@ function extractFeeValue(text: string): string | null {
   if (percentageRate) return percentageRate[0];
 
   const monthsOfRent = text.match(
-    /\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s*\(\s*\d{1,2}\s*\))?|\d{1,2})\s+months?'?\s+rent\b/i,
+    /\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s*\(\s*\d{1,2}\s*\))?|\d{1,2})\s+months?['’]?\s+(?:of\s+)?(?:base\s+)?rent\b/i,
   );
   if (monthsOfRent) return monthsOfRent[0];
 
@@ -42,7 +46,7 @@ function extractFeeValue(text: string): string | null {
   if (fixedPlusRate) return fixedPlusRate[0];
 
   const currencyRate = text.match(
-    /\$[\d,]+(?:\.\d{2})?\s*(?:per\s+(?:day|week|month|year|diem)|\/\s*(?:day|week|month|year))\b/i,
+    /\$[\d,]+(?:\.\d{2})?\s*(?:per\s+(?:day|week|month|year|diem|delivery|package|vehicle)|\/\s*(?:day|week|month|year)|monthly)\b/i,
   );
   return currencyRate ? currencyRate[0] : extractCurrencyValue(text);
 }
@@ -57,6 +61,13 @@ function extractDeadlineValue(text: string): string | null {
     new RegExp(`\\b${SPELLED_NUMBER_PATTERN}[-\\s]+(?:(?:calendar|business)\\s+)?(?:days?|hours?)\\b`, "i"),
   );
   if (spelledDayWindow) return spelledDayWindow[0];
+
+  if (/\bnotice\b/i.test(text)) {
+    const months = text.match(
+      new RegExp("\\b(?:" + SPELLED_NUMBER_PATTERN + "(?:\\s*\\(\\s*\\d{1,2}\\s*\\))?|\\d{1,2})[-\\s]+(?:full\\s+)?(?:calendar\\s+)?months?\\b(?![- ]term)", "i"),
+    );
+    if (months) return months[0];
+  }
 
   const date = text.match(
     /\b(?:(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])\/\d{2,4}|(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\s+day\s+of\s+(?:the\s+)?month)\b/i,
@@ -102,24 +113,10 @@ function findingSeverity(finding: RuleBasedFinding): RedFlagSeverity {
   if (finding.category === "renewal" && /\b(?:automatic|auto[\s-]?renew)/i.test(quote)) {
     return "moderate";
   }
-  if (
-    finding.category === "maintenance" &&
-    /\btenant\b/i.test(quote) &&
-    /\b(?:structural|hvac|plumbing|electrical|roof)\b/i.test(quote)
-  ) {
+  if (finding.category === "maintenance" && assignsMajorRepairsToTenant(quote)) {
     return "moderate";
   }
-  if (
-    finding.category === "utilities" &&
-    !(
-      /\b(?:tenant|landlord)\b[^.]{0,200}\b(?:responsible(?:\s+for)?|pays?|shall\s+pay|must\s+pay|reimburs(?:e|es|ement))\b/i.test(
-        quote,
-      ) ||
-      /\b(?:utilities?|electric|gas|water|sewer|trash)\b[^.]{0,200}\b(?:paid\s+by|responsibility\s+of)\s+(?:the\s+)?(?:tenant|landlord)\b/i.test(
-        quote,
-      )
-    )
-  ) {
+  if (finding.category === "utilities" && !hasUtilityPayer(quote)) {
     return "moderate";
   }
   return "minor";
@@ -143,7 +140,8 @@ function noticeLabelFromQuote(quote: string): string {
   if (/\brent increase\b|\bincrease rent\b|\brent may be adjusted\b/.test(q)) {
     return "Rent increase notice";
   }
-  if (/\bmove\s*out\b|\bmove-out\b|\bvacat(?:e|ed|ing)\b/.test(q)) {
+  if (/\b(?:entry|entering|access)\b/.test(q)) return "Entry notice";
+  if (/\bmov(?:e|ing)[ -]?out\b|\bvacat(?:e|ed|ing)\b/.test(q)) {
     return "Move-out notice";
   }
   if (/\brenew\b|\bnon-renew\b|\bend of the initial term\b|\bmonth-to-month\b/.test(q)) {
@@ -206,7 +204,7 @@ function classifyFallbackClause(
     case "Utility billing fee":
       return "utility-billing-fee";
     case "Administrative fee":
-      return "admin-open-ended-fee";
+      return /\$/.test(q) ? "general-fee" : "admin-open-ended-fee";
     case "Application fee":
     case "Processing fee":
       return "application-processing-fee";
@@ -280,7 +278,7 @@ function fallbackFlagTitle(category: RuleBasedFinding["category"], quote: string
     case "package-fee":
       return "Package fee may add extra costs";
     case "renewal-notice":
-      return "Renewal terms may limit flexibility";
+      return category === "notice" ? "Check the notice deadline" : "Renewal terms may limit flexibility";
     case "maintenance":
       return "Maintenance responsibility may need clarification";
     case "entry":
@@ -325,6 +323,7 @@ function fallbackFlagExplanation(category: RuleBasedFinding["category"], quote: 
     case "package-fee":
       return "This clause adds a charge tied to package handling.";
     case "renewal-notice":
+      if (category === "notice") return "Check who must give notice, how to send it and which deadline applies.";
       return "This clause controls renewal, move-out notice, or month-to-month timing.";
     case "maintenance":
       return "This clause assigns repair, upkeep, or reporting responsibilities.";
@@ -518,7 +517,7 @@ export function buildRuleOnlyFallbackReport(input: {
     });
   }
 
-  for (const feeFinding of byCategory.fees.slice(0, 4)) {
+  for (const feeFinding of byCategory.fees) {
     moneyAndFees.push({
       label: feeLabelFromQuote(feeFinding.quote),
       value: extractFeeValue(feeFinding.quote) ?? "See lease clause",
@@ -526,16 +525,32 @@ export function buildRuleOnlyFallbackReport(input: {
     });
   }
 
-  const deadlinesAndNotice: { label: string; value: string; evidence?: GroundedEvidenceRef[] }[] = [];
-  for (const noticeFinding of byCategory.notice.slice(0, 2)) {
-    deadlinesAndNotice.push({
-      label: noticeLabelFromQuote(noticeFinding.quote),
+  const deadlineRows: { label: string; value: string; evidence?: GroundedEvidenceRef[] }[] = [];
+  const notices = byCategory.notice.toSorted((a, b) =>
+    Number(noticeLabelFromQuote(b.quote) === "Move-out notice") - Number(noticeLabelFromQuote(a.quote) === "Move-out notice"),
+  );
+  for (const noticeFinding of notices) {
+    const page = pageTexts.get(noticeFinding.page) ?? "";
+    const position = page.indexOf(noticeFinding.quote);
+    const prefix = position > 0 ? page.slice(Math.max(0, position - 500), position) : "";
+    const sentence = prefix.slice(prefix.lastIndexOf(".") + 1);
+    let label = noticeLabelFromQuote(noticeFinding.quote);
+    if (label === "Notice requirement" || label === "Renewal notice") {
+      if (/\bincrease rent\b/i.test(sentence)) label = "Rent increase notice";
+      else if (/\brenewal\b/i.test(sentence) && /\bdays?\b/i.test(noticeFinding.quote)) label = "Renewal notice";
+      else if (/\bhours?\b/i.test(noticeFinding.quote) &&
+        (/\b(?:enter|entry|access)\b/i.test(sentence) || /(?:^|\n)(\d+)\. (?:landlord.?s? )?entry\b[^\n]*\n[\s\S]*\n\1\.\d+ [^\n]*$/i.test(prefix))) {
+        label = "Entry notice";
+      }
+    }
+    deadlineRows.push({
+      label,
       value: extractDeadlineValue(noticeFinding.quote) ?? "Review notice clause",
       evidence: toEvidence(input.evidenceRegistry, input.documentId, noticeFinding, pageTexts, "notice"),
     });
   }
   for (const renewalFinding of byCategory.renewal.slice(0, 2)) {
-    deadlinesAndNotice.push({
+    deadlineRows.push({
       label: "Renewal Terms",
       value: /month-?to-?month/i.test(renewalFinding.quote)
         ? "Potential month-to-month renewal"
@@ -551,14 +566,6 @@ export function buildRuleOnlyFallbackReport(input: {
   if (responsibilities.length === 0) {
     responsibilities.push("Tenant and landlord responsibilities were not clearly separated.");
   }
-
-  const whatYoureAgreeingTo = Array.from(
-    new Set([
-      ...moneyAndFees.slice(0, 3).map((row) => `${row.label}: ${row.value}`),
-      ...deadlinesAndNotice.slice(0, 2).map((row) => `${row.label}: ${row.value}`),
-      ...responsibilities.slice(0, 2),
-    ]),
-  );
 
   const categoryMap: Record<RuleBasedFinding["category"], "fees" | "notice" | "renewal" | "maintenance" | "utilities"> = {
     rent: "fees",
@@ -682,13 +689,13 @@ export function buildRuleOnlyFallbackReport(input: {
       ? input.deterministicRisk.reasons.slice(0, 3).join(" ")
       : "This lease may need more review because of renter-facing terms found in the text.";
 
-  return normalizeReportForCredibility({
+  const report = normalizeReportForCredibility({
     summary,
-    whatYoureAgreeingTo,
+    whatYoureAgreeingTo: [],
     riskLevel: input.deterministicRisk.band,
     riskReason: fallbackRiskReason,
     moneyAndFees,
-    deadlinesAndNotice,
+    deadlinesAndNotice: deadlineRows,
     responsibilities,
     potentialRedFlags,
     questionsToAsk,
@@ -700,4 +707,11 @@ export function buildRuleOnlyFallbackReport(input: {
     missingOrUnclear,
     disclaimer: FIXED_REPORT_DISCLAIMER,
   });
+  // Summary source buttons look up the final label and value in these rows.
+  report.whatYoureAgreeingTo = Array.from(new Set([
+    ...report.moneyAndFees.slice(0, 3).map((row) => `${row.label}: ${row.value}`),
+    ...report.deadlinesAndNotice.slice(0, 2).map((row) => `${row.label}: ${row.value}`),
+    ...responsibilities.slice(0, 2),
+  ]));
+  return report;
 }
