@@ -21,6 +21,7 @@ export type ReviewItem = {
   unavailable?: boolean;
   uncertain?: boolean;
   combined?: boolean;
+  repeated?: boolean;
   law?: StateLawFinding;
 };
 export type ReviewQuestion = { text: string; refs: EvidenceRef[] };
@@ -124,7 +125,9 @@ export function buildReview(input: ReviewInput) {
   const terms = facts.filter(item => {
     if (item.title !== "Renewal terms" || item.unavailable) return true;
     const notice = facts.find(other => other.title === "Renewal notice" && !other.unavailable &&
-      item.refs.every(a => other.refs.some(b => samePassage(a, b))));
+      item.refs.every(a => other.refs.some(b => samePassage(a, b) ||
+        (a.page === b.page && a.startIndex! >= b.startIndex! && a.startIndex! < b.endIndex! &&
+          /month-to-month/i.test(b.quote.slice(a.startIndex! - b.startIndex!))))));
     if (!notice) return true;
     notice.refs = union(notice.refs, item.refs);
     notice.meaning += ". " + item.meaning;
@@ -285,6 +288,7 @@ export function buildReview(input: ReviewInput) {
   // Keep explicit commitments stable across rewrites. The full passage remains
   // available for separately verified exceptions and other consequences.
   const required: ReviewItem[] = [];
+  const summarizedDuties = new Set<string>();
   for (const [id, entry] of Object.entries(input.evidenceIndex ?? {})) {
     const text = entry.quote.replace(/\s+/g, " ");
     function add(title: string, meaning: string, priority = 3) {
@@ -297,9 +301,15 @@ export function buildReview(input: ReviewInput) {
     if (renewal) add("Automatic renewal", "Without " + renewal[2] + " days’ written notice, it renews for " + renewal[1] + " months." +
       (/may change the rent for a renewal term/i.test(text) ? " Rent may change." : ""), 4);
     const policy = text.match(/tenant (?:will|must) maintain renter.s insurance with at least (\$[\d,]+(?:\.\d\d)?) in liability coverage for the full term and provide proof on request\./i);
-    if (policy) add("Insurance", "Keep proof of at least " + policy[1] + " liability coverage.");
-    if (/Tenant will pay for electricity, gas, internet and water\./i.test(text))
+    if (policy) {
+      add("Insurance", "Keep at least " + policy[1] + " in liability coverage throughout the lease. Show proof if asked.");
+      summarizedDuties.add(policy[0].slice(0, -1));
+    }
+    const utilities = text.match(/Tenant will pay for electricity, gas, internet and water\./i);
+    if (utilities) {
       add("Utilities", "You cover electricity, gas, internet and water.");
+      summarizedDuties.add(utilities[0].slice(0, -1));
+    }
     if (/Landlord may amend any term, including rent, at any time by posting the revised Lease on its resident portal\. Continued occupancy is acceptance\./i.test(text))
       add("Rent changes", "Staying means accepting posted changes, even rent hikes.");
     if (/Payments are applied first to fees[^.]*then to rent\./i.test(text)) add("Payment order", "Fees get paid before rent.");
@@ -408,7 +418,7 @@ export function buildReview(input: ReviewInput) {
     interpretations.push({
       id: "interpretation-" + i, category, title: clause.title, meaning: clause.meaning,
       impact: clause.impact, question: clause.question, origin: exact ? "AI interpretation and pattern scan" : "AI interpretation",
-      refs: union(refs, exact?.refs ?? []), fact: exact?.fact, combined: !!exact,
+      refs: union(refs, exact?.refs ?? []), fact: exact?.fact, combined: !!exact, repeated: repeat,
       uncertain: exact?.uncertain, unavailable: !complete,
       priority: repeat ? 2 : Math.max(exact?.priority ?? 0, clause.priority === "high" ? 4 : clause.priority === "medium" ? 2 : 0),
     });
@@ -438,6 +448,7 @@ export function buildReview(input: ReviewInput) {
     if (linked.length === 1 && !linked[0].unavailable) {
       linked[0].meaning = plain;
       linked[0].impact = "";
+      linked[0].repeated = summarizedDuties.has(text);
       responsibilities.push(linked[0]);
       return;
     }
@@ -448,7 +459,7 @@ export function buildReview(input: ReviewInput) {
     if (!refs.length) return;
     const duty: ReviewItem = {
       id: "duty-" + i, title: line.split(":")[0], category: "Responsibilities", meaning: plain,
-      impact: "", priority: 0, refs, origin: "Pattern scan",
+      impact: "", priority: 0, refs, origin: "Pattern scan", repeated: summarizedDuties.has(text),
     };
     responsibilities.push(duty);
     terms.push(duty);

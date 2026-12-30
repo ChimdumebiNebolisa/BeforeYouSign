@@ -136,6 +136,8 @@ function deadlineKind(row: LabeledRow): DeadlineKind {
   if (["Lease start", "Lease end", "Rent due", "Deposit refund notice", "Payment method change"].includes(row.label)) return "other";
   const text = normalizeTextKey(`${row.label} ${row.value} ${evidenceText(row.evidence)}`);
 
+  if (/\bnotice to terminate month-to-month\b/.test(text)) return "termination";
+  if (/\bnotice for (?:maintenance|inspections?|showing the unit)\b/.test(text)) return "entry";
   if (/\brent increase\b|\bincrease (?:in (?:the )?(?:tenant[’']?s )?)?rent\b|\brent may be adjusted\b/.test(text)) {
     return "rent-increase";
   }

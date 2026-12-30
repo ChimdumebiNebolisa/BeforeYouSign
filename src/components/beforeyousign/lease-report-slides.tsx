@@ -2,7 +2,8 @@
 
 import { BookOpen, TriangleAlert } from "lucide-react";
 import { topicsFor, quickCosts, rentConflict, moveInSubtotal, type LeaseBrief } from "@/lib/lease-brief";
-import { factValue, type buildReview, type ReviewItem } from "@/lib/review";
+import { samePassage, type buildReview, type ReviewItem } from "@/lib/review";
+import { FLOOD_NOTICE_MISSING, OWNER_INFO_MISSING } from "@/lib/public-copy";
 import type { OpenSource } from "./review-source";
 
 type Model = ReturnType<typeof buildReview>;
@@ -66,35 +67,6 @@ function Finding({ item, onOpen, serious = false }: { item: ReviewItem; onOpen: 
   );
 }
 
-function FactList({ heading, items, onOpen }: { heading: string; items: ReviewItem[]; onOpen: OpenSource }) {
-  if (!items.length) return null;
-  return (
-    <div className="mt-5">
-      {heading && <h3 className="font-bold text-muted-foreground">{heading}</h3>}
-      <dl className="mt-1 divide-y divide-border border-t border-border">
-        {items.map(item => {
-          const fact = item.fact!;
-          const petConflict = fact.condition?.startsWith("Another part says some pets");
-          const note = petConflict ? item.meaning : (item.priority >= 3 || item.title === "Returned payment fee" ? "" : fact.condition) ||
-            (item.category === "Deadlines" && item.priority < 3 ? item.impact : "");
-          return (
-            <div key={item.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2 py-1 sm:gap-x-4">
-              <dt>{petConflict ? "Pet charges" : item.title}</dt>
-              <dd className="contents">
-                <span className="max-w-[35vw] text-right font-bold tabular-nums text-primary sm:max-w-80">
-                  {petConflict ? "Terms disagree" : factValue(fact) + (item.title === "Daily late charge" ? " per day" : "")}
-                </span>
-                <SourceLink item={item} prefix="fact" onOpen={onOpen} />
-                {note && <span className="col-span-3 pb-2 text-sm leading-snug text-muted-foreground">{note}</span>}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
-    </div>
-  );
-}
-
 export function Overview({ model, onOpen, limited, brief }: {
   model: Model; onOpen: OpenSource; limited: boolean; brief?: LeaseBrief;
 }) {
@@ -148,22 +120,60 @@ export function Overview({ model, onOpen, limited, brief }: {
           })}
         </ul>
       </section>}
+      <OtherFindings model={model} rows={rows} onOpen={onOpen} />
     </>
   );
 }
 
-export function OtherFindings({ model, onOpen }: { model: Model; onOpen: OpenSource }) {
-  return <>
-    <div id="dates">
-      {model.deadlines.length ? <FactList heading="Dates to remember" items={model.deadlines} onOpen={onOpen} /> :
-        <p>We couldn’t find any deadlines in the text we read.</p>}
-    </div>
-    {model.responsibilities.length > 0 && <>
-      <h3 className="mt-4 font-bold text-primary">Who pays for what</h3>
-      {model.responsibilities.map(item => <p key={item.id} className="text-sm">{item.meaning} <SourceLink prefix="duty" item={item} onOpen={onOpen} /></p>)}
-    </>}
-    <ul className="divide-y divide-border">{[...model.priority, ...model.other].map(item => item.category === "Missing or unclear"
-      ? <li key={item.id} className="py-3 text-sm">{item.meaning}</li>
-      : <Finding key={item.id} item={item} onOpen={onOpen} />)}</ul>
-  </>;
+function OtherFindings({ model, rows, onOpen }: { model: Model; rows: ReviewItem[]; onOpen: OpenSource }) {
+  const shown = new Set([...rows, ...model.priority].map(item => item.id));
+  const duties = model.responsibilities.filter(item => !shown.has(item.id) && !item.repeated);
+  function coveredBy(item: ReviewItem, candidates: ReviewItem[]) {
+    return item.refs.every(ref => candidates.some(c => c.refs.some(r => samePassage(ref, r))));
+  }
+  // Conflicting due dates and automatic renewal can appear in the warnings instead of the table.
+  const dates = model.deadlines.filter(item => !shown.has(item.id) &&
+    item.title !== "Rent due" && item.title !== "Renewal notice" &&
+    !(item.title === "Entry notice" && coveredBy(item, duties)) &&
+    !(item.title === "Notice requirement" && coveredBy(item, rows.filter(row =>
+      row.category === "Deadlines" && row.fact?.value === item.fact?.value))));
+  const other = model.other.filter(item => {
+    if (shown.has(item.id) || item.repeated) return false;
+    if (!item.id.startsWith("rule-flag-")) return true;
+    if (item.title === "Repairs and upkeep") return !coveredBy(item, duties);
+    if (item.title === "Who pays for repairs") return !coveredBy(item, model.priority.filter(r => r.law?.topic === "repairs"));
+    if (item.title === "Moving out early" && !item.impact.includes("rent through the end")) {
+      return !coveredBy(item, rows.filter(row => row.title === "Early termination fee"));
+    }
+    return true;
+  });
+  const findings = other.filter(item => item.category !== "Missing or unclear");
+  const missing = new Set(other.filter(item => item.category === "Missing or unclear").map(item => item.meaning));
+  const disclosures = [];
+  if (missing.delete(FLOOD_NOTICE_MISSING)) disclosures.push("a flood notice");
+  if (missing.delete(OWNER_INFO_MISSING)) disclosures.push("the owner’s name and mailing address");
+  if (disclosures.length) missing.add("We couldn’t find " + disclosures.join(" or ") + " here. Check any separate notices.");
+  if (!dates.length && !duties.length && !findings.length && !missing.size) return null;
+
+  return (
+    <details className="mt-4 border-y border-border py-2">
+      <summary className="cursor-pointer py-3 font-bold text-primary">Other things worth knowing</summary>
+      {dates.map(item => <p key={item.id} className="text-sm">
+        <strong>{item.title}</strong> · {item.meaning} {item.impact} <SourceLink prefix="fact" item={item} onOpen={onOpen} />
+      </p>)}
+      {duties.length > 0 && <>
+        <h3 className="font-bold text-primary">{duties.every(d => d.title === "Utilities" || d.title === "Utility bills") ? "Utilities" : "Who handles what"}</h3>
+        {duties.map(item => <p key={item.id} className="text-sm">{item.meaning} <SourceLink prefix="duty" item={item} onOpen={onOpen} /></p>)}
+      </>}
+      {findings.length > 0 && <ul className="divide-y divide-border">
+        {findings.map(item => <Finding key={item.id} item={item} onOpen={onOpen} />)}
+      </ul>}
+      {missing.size > 0 && <>
+        <h3 className="mt-2 font-bold text-primary">Missing or unclear</h3>
+        <ul className="my-2 space-y-2 text-sm">
+          {[...missing].map(line => <li key={line}>{line}</li>)}
+        </ul>
+      </>}
+    </details>
+  );
 }

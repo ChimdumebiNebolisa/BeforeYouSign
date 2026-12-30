@@ -25,7 +25,7 @@ export function reviewWarnings(receipt: ReviewStatus, unavailable: boolean) {
   if (unavailable) warnings.push("Some citations could not be verified. Check the original wording.");
   if (receipt.stateCode === "TX" && (stateLawCoverage ? !stateLawCoverage.length || stateLawCoverage.some(item => item.status === "unavailable") :
     (receipt.stateGuidance ?? getStateGuidanceStatus(receipt.stateCode)) !== "supported")) {
-    warnings.push("Some state checks are unavailable. See the coverage details below.");
+    warnings.push("Some state checks are unavailable. See the full report for details.");
   }
   return warnings.filter((warning): warning is string => Boolean(warning));
 }

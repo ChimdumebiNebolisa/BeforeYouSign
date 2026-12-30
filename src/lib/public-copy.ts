@@ -1,5 +1,8 @@
 import type { DocumentExtraction } from "@/lib/analysis/pipeline/types";
 
+export const FLOOD_NOTICE_MISSING = "I couldn’t find a flood notice here. Ask for a copy. It may come separately, and some short stays are exempt (Texas Property Code § 92.0135).";
+export const OWNER_INFO_MISSING = "I couldn’t confirm the owner’s name and mailing address here. Ask where to find them. They may be posted or provided separately (Texas Property Code § 92.201).";
+
 /** Shared user-facing copy for disclaimers and privacy notices. */
 
 /** Landing intake/footer: processing only; the legal disclaimer is in the footer. */

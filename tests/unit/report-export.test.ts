@@ -48,6 +48,18 @@ const minimalReport: BeforeYouSignReport = {
 };
 
 describe("buildReportMarkdown", () => {
+  it("keeps verification counts in the download", () => {
+    const entry = { id: "rent", page: 1, name: "Rent", required: [], missing: [] };
+    const md = buildReportMarkdown({
+      report: minimalReport, texasRenterFindings: [], extractedPages: [{ page: 1, text: "Monthly rent is $1,450" }],
+      groundingSummary: { materialClaims: 2, groundedClaims: 2, droppedClaims: 0, coverage: [
+        { ...entry, status: "verified" }, { ...entry, id: "due", name: "Rent due", status: "built_in" },
+      ] },
+    });
+    expect(md).toContain("AI verified 1 passage");
+    expect(md).toContain("Built-in checks covered 1 more.");
+  });
+
   it("exports reviewed clauses with questions, exact sources and coverage gaps", () => {
     const ref = minimalReport.moneyAndFees[0]!.evidence![0]!;
     const clause = { title: "Monthly payment", priority: "high" as const, meaning: "Pay rent.",

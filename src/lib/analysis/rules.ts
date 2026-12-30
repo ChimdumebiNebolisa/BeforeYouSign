@@ -173,7 +173,7 @@ export function findFeeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
 
 export function findNoticeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
-    /\b(?:[a-z]+(?:-[a-z]+)?\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)['’]?\s+(?:prior\s+)?(?:written\s+)?notice\b[^.\n]{0,120}/gi,
+    /\b(?:increase rent with (?:not less than |at least )?)?(?:[a-z]+(?:-[a-z]+)?\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)['’]?\s+(?:prior\s+)?(?:written\s+)?notice\b[^.\n]{0,120}/gi,
     /\b(?:[a-z]+(?:-[a-z]+)?\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)['’]?\s+(?:advance|prior)\s+(?:written\s+)?notice\b[^.\n]{0,120}/gi,
     /\bwritten\s+notice\b[^.\n]{0,160}\b(?:at\s+least\s+)?(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?(?:days?|hours?)(?:\b|['’](?=\s|[.,;:]|$))/gi,
     /\b(?:notify|notifies|notified)\b[^.\n]{0,100}\b(?:in\s+writing|written)\b[^.\n]{0,100}\b(?:(?:at\s+least|no\s+fewer\s+than|no\s+less\s+than|not\s+less\s+than)\s+)?(?:[a-z]+\s*\(\s*)?\d{1,3}\s*\)?(?:[-\s\u2010-\u2015])*(?:(?:calendar|business)\s+)?days?\b[^.\n]{0,100}\b(?:before|prior\s+to)\b[^.\n]{0,80}/gi,
@@ -226,7 +226,7 @@ export function findNoticeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
 export function findRenewalSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\bautomatic\s+renewal\b[^.\n]{0,200}/gi,
-    /\bmonth-?to-?month\b[^.\n]{0,200}/gi,
+    /\b(?:(?:landlord )?notice to terminate )?month-?to-?month\b[^.\n]{0,200}/gi,
     /\b(?:landlord may change the rent for a )?(?:(?:automatically|auto-?)\s*)?renew(?:s|al|ed)?\b[^.\n]{0,200}\b(?:terms?|lease|agreement)\b(?: begins(?=\s*(?:[.]|$)))?/gi,
     /\b(?:extends?|extension)\b[^.\n]{0,160}\b(?:automatically|unless)\b/gi,
   ];
@@ -254,7 +254,7 @@ export function findRenewalSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
 export function findMaintenanceSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\btenant\b[^.\n]{0,120}\b(?:replace|change)\b[^.\n]{0,80}\b(?:air\s+filters?|(?:hvac|furnace)(?:\s+air)?\s+filters?)\b[^.\n]{0,120}/gi,
-    /\b(?:maintenance:\s*)?tenant\b[^.\n]{0,120}\b(?:maintain|maintenance|repairs?|clean|cleanliness)\b[^.\n]{0,120}/gi,
+    /\b(?:maintenance:\s*)?tenant\b[^.\n]{0,120}\b(?:maintain|maintenance|repairs?|clean|cleanliness)\b[^.\n]{0,200}/gi,
     /\btenant is responsible for all repairs,[^.]{1,200}\b(?:whatever|regardless of) the cause\b/gi,
     /\btenant\b[^.\n]{0,120}\bresponsible\s+for\b[^.\n]{0,120}\b(?:pest\s+control|extermination)\b[^.\n]{0,120}/gi,
     /\b(?:pest\s+control|extermination)\b[^.\n]{0,120}\b(?:is|are)\s+(?:the\s+)?(?:tenant|resident)['’]s\s+responsibilit(?:y|ies)\b[^.\n]{0,120}/gi,
