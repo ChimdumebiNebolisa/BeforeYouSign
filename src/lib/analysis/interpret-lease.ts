@@ -85,7 +85,7 @@ export async function interpretLease(input: {
   progress?: (stage: number) => void;
 }) {
   const { catalog, document, registry, progress } = input;
-  const deadline = AbortSignal.timeout(250_000);
+  const deadline = AbortSignal.timeout(70_000);
   const signal = input.signal ? AbortSignal.any([deadline, input.signal]) : deadline;
   const catalogIds = new Set(catalog.map((item) => item.id));
   const reviewed = new Set<number>();

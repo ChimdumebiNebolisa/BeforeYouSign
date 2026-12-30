@@ -72,7 +72,7 @@ function FactList({ heading, items, onOpen }: { heading: string; items: ReviewIt
         {items.map(item => {
           const fact = item.fact!;
           const petConflict = fact.condition?.startsWith("Another part says some pets");
-          const note = petConflict ? item.meaning : (item.priority >= 3 ? "" : fact.condition) ||
+          const note = petConflict ? item.meaning : (item.priority >= 3 || item.title === "Returned payment fee" ? "" : fact.condition) ||
             (item.category === "Deadlines" && item.priority < 3 ? item.impact : "");
           return (
             <div key={item.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2 py-1 sm:gap-x-4">
@@ -101,8 +101,8 @@ export function Overview({ model, onOpen, limited, brief, ask }: {
   const subtotal = moveInSubtotal(costs);
   const hasRent = costs.some(item => item.title === "Monthly rent");
   const intro = brief?.intro || (!model.priority.length && !limited && hasRent && !model.questions.length
-    ? "Nothing major stood out" : groups.length && !overview ? groups[0].items[0].law
-      ? "Some terms may conflict with the rules we checked." : "Here’s what could affect your money or your stay." : "");
+    ? "Nothing major stood out" : groups.length ? groups[0].items[0].law
+      ? "Some terms may conflict with Texas rules. Start with “" + groups[0].title + "” below." : "Here’s what could affect your money or your stay." : "");
   return (
     <>
       <section aria-labelledby="main-takeaway">
@@ -116,7 +116,7 @@ export function Overview({ model, onOpen, limited, brief, ask }: {
         {deadlines.some(i => /^Lease (start|end)$/.test(i.title)) && <p className="mt-1 text-sm text-muted-foreground">
           {deadlines.filter(i => /^Lease (start|end)$/.test(i.title)).map(i => i.title + " · " + i.fact?.value).join("  /  ")}
         </p>}
-        <FactList heading="" items={costs.filter(r => r.fact?.timing === "recurring")} onOpen={onOpen} />
+        <FactList heading="" items={costs.filter(r => r.fact?.timing === "recurring" && !(r.title === "Monthly rent discount" && overview?.meaning.includes(r.fact.value)))} onOpen={onOpen} />
         <FactList heading="One-time costs" items={costs.filter(r => r.fact?.timing === "one-time")} onOpen={onOpen} />
         <FactList heading="Other charges" items={costs.filter(r => !["recurring", "one-time"].includes(r.fact?.timing ?? ""))} onOpen={onOpen} />
         {subtotal && <p className="mt-3 font-bold">Due by move-in for {subtotal.due.map(i => i.title.toLowerCase()).join(" and ")} · {subtotal.amount}</p>}
@@ -138,7 +138,7 @@ export function Overview({ model, onOpen, limited, brief, ask }: {
               <p className="mt-1 leading-relaxed">{text}</p>
               <div className="flex flex-wrap items-start justify-between gap-x-4">
                 <Evidence item={item} items={items} onOpen={onOpen} />
-                {ask && <button type="button" className={action} onClick={() => ask(title)}>Ask about this</button>}
+                {ask && <button type="button" className={action} aria-label={"Ask about this: " + title} onClick={() => ask(title)}>Ask</button>}
               </div>
             </li>;
           })}
