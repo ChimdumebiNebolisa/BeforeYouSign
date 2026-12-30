@@ -90,6 +90,7 @@ describe("plain-language review of a multi-clause lease", () => {
     const repayment = result.priority.find(row => /pay back/i.test(row.meaning));
     expect(repayment?.refs.some(ref => ref.quote.includes("pays late even once"))).toBe(true);
     expect(repayment?.meaning).toContain("$75");
+    expect(repayment?.impact).toContain("$450");
     expect(result.findings.filter(row => row.title === "Rent due")).toHaveLength(0);
     expect(result.priority.find(row => row.title === "Monthly rent")?.meaning).toMatch(/1st.*5th/);
     expect(result.priority.length).toBeGreaterThanOrEqual(8);

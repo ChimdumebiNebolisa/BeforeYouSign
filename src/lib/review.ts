@@ -40,7 +40,8 @@ function union(a: EvidenceRef[], b: EvidenceRef[]) {
   return [...refs.values()];
 }
 
-function samePassage(a: EvidenceRef, b: EvidenceRef) {
+type Span = Pick<EvidenceRef, "page" | "startIndex" | "endIndex">;
+export function samePassage(a: Span, b: Span) {
   return a.page === b.page && (
     (a.startIndex! >= b.startIndex! && a.endIndex! <= b.endIndex!) ||
     (b.startIndex! >= a.startIndex! && b.endIndex! <= a.endIndex!)
@@ -73,6 +74,10 @@ function factImpact(label: string) {
 
 type ReviewInput = Pick<AnalysisSuccessResponse, "report" | "extractedPages" | "evidenceIndex" |
   "aiEvidence" | "stateLawFindings" | "stateLawCoverage" | "texasRenterFindings" | "stateCode">;
+
+export function landlordMessage(asks: string[]) {
+  return asks.length ? "Hi! " + asks.join(" ") + " Thanks!" : "";
+}
 
 export function buildReview(input: ReviewInput) {
   const report = input.report;
@@ -219,7 +224,14 @@ export function buildReview(input: ReviewInput) {
       if (discount) {
         row.refs = union(row.refs, discount.refs);
         row.impact = "";
-        row.meaning += " That’s " + discount.fact!.value + " for each month you got the discount.";
+        const value = discount.fact!.value;
+        const cents = Math.round(Number(value.replace(/[$,]/g, "")) * 100);
+        row.meaning += " That’s " + value + " for each month you got the discount.";
+        if (/^\$[\d,]+(?:\.\d\d)?$/.test(value) && Number.isSafeInteger(cents * 6) && cents > 0 &&
+          facts.filter(item => item.title === "Monthly rent discount").length === 1) {
+          const total = (cents * 6 / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+          row.impact = "After six months of discounts, for example, you’d owe $" + total + ".";
+        }
       }
       row.question = "Could you remove the rule that makes me repay past rent discounts?";
     }
@@ -261,10 +273,28 @@ export function buildReview(input: ReviewInput) {
     }
   }
   const interpretations: ReviewItem[] = [];
+  const builtIn = [...alerts, ...terms.filter(item => item.priority >= 3 && !item.unavailable)];
+  const edited = new Set<ReviewItem>();
   report?.review?.clauses.forEach((clause, i) => {
     const refs = verified(clause.evidence);
     // A surviving citation alone cannot classify a mixed claim or replace a verified fact.
     const complete = refs.length > 0 && refs.length === clause.evidence.length;
+    if (complete && clause.priority === "routine") return;
+    // Only the independent verifier can link a rewrite. A shared paragraph alone
+    // is never enough: it may also contain a different serious consequence.
+    const original = complete && clause.warningId && builtIn.find(item => item.id === clause.warningId &&
+      item.refs.some(ref => samePassage(ref, refs[0])));
+    if (original) {
+      if (original.fact || original.uncertain || original.id.startsWith("repayment-")) return;
+      if (!edited.has(original) && clause.meaning.length <= 280) {
+        original.meaning = clause.meaning;
+        original.impact = "";
+        original.origin = "AI interpretation and " + original.origin;
+        original.refs = union(original.refs, refs);
+        edited.add(original);
+      }
+      return;
+    }
     const matches = refs.map(ref => terms.filter(term => !term.unavailable &&
       term.refs.some(r => samePassage(ref, r))));
     const groups = new Set(matches.flatMap(items => items.map(item => item.category)));
@@ -284,7 +314,7 @@ export function buildReview(input: ReviewInput) {
     }
     if (exact && exact.priority >= 3) {
       if (clause.priority === "routine") return;
-    } else if (exact) folded.add(exact);
+    } else if (complete && exact) folded.add(exact);
     interpretations.push({
       id: "interpretation-" + i, category, title: clause.title, meaning: clause.meaning,
       impact: clause.impact, question: clause.question, origin: exact ? "AI interpretation and pattern scan" : "AI interpretation",
@@ -360,7 +390,10 @@ export function buildReview(input: ReviewInput) {
   if (conflict?.question && questions.has(conflict.question) && !asks.includes(conflict.question)) {
     asks[1] = conflict.question;
   }
-  const message = asks.length ? "Hi! " + asks.join(" ") + " Thanks!" : "";
+  const message = landlordMessage(asks);
+  const additions = ranked.filter(item => item.priority > 0 && item.question && questions.has(item.question) &&
+    !asks.includes(item.question) && !(both && ["lockouts", "personal_property"].includes(item.law?.topic ?? "")) &&
+    (item.priority >= 3 || item.uncertain));
   const costs = facts.filter(row => row.category === "Money" && !row.unavailable && !hiddenFacts.has(row));
   const deadlines = facts.filter(row => row.category === "Deadlines" && terms.includes(row) && !row.unavailable && !hiddenFacts.has(row));
   if (differentDates && conflict === rent) {
@@ -370,5 +403,9 @@ export function buildReview(input: ReviewInput) {
   const other = findings.filter(row => !priority.includes(row) && !row.unavailable &&
     (!row.fact || row.combined) && !responsibilities.includes(row) &&
     (row.refs.length > 0 || row.category === "Missing or unclear"));
-  return { findings, priority, costs, deadlines, other, responsibilities, questions: prompts, message, unavailable };
+  const overview = conflict?.priority === 5 ? conflict : undefined;
+  const summary = overview ? [overview.meaning, overview.impact].filter(Boolean).join(" ") :
+    rent && !rent.uncertain ? "Your rent is " + rent.fact!.value + " a month." : "";
+  return { findings, priority, costs, deadlines, other, responsibilities, questions: prompts, message,
+    overview, summary, asks, additions, unavailable };
 }

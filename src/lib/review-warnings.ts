@@ -21,8 +21,8 @@ export function reviewWarnings(receipt: ReviewStatus, unavailable: boolean) {
     warnings.push(reason + " The built-in checks still ran.");
   }
   if (unavailable) warnings.push("Some citations could not be verified. Check the original wording.");
-  if (stateLawCoverage ? !stateLawCoverage.length || stateLawCoverage.some(item => item.status === "unavailable") :
-    (receipt.stateGuidance ?? getStateGuidanceStatus(receipt.stateCode)) !== "supported") {
+  if (receipt.stateCode === "TX" && (stateLawCoverage ? !stateLawCoverage.length || stateLawCoverage.some(item => item.status === "unavailable") :
+    (receipt.stateGuidance ?? getStateGuidanceStatus(receipt.stateCode)) !== "supported")) {
     warnings.push("Some state checks are unavailable. See the coverage details below.");
   }
   return warnings.filter((warning): warning is string => Boolean(warning));

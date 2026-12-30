@@ -1,6 +1,6 @@
 "use client";
 
-import { LANDING_HEADLINE, LANDING_SUBHEADLINE } from "@/lib/public-copy";
+import { LANDING_HEADLINE } from "@/lib/public-copy";
 
 type LandingHeroProps = {
   onReviewLease: () => void;
@@ -11,12 +11,8 @@ export function LandingHero({ onReviewLease, onRunSample }: LandingHeroProps) {
   return (
     <div className="bys-hero-content">
       <h1 className="bys-hero-headline">
-        {LANDING_HEADLINE.replace(/before you sign\.$/, "")}
-        <span className="text-primary">before you sign.</span>
+        {LANDING_HEADLINE}
       </h1>
-      <p className="bys-hero-description">
-        {LANDING_SUBHEADLINE}
-      </p>
       <div className="bys-hero-actions">
         <button
           type="button"
@@ -30,17 +26,9 @@ export function LandingHero({ onReviewLease, onRunSample }: LandingHeroProps) {
           onClick={onRunSample}
           className="h-11 rounded-lg border border-control-border bg-card px-8 text-sm font-semibold text-primary transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          Run sample lease
+          Try a sample
         </button>}
       </div>
-      <p className="bys-hero-disclaimer">
-        <span className="inline-flex items-start gap-2">
-          <span className="mt-0.5 shrink-0 text-primary" aria-hidden>
-            ⓘ
-          </span>
-          <span>Choose the state where you’ll rent. We check some state rules.</span>
-        </span>
-      </p>
     </div>
   );
 }

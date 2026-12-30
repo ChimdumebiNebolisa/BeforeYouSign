@@ -17,7 +17,7 @@ try {
   await page.getByRole("tab", { name: "Paste Text" }).click();
   await page.getByLabel("Paste your lease").fill(LEASE);
   await page.getByRole("button", { name: "Use pasted text" }).click();
-  await page.getByLabel("Rental property state").selectOption("TX");
+  await page.getByRole("checkbox", { name: "This rental property is in Texas" }).check();
   await page.getByRole("button", { name: "Review my lease" }).click();
   const warning = page.locator("[data-finding]").filter({ hasText: "Security deposits" }).first();
   await expect(warning).toBeVisible({ timeout: 30000 });
@@ -40,8 +40,13 @@ try {
     await page.getByRole("button", { name: "Back to finding" }).click();
     await expect(trigger).toBeFocused();
   }
-  await page.getByRole("button", { name: "Export" }).click();
-  await expect(page.getByRole("menuitem", { name: "Download question checklist" })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download full report" }).click(),
+  ]);
+  const report = fs.readFileSync(await download.path(), "utf8");
+  expect(report).toContain("92.103");
+  expect(report).toContain(excerpt);
   expect(await page.locator("body").innerText()).not.toMatch(/risk score|red flag|\billegal\b|legal compliance|AI lawyer|hidden traps|High Risk|Texas law requires|enforceable/i);
 } finally {
   await browser.close();

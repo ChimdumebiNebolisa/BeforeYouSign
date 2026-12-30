@@ -14,4 +14,9 @@ describe("interpretation contract", () => {
     expect(parseCandidates({ evidenceIds: ["ev-1"] })).toBeNull();
     expect(parseVerification({ accepted: [1.2], nonTerms: [] })).toBeNull();
   });
+  it("accepts a plain explanation without an impact field and validates warning matches", () => {
+    const draft = { refs: [1], title: "Deposit", priority: "high", meaning: "You could lose the deposit.", question: "" };
+    expect(parseCandidates({ clauses: [draft] })).toEqual([{ ...draft, impact: "" }]);
+    expect(parseVerification({ accepted: [1], nonTerms: [], sameIssue: [{ draft: 1, warning: -1 }] })).toBeNull();
+  });
 });

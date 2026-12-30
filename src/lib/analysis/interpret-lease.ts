@@ -1,6 +1,6 @@
 import { selectModelEvidence } from "@/lib/analysis/ground-model-claims";
 import { parseCandidates, parseVerification, type Candidate } from "@/lib/analysis/model-candidate-schema";
-import { materialTerms, type EvidenceCatalogItem, type ReviewTask } from "@/lib/analysis/model-prompt";
+import { materialTerms, type EvidenceCatalogItem, type ExistingWarning, type ReviewTask } from "@/lib/analysis/model-prompt";
 import { requestLeaseEvidence } from "@/lib/analysis/openai-report";
 import type { AiReviewStatus, NormalizedDocument, ReviewGap } from "@/lib/analysis/pipeline/types";
 import type { ClauseInterpretation, ClauseReview } from "@/lib/analysis/schema";
@@ -11,7 +11,7 @@ function batches(catalog: EvidenceCatalogItem[]) {
   let group: number[] = [];
   let chars = 0;
   for (const [i, item] of catalog.entries()) {
-    if (group.length && (group.length >= 26 || chars + item.text.length > 11_000)) {
+    if (group.length && (group.length >= 12 || chars + item.text.length > 11_000)) {
       groups.push(group);
       group = [];
       chars = 0;
@@ -78,6 +78,7 @@ export async function interpretLease(input: {
   document: NormalizedDocument;
   registry: EvidenceRegistry;
   catalog: EvidenceCatalogItem[];
+  warnings?: ExistingWarning[];
   apiKey: string;
   reserve: (amount: number) => Promise<boolean>;
   signal?: AbortSignal;
@@ -91,7 +92,7 @@ export async function interpretLease(input: {
   const nonTerms = new Set<number>();
   // A detached list label has no operative wording. Keep the original citation IDs stable.
   catalog.forEach(({ text }, i) => {
-    if (/^[a-z]\.$/.test(text.trim())) {
+    if (/^(?:[a-z]\.|\d+\s*\/\s*\d+)$/i.test(text.trim())) {
       nonTerms.add(i + 1);
       reviewed.add(i + 1);
     }
@@ -105,10 +106,12 @@ export async function interpretLease(input: {
   let reserved = 0;
   const atCapacity = () => failure === "capacity";
 
+  const related = (targets: number[]) => input.warnings?.filter(w => w.refs.some(n => targets.includes(n)));
   async function ask(task: ReviewTask) {
     if (signal.aborted || atCapacity()) return null;
+    const warnings = related(task.targets);
     const result = await requestLeaseEvidence({
-      evidenceCatalog: catalog, task, apiKey: input.apiKey, signal,
+      evidenceCatalog: catalog, task: { ...task, warnings }, apiKey: input.apiKey, signal,
       reserve: async (amount) => {
         // Bound the total work of a single unauthenticated request.
         if (reserved + amount > 500_000) return false;
@@ -187,7 +190,10 @@ export async function interpretLease(input: {
       if (!clauses.some(c => c.meaning === draft.meaning && c.evidence[0]?.evidenceId === evidence[0]?.evidenceId)) {
         const routine = evidence.every(ref => /\b(?:quiet hours|smoking|vaping)\b/i.test(ref.quote) &&
           !/\$|penalty|fine\b|evict|terminat|breach|default|charge/i.test(ref.quote));
-        const clause = { ...interpretation, evidence };
+        const match = verdict.sameIssue.find(m => m.draft === index);
+        const warning = match && related(task.targets)?.[match.warning - 1];
+        const clause: ClauseInterpretation = { ...interpretation, evidence };
+        if (warning && warning.refs.includes(refs[0])) clause.warningId = warning.id;
         if (routine) {
           clause.priority = "routine";
           clause.question = "";
@@ -200,7 +206,9 @@ export async function interpretLease(input: {
   const tasks: Check[] = [];
   progress?.(1);
   await parallel(batches(catalog), async (targets) => {
-    const task = await draft(targets);
+    const pending = targets.filter(n => !nonTerms.has(n));
+    if (!pending.length) return;
+    const task = await draft(pending);
     if (task) tasks.push(task);
   });
   progress?.(2);

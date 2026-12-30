@@ -28,6 +28,17 @@ const term = { refs: [1], priority: "high", title: "Monthly rent", meaning: "Ren
   impact: "Set aside the monthly amount.", question: "How do I pay?" };
 
 describe("AI interpretation and evidence", () => {
+  it("uses the verifier’s match to connect a plain explanation to the original warning", async () => {
+    const result = await run(["All rent for the remainder of the term becomes immediately due."], ({ drafts, warnings }) => {
+      expect(warnings).toHaveLength(1);
+      return drafts ? { accepted: [1], nonTerms: [], sameIssue: [{ draft: 1, warning: 1 }] } : { clauses: [{
+        title: "Rent due now", priority: "high", meaning: "You could owe the rest of your rent at once.", question: "", refs: [1],
+      }] };
+    });
+    expect(result.mode).toBe("ai_interpreted");
+    expect(parseBeforeYouSignReportJson(result.report)?.review?.clauses[0].warningId).toBe("term-0");
+  });
+
   it("keeps quiet hours routine and folds duplicate conflict explanations across pages", async () => {
     const result = await run(["Rent is $900.", "Base rent is $950.", "Quiet hours begin at midnight."],
       ({ drafts }) => drafts ? { accepted: [1, 2, 3], nonTerms: [] } : { clauses: [

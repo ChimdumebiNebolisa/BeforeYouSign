@@ -51,19 +51,16 @@ async function run() {
   note("Landing loads", page.url().startsWith(BASE));
   const landingBody = await page.locator("body").innerText();
   note("Upload action is visible", await page.getByRole("button", { name: /Choose PDF/ }).isVisible());
-  note("State selector and scanned PDF guidance", /Rental property state/i.test(landingBody) && /scanned/i.test(landingBody));
+  note("Simple upload and scanned PDF guidance", !/Rental property state/i.test(landingBody) && /scanned/i.test(landingBody));
   checkBanned(landingBody, "landing");
-  await page.getByRole("button", { name: "Run sample lease" }).click();
+  await page.getByRole("button", { name: "Try a sample" }).click();
   await page.locator("#review-analysis").waitFor();
   const reportBody = await page.locator("body").innerText();
   note("Report explains the repayment trigger", /pay back all/i.test(reportBody));
   note("Costs, dates and message are present", await page.locator("#costs, #dates, #message").count() === 3);
   await page.getByText("State sources and coverage").click();
   note("Texas renter check in report", await page.getByRole("heading", { name: "Texas renter check" }).isVisible());
-  await page.getByRole("button", { name: "Export" }).click();
-  const checklist = page.getByRole("menuitem", { name: "Download question checklist" });
-  await checklist.waitFor({ state: "visible" });
-  note("Checklist download in Export", await checklist.isVisible());
+  note("Single report download", await page.getByRole("button", { name: "Download full report" }).isVisible());
   checkBanned(reportBody, "report");
 
   await browser.close();

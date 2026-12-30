@@ -45,7 +45,7 @@ try {
     await expect(page.getByRole("button", { name: "BeforeYouSign" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "FAQ" })).toBeVisible();
     await capture("landing-" + name);
-    await page.getByRole("button", { name: "Run sample lease" }).click();
+    await page.getByRole("button", { name: "Try a sample" }).click();
     await expect(page.getByRole("heading", { name: "Your lease review" })).toBeFocused();
     await expect(page.getByRole("tablist")).toHaveCount(0);
     await expect(page.locator("#costs")).toContainText("$1,250");
@@ -65,12 +65,12 @@ try {
   await page.getByRole("tab", { name: "Paste Text" }).click();
   await page.getByLabel("Paste your lease").fill("Rent is $900 per month.");
   await page.getByRole("button", { name: "Use pasted text" }).click();
-  await expect(page.getByRole("button", { name: "Review my lease" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Review my lease" })).toBeEnabled();
   await capture("paste-intake");
   await page.getByRole("button", { name: "Edit lease text" }).click();
   await page.getByRole("tab", { name: "Upload PDF" }).click();
   await page.locator('input[type="file"]').setInputFiles(path.join(process.cwd(), "public", "samples", "lease-standard.pdf"));
-  await expect(page.getByLabel("Rental property state")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "This rental property is in Texas" })).toBeVisible();
   await capture("pdf-intake");
 } finally {
   await browser.close();

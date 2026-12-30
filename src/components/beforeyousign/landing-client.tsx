@@ -9,7 +9,7 @@ import { LandingHero } from "./landing-hero";
 import { LandingFooter } from "./landing-footer";
 import { LandingFaq } from "./landing-faq";
 import { LandingHowItWorks } from "./landing-how-it-works";
-import { LandingIntakeCard, RentalStateSelect, type IntakeTab } from "./landing-intake-card";
+import { LandingIntakeCard, type IntakeTab } from "./landing-intake-card";
 import { LandingPreviewSection } from "./landing-preview-section";
 import { parseBeforeYouSignReportJson } from "@/lib/analysis/schema";
 import type { AnalysisSuccessResponse } from "@/lib/analysis/pipeline/types";
@@ -26,6 +26,7 @@ async function fetchAnalysis(
   init: RequestInit,
   externalSignal: AbortSignal,
   useAi: boolean,
+  onProgress: (stage: number) => void,
 ): Promise<Response> {
   const controller = new AbortController();
   let timedOut = false;
@@ -49,6 +50,7 @@ async function fetchAnalysis(
       buffer = lines.pop()!;
       for (const line of lines) {
         const message = JSON.parse(line);
+        if (typeof message.stage === "number" && !controller.signal.aborted) onProgress(message.stage);
         if (message.response) return Response.json(message.response, { status: message.response.ok ? 200 : 500 });
       }
     }
@@ -70,7 +72,7 @@ async function suggestState(file: File) {
   const reader = new PDFParse({ data: await file.arrayBuffer() });
   try {
     const first = await reader.getText({ first: 1 });
-    return propertyState(first.text)?.code;
+    return { code: propertyState(first.text)?.code, pages: first.total };
   } finally {
     await reader.destroy();
   }
@@ -86,19 +88,20 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
   const [error, setError] = useState("");
   const [stateCode, setStateCode] = useState<StateCode | null>(null);
   const [suggestion, setSuggestion] = useState<StateCode | null>(null);
-  const [allowAi, setAllowAi] = useState(false);
+  const [pageCount, setPageCount] = useState<number>();
+  const [progress, setProgress] = useState(0);
   const request = useRef<AbortController | null>(null);
   const formTitle = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (intake?.kind !== "upload") return;
     let stale = false;
-    void suggestState(intake.file).then(code => {
-      if (!stale && code) {
-        setSuggestion(code);
-        setStateCode(current => current ?? code);
-      }
-    }).catch(() => { /* The state can also be selected manually. */ });
+    void suggestState(intake.file).then(({ code, pages }) => {
+      if (stale) return;
+      setPageCount(pages);
+      setSuggestion(code ?? null);
+      if (code === "TX") setStateCode(current => current ?? "TX");
+    }).catch(() => { /* Server extraction handles unreadable files. */ });
     return () => { stale = true; };
   }, [intake]);
 
@@ -107,7 +110,6 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
       request.current?.abort();
       setSubmitting(false);
       setError("");
-      setAllowAi(false);
       setEditing(true);
       setIntakeTab(intake?.kind === "paste" ? "paste" : "upload");
       window.scrollTo(0, 0);
@@ -127,35 +129,38 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
     const code = next.kind === "paste" ? propertyState(next.text)?.code : null;
     setIntake(next);
     setSuggestion(code ?? null);
-    setStateCode(stateCode ?? code ?? null);
-    setAllowAi(false);
+    setStateCode(code === "TX" ? "TX" : null);
+    setPageCount(undefined);
+
     setEditing(false);
     setError("");
     window.scrollTo(0, 0);
   }
 
-  const mismatch = suggestion && stateCode && suggestion !== stateCode;
+  const mismatch = stateCode === "TX" && suggestion && suggestion !== "TX";
   async function review() {
-    if (!intake || !stateCode || mismatch || isSubmitting) return;
+    if (!intake || mismatch || isSubmitting) return;
+    const scope = stateCode === "TX" ? "TX" : "US";
+    setProgress(0);
     const controller = new AbortController();
     request.current = controller;
     setSubmitting(true);
     setError("");
-    const useAi = aiAvailable && allowAi;
+    const useAi = aiAvailable;
     try {
       let res: Response;
       if (intake.kind === "upload") {
         const form = new FormData();
         form.append("file", intake.file, intake.file.name);
-        form.append("stateCode", stateCode);
+        form.append("stateCode", scope);
         if (useAi) form.append("allowAi", "true");
-        res = await fetchAnalysis("/api/analyze", { method: "POST", body: form }, controller.signal, useAi);
+        res = await fetchAnalysis("/api/analyze", { method: "POST", body: form }, controller.signal, useAi, setProgress);
       } else {
         res = await fetchAnalysis("/api/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ leaseText: intake.text, fileName: "pasted-lease.txt", stateCode, ...(useAi && { allowAi: true }) }),
-        }, controller.signal, useAi);
+          body: JSON.stringify({ leaseText: intake.text, fileName: "pasted-lease.txt", stateCode: scope, ...(useAi && { allowAi: true }) }),
+        }, controller.signal, useAi, setProgress);
       }
       if (res.status === 429) throw new Error("Too many reviews at once. Wait a few minutes and try again.");
       const data = await res.json().catch(() => null);
@@ -166,7 +171,7 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
       }
       const report = data.report && parseBeforeYouSignReportJson(data.report);
       if (!report) throw new Error("We couldn’t prepare a review. Try again or paste the lease text.");
-      setReceipt({ ...data, stateCode, report });
+      setReceipt({ ...data, stateCode: scope, report });
       setReplacing(false);
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Please try again.");
@@ -177,7 +182,7 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
 
   if (isSubmitting) return (
     <LandingShell>
-      <AnalysisInProgressView onCancel={() => {
+      <AnalysisInProgressView stage={progress} onCancel={() => {
         request.current?.abort();
         setSubmitting(false);
         setError("Review canceled. Your lease is still here.");
@@ -202,7 +207,6 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
         setIntake(null);
         setIntakeTab("upload");
         setError("");
-        setAllowAi(false);
         window.scrollTo(0, 0);
       }}
     />
@@ -217,26 +221,28 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
       {back}
       <section className="rounded-3xl border border-border bg-card p-5 sm:p-8">
         <h1 className="font-heading text-2xl font-extrabold tracking-tight text-primary focus:outline-none sm:text-3xl"
-          ref={formTitle} tabIndex={-1}>Where’s the rental?</h1>
+          ref={formTitle} tabIndex={-1}>Review your lease</h1>
         <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
           <FileText size={17} className="shrink-0" aria-hidden />
           <span className="truncate">{intake.kind === "upload" ? intake.file.name : "Pasted lease"}</span>
+          {pageCount && <span className="shrink-0">· {pageCount} {pageCount === 1 ? "page" : "pages"}</span>}
         </p>
-        <div className="mt-6">
-          <RentalStateSelect id="confirm-lease-state" stateCode={stateCode} onStateChange={code => { setStateCode(code); setError(""); }} />
-          {mismatch ? <p role="alert" className="mt-2 text-sm text-destructive">The rental address says {getStateName(suggestion)}. Check the state before continuing.</p>
-            : <p role="status" className="mt-2 text-sm text-muted-foreground">{suggestion ? "We found this state in the rental address. " : ""}We use it to check state rules.</p>}
-        </div>
-        {aiAvailable && <div className="mt-5 rounded-xl bg-secondary p-4">
-          <label className="flex min-h-10 cursor-pointer items-center gap-3 font-semibold">
-            <input type="checkbox" className="size-5 accent-primary" checked={allowAi} onChange={event => setAllowAi(event.target.checked)}
-              aria-describedby="ai-processing" /> Include AI review (optional)
-          </label>
-          <p id="ai-processing" className="mt-1 text-sm leading-relaxed text-muted-foreground">AI can help with unusual wording. {AI_PROCESSING_NOTICE}</p>
-        </div>}
+        <label className="mt-5 flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
+          <input type="checkbox" className="size-5 accent-primary" checked={stateCode === "TX"}
+            onChange={event => { setStateCode(event.target.checked ? "TX" : "US"); setError(""); }}
+            aria-describedby="texas-note" />
+          This rental property is in Texas
+        </label>
+        <p id="texas-note" className="ml-8 text-sm text-muted-foreground">
+          {stateCode === "TX" ? "We’ll also check selected Texas rental laws." : "We’ll explain your lease without checking state laws."}
+        </p>
+        {mismatch && <p role="alert" className="mt-2 text-sm text-destructive">The rental address says {getStateName(suggestion)}. Uncheck Texas or change the file.</p>}
+        <p className="mt-5 rounded-xl bg-secondary p-4 text-sm leading-relaxed text-muted-foreground">
+          {aiAvailable ? AI_PROCESSING_NOTICE : "AI is unavailable. We’ll use built-in checks to review your lease."}
+        </p>
         {error && <p role="alert" className="mt-4 rounded-xl bg-warning-surface p-3 text-sm text-warning">{error}</p>}
         <button className="mt-6 min-h-12 w-full rounded-xl bg-primary px-4 font-bold text-white disabled:bg-muted disabled:text-muted-foreground"
-          disabled={!stateCode || !!mismatch} onClick={review}>{error ? "Try again" : "Review my lease"}</button>
+          disabled={!!mismatch} onClick={review}>Review my lease</button>
         <button className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-link" onClick={() => {
           setIntakeTab(intake.kind === "paste" || !!error ? "paste" : "upload");
           requestAnimationFrame(() => document.getElementById(intake.kind === "paste" || error ? "lease-text" : "lease-intake-tab-upload")?.focus());
@@ -277,8 +283,6 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
               initialText={intake?.kind === "paste" ? intake.text : ""}
               activeTab={intakeTab}
               onTabChange={setIntakeTab}
-              stateCode={stateCode}
-              onStateChange={code => { setStateCode(code); setSuggestion(null); }}
             />
           </div>
         </div>

@@ -137,7 +137,7 @@ async function enterPastedLease(page: Page, sourceText = SOURCE_TEXT) {
   await page.getByRole("tab", { name: "Paste Text" }).click();
   await page.getByLabel("Paste your lease").fill(sourceText);
   await page.getByRole("button", { name: "Use pasted text" }).click();
-  await page.getByLabel("Rental property state").selectOption("TX");
+  await page.getByRole("checkbox", { name: "This rental property is in Texas" }).check();
 }
 
 async function openCompletedReview(page: Page, sourceText = SOURCE_TEXT) {
@@ -205,14 +205,11 @@ test.describe("audit remediation", () => {
     await showFindings(page);
     await expect(page.getByText("Maintenance reporting duty")).toBeVisible();
     await expect(page.getByText("Ask how guest limits are applied")).toHaveCount(0);
-    await page.getByRole("button", { name: "Export" }).click();
-    await expect(page.getByRole("menuitem")).toHaveCount(1);
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Export" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Download full report" })).toBeVisible();
     expect(requests).toBe(1);
   });
 
-  test("copies only the draft or the selected question, and keeps checklist progress", async ({ page }) => {
+  test("copies the short draft without a second list of questions", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async (text: string) => { document.body.dataset.copied = text; } },
     }));
@@ -220,13 +217,7 @@ test.describe("audit remediation", () => {
     await openCompletedReview(page);
     await page.getByRole("button", { name: "Copy message" }).click();
     await expect(page.locator("body")).toHaveAttribute("data-copied", "Hi! Which address should I use? Thanks!");
-    await page.getByText(/Individual questions/).click();
-    await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Copy question 1" }).click();
-    await expect(page.locator("body")).toHaveAttribute("data-copied", "Which address should I use?");
-    await page.getByRole("button", { name: "Export" }).click();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("checkbox")).toBeChecked();
+    await expect(page.getByText(/Individual questions/)).toHaveCount(0);
   });
 
   test("selects the landlord message for manual copying when clipboard access fails", async ({ page }) => {
@@ -368,7 +359,7 @@ test.describe("audit remediation", () => {
     await page.getByRole("button", { name: "Cancel review" }).click();
     release();
     await expect(page.getByText(/Review canceled/)).toBeVisible();
-    await expect(page.getByLabel("Rental property state")).toHaveValue("TX");
+    await expect(page.getByRole("checkbox", { name: "This rental property is in Texas" })).toBeChecked();
     await page.getByRole("button", { name: "Edit lease text" }).click();
     await expect(page.getByLabel("Paste your lease")).toHaveValue(SOURCE_TEXT);
   });
@@ -391,13 +382,13 @@ test.describe("audit remediation", () => {
 
     await enterPastedLease(page);
     await page.getByRole("button", { name: "Review my lease" }).click();
-    const errorHeading = page.getByRole("heading", { name: "Where’s the rental?" });
+    const errorHeading = page.getByRole("heading", { name: "Review your lease" });
     await expect(errorHeading).toBeFocused();
     await expect(page.getByText("No extractable text was found in this PDF.")).toBeVisible();
-    await expect(page.getByLabel("Rental property state")).toHaveValue("TX");
+    await expect(page.getByRole("checkbox", { name: "This rental property is in Texas" })).toBeChecked();
     await expectNoA11yViolations(page);
 
-    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("button", { name: "Review my lease" }).click();
     await expect(page.getByRole("heading", { name: "Your lease review" })).toBeFocused({ timeout: RESULT_READY_TIMEOUT_MS });
   });
 
@@ -416,9 +407,9 @@ test.describe("audit remediation", () => {
     await enterPastedLease(page);
     await page.getByRole("button", { name: "Review my lease" }).click();
     await expect(page.getByRole("button", { name: "Cancel review" })).toBeVisible();
-    await page.clock.fastForward(56_000);
+    await page.clock.fastForward(286_000);
 
-    await expect(page.getByRole("heading", { name: "Where’s the rental?" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Review your lease" })).toBeFocused();
     await expect(page.getByText(/Analysis took too long to finish/i)).toBeVisible();
     releaseResponse();
   });
@@ -432,14 +423,13 @@ test.describe("audit remediation", () => {
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: "Review my lease" }).click();
     await expect(page.locator("#review-analysis")).toBeVisible();
-    await page.getByText(/Individual questions/).click();
     await page.getByText("State sources and coverage").click();
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: /View in lease: Monthly rent/ }).first().click();
     await expectPassage(page, RENT_QUOTE);
     await expectNoA11yViolations(page);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Export" }).click();
+    await expect(page.getByRole("button", { name: "Download full report" })).toBeVisible();
     await expectNoA11yViolations(page);
   });
 });

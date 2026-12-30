@@ -15,6 +15,7 @@ import { reviewWarnings } from "@/lib/review-warnings";
 export type ReviewExportInput = {
   report: BeforeYouSignReport;
   questions?: ReviewQuestion[];
+  draft?: string;
   extraction?: DocumentExtraction;
   texasRenterFindings: TexasRenterFinding[];
 } & Partial<Pick<AnalysisSuccessResponse, "aiEvidence" | "extractedPages" | "evidenceIndex" |
@@ -41,7 +42,7 @@ export function sanitizeExportFilename(fileName: string): string {
   return base.length > 0 ? `${base}-report.md` : "beforeyousign-report.md";
 }
 
-function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: EvidenceRef[]) => string[]) {
+function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: EvidenceRef[]) => string[], draft = model.message) {
   const lines: string[] = [];
   function section(label: string, items: typeof model.findings) {
     if (!items.length) return;
@@ -54,14 +55,16 @@ function reviewSections(model: ReturnType<typeof buildReview>, sources: (refs: E
       lines.push("- **" + escapeMd(item.title) + "**" + (item.law ? " · May conflict with law" : ""),
         "  - " + escapeMd([item.meaning, item.impact].filter(Boolean).join(" ")), ...(item.refs.length ? sources(item.refs) : []));
       if (item.law) {
+        if (item.law.summary !== item.meaning) lines.push("  - " + escapeMd(item.law.summary));
         for (const source of item.law.sources) lines.push("  - " + escapeMd(source.citation) + " " + source.url);
         lines.push("  - Sources checked " + item.law.verifiedOn);
       }
     }
     lines.push("");
   }
-  section("Serious concerns", model.priority);
-  if (model.message) lines.push("## Message for your landlord", "", escapeMd(model.message), "");
+  if (model.summary) lines.push(escapeMd(model.summary), ...(model.overview ? sources(model.overview.refs) : []), "");
+  section("What to watch for", model.priority.filter(row => row !== model.overview));
+  if (draft) lines.push("## Message for your landlord", "", escapeMd(draft), "");
   section("Your responsibilities", model.responsibilities);
   section("Other lease details", model.other);
   return lines;
@@ -139,7 +142,9 @@ export function markdownReview(input: ReviewExportInput, reviewed?: ReadonlySet<
   }
 
   const stateLines: string[] = [];
-  if (stateLawCoverage) {
+  if (stateCode === "US") {
+    stateLines.push("We didn’t check state laws.");
+  } else if (stateLawCoverage) {
     stateLines.push(...stateLawMarkdown(getStateName(stateCode), stateLawFindings.filter(finding =>
       finding.state === stateCode && (!model || finding.outcome !== "potential_mismatch" || !stateVerified(finding))), stateLawCoverage, stateVerified));
   } else if (stateCode === "TX" && stateGuidance === "supported") {
@@ -182,7 +187,7 @@ export function buildReportMarkdown(input: ReviewExportInput): string {
   lines.push(...warnings);
 
   if (model) {
-    lines.push(...reviewSections(model, sources), ...factLines, ...questionLines, ...stateLines);
+    lines.push(...reviewSections(model, sources, input.draft), ...factLines, ...questionLines, ...stateLines);
     return lines.join("\n");
   }
   if (report.review) {
@@ -190,7 +195,8 @@ export function buildReportMarkdown(input: ReviewExportInput): string {
     lines.push("## Clause walkthrough", "", review.reviewed + " of " + review.total + " text passages reviewed.", "");
     review.clauses.forEach((clause, i) => {
       lines.push("### " + (i + 1) + ". " + escapeMd(clause.title) + " (" + clause.priority + ")", "",
-        escapeMd(clause.meaning), "", "**Why it matters**", "", escapeMd(clause.impact), "");
+        escapeMd(clause.meaning), "");
+      if (clause.impact) lines.push(escapeMd(clause.impact), "");
       if (clause.question) lines.push("**What to ask**", "", escapeMd(clause.question), "");
       const valid = clause.evidence.filter(verified);
       if (valid.length !== clause.evidence.length) lines.push("Source unavailable for part or all of this finding. Check the original wording.", "");
