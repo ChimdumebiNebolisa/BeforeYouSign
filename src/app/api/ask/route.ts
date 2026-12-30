@@ -126,6 +126,7 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
     result.refs.some(n => !Number.isInteger(n) || !passages[n - 1]) ||
     result.laws.some(n => !Number.isInteger(n) || !laws[n - 1])) return unavailable();
   const refs = [...new Set(result.refs)].map(n => hydrateEvidence(registry, passages[n - 1].chunk.id));
+  if (refs.some(r => !r)) return unavailable();
   const selected = new Set(result.laws);
   if (/\block(?:s|ed|ing)?\b/i.test(question) && /\b(?:out|entry|locks)\b/i.test(question)) {
     laws.forEach((law, i) => { if (law.topic === "lockouts") selected.add(i + 1); });
@@ -145,9 +146,9 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
     const nights = Number(stay) || "zero one two three four five six seven eight nine ten".split(" ").indexOf(stay);
     const limit = Number(guest.fact?.condition?.match(/more than (\d+) nights/i)?.[1]);
     const cents = Math.round(100 * Number(guest.fact?.value.split(" ")[0].replace(/[$,]/g, "")));
-    const cited = refs.some(r => guest.refs.some(g => r.page === g.page && r.quote.includes(g.quote)));
+    const cited = refs.some(r => guest.refs.some(g => r?.page === g.page && r?.quote.includes(g.quote)));
     if (cited && nights > limit && nights <= 31 && Number.isSafeInteger(cents * nights) && cents > 0 &&
-        !/\b(?:(?:additional|excess|every|all|each extra) nights?|starting (?:on|with)|beginning (?:on|with)|nights? (?:after|beyond|over|in excess)|entire stay|retroactively)\b/i.test(refs.map(r => r.quote).join(" "))) {
+        !/\b(?:(?:additional|excess|every|all|each extra) nights?|starting (?:on|with)|beginning (?:on|with)|nights? (?:after|beyond|over|in excess)|entire stay|retroactively)\b/i.test(refs.map(r => r?.quote).join(" "))) {
       const total = (days: number) => "$" + (days * cents / 100).toLocaleString("en-US");
       const extra = nights - limit;
       const answer = nights + " nights in one month would exceed the " + limit + "-night limit. " +
