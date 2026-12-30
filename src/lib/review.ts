@@ -272,7 +272,8 @@ export function buildReview(input: ReviewInput) {
     pet.question = "Will I pay a pet fee or monthly pet rent, or are both free?";
     pet.meaning = "One section charges " + pets.map(row => row.fact!.value + (row.title === "Pet rent" ? " a month" : " in fees")).join(" plus ") +
       ". Another allows some pets for free.";
-    pet.price = pets.map(row => row.fact!.value + (row.title === "Pet rent" ? "/month" : "")).join(" + ") + " or free for some pets";
+    const limit = pets.flatMap(p => p.refs).map(r => r.quote.match(/up to (?:\d+|one|two|three) dogs or cats/i)?.[0]).find(Boolean);
+    pet.price = pets.map(row => row.fact!.value + (row.title === "Pet rent" ? "/month" : "")).join(" + ") + " or free for " + (limit ?? "some pets");
     pet.impact = "";
     pet.priority = 2;
     pet.uncertain = true;
@@ -324,10 +325,20 @@ export function buildReview(input: ReviewInput) {
     const amounts = content.match(/\$[\d,]+(?:\.\d+)?/g) ?? [];
     const extraCost = amounts.some(a => ![...anchored, ...facts].some(item =>
       item.refs.some(r => refs.some(ref => samePassage(r, ref))) &&
-      [item.meaning, item.fact?.value].join(" ").replace(/\.00\b/g, "").includes(a.replace(/\.00\b/g, ""))));
-    const repeat = !extraCost && !/evict|penalt|(?:pay|owe) double|court order|liquidated damages/i.test(content) && anchored.some(item => {
+      [item.meaning, item.fact?.value].join(" ").match(/\$[\d,]+(?:\.\d+)?/g)?.some(value =>
+        Number(value.replace(/[$,]/g, "")) === Number(a.replace(/[$,]/g, "")))));
+    const conflictSource = (r: EvidenceRef) => required.some(item => item.title === "Disputed terms" && item.refs.some(a => samePassage(a, r)));
+    const petConflict = pets.length && /pets?|dogs?|cats?|animals?/i.test(content) &&
+      refs.some(r => pets[0].refs.some(a => samePassage(a, r))) &&
+      refs.every(r => conflictSource(r) || pets[0].refs.some(a => samePassage(a, r)));
+    const repeat = !extraCost && !/evict(?!ion (?:judg|appeal))|penalt|(?:pay|owe) double|court order|liquidated damages/i.test(content) && (petConflict || anchored.some(item => {
       switch (item.title) {
         case "Automatic renewal": return /renew/i.test(content);
+        case "Challenging an eviction": return /jury|appeal/i.test(content);
+        case "Your landlord’s legal bills": return /legal (?:costs|bills|fees)|attorney|lawyer/i.test(content);
+        case "Your notice needs a signature": return /certified mail/i.test(content);
+        case "Deposit refund notice": return /forfeit|lose.*deposit/i.test(content);
+        case "You could lose past discounts": return /pay back|repay|discount|concession/i.test(content);
         case "Insurance": return /insurance|liability coverage/i.test(content);
         case "Deposit deductions": return /itemi[sz]|deduction|cleaning/i.test(content);
         case "Payment order": return /appl(?:y|ied)|before rent/i.test(content);
@@ -340,7 +351,7 @@ export function buildReview(input: ReviewInput) {
         case "Lockouts": return /remove.*door|lock.*out/i.test(content);
         default: return false;
       }
-    });
+    }));
     const original = extraCost || /penalt|(?:pay|owe) double|liquidated damages/i.test(content) ? undefined : anchored.find(item => item.id === clause.warningId) ??
       anchored.find(item => consequences.some(pattern => pattern.test(clause.meaning) &&
         pattern.test(item.meaning + " " + item.impact)));

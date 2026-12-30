@@ -1,4 +1,4 @@
-import { nonContractText } from "@/lib/analysis/review-requirements";
+import { directReading, nonContractText } from "@/lib/analysis/review-requirements";
 import { randomUUID } from "node:crypto";
 import { ANALYSIS_LIMITS } from "@/lib/analysis/limits";
 import { askModel, matchesLease, numbers, str } from "@/lib/analysis/lease-assistant";
@@ -132,10 +132,27 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   if (/\block(?:s|ed|ing)?\b/i.test(question) && /\b(?:out|entry|locks)\b/i.test(question)) {
     laws.forEach((law, i) => { if (law.topic === "lockouts") selected.add(i + 1); });
   }
+  const air = /\b(?:ac|a\/c|air condition(?:er|ing))\b/i.test(question) && /pay|fix|repair|responsible/i.test(question);
+  const orders = /military|deployment/i.test(question) && /end|leave|break|terminat/i.test(question);
+  laws.forEach((law, i) => {
+    if ((air && law.topic === "repairs") || (orders && law.topic === "early_exit")) selected.add(i + 1);
+  });
   const notes = [...selected].map(n => {
     const { summary, sources } = laws[n - 1];
     return { summary, sources };
   });
+  // A transfer of repair costs and a waiver can point in the same direction.
+  // Keep the app's sourced legal note separate from the contractual answer.
+  if (result.kind === "answer" && refs.length === 1 && directReading(refs[0]!.quote)) {
+    const source = refs[0]!.quote.replace(/\s+/g, " ");
+    if (air && /responsible for all repairs, including .*air conditioning.*whatever the cause/i.test(source) &&
+      !/how much|when|deadline|how long|deduct|reimburs/i.test(question)) {
+      return reply({ answer: "The lease puts AC repairs on you, even if you didn’t cause the problem.", refs, notes });
+    }
+    if (orders && /may not terminate.*any reason.*military deployment or transfer/i.test(source)) {
+      return reply({ answer: "The lease says you can’t leave early, even for military deployment or transfer.", refs, notes });
+    }
+  }
   // A per-night charge after a threshold can mean all nights or just the excess.
   // Calculate only a single stay from a cited clause with no explicit counting rule.
   const guestFollowUp = /^(?:what (?:about|if)|and if|how about)/i.test(question.trim()) &&

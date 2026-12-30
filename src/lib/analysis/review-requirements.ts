@@ -51,13 +51,30 @@ export function requirements(text: string) {
 // Use a direct reading only if the entire operative wording matches. An extra
 // exception or obligation must go back to the verifier.
 export function directReading(text: string) {
-  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities)\r?\n/i, "").replace(/\s+/g, " ").trim();
+  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes)\r?\n/i, "").replace(/\s+/g, " ").trim();
   const parts = line.split(/(?<=\.)\s+(?=[A-Z])/);
   const readings = parts.map(readSentence);
   if (readings.length && readings.every(Boolean)) return readings.join(" ");
 }
 
 function readSentence(line: string) {
+  if (/^Only Tenant may reside at the Premises\.$/i.test(line)) return "Only you can live there.";
+  const guest = line.match(/^A guest who stays more than (\d+) nights in any calendar month is an unauthorized occupant, and Tenant will pay (\$[\d,]+(?:\.\d\d)?) per night\.$/i);
+  if (guest) return "Over " + guest[1] + " nights in a calendar month makes a guest an unauthorized occupant. The charge is " +
+    guest[2] + " per night, but which nights count is unclear.";
+  const child = line.match(/^No child under (?:the age of )?(\d+) may reside at the Premises\.$/i);
+  if (child) return "The lease bars children under " + child[1] + " from living there.";
+  if (/^Landlord and its agents may enter the Premises at any time, for any reason, without notice\.$/i.test(line))
+    return "Your landlord and their agents can enter anytime for any reason without notice, according to this clause.";
+  if (/^Tenant may not be present during an inspection unless Landlord agrees\.$/i.test(line))
+    return "You need permission to attend an inspection.";
+  if (/^Tenant waives trial by jury and the right to appeal an eviction judgment\.$/i.test(line))
+    return "You give up a jury trial and an eviction appeal.";
+  if (/^In any dispute, Tenant will pay Landlord.s attorney.s fees and costs whether or not Landlord prevails\.$/i.test(line))
+    return "You pay your landlord’s lawyer and costs even if you win.";
+  const exit = line.match(/^Tenant may not terminate this Lease early for any reason, including ([a-z ,]+)\.$/i);
+  if (exit && !/except|unless|only|excluding|but|if |not /i.test(exit[1])) return "The lease rules out leaving early for any reason, including " + exit[1] + ".";
+  if (/^Tenant waives all statutory termination rights\.$/i.test(line)) return "It says you give up all legal rights to end the lease.";
   const utilities = line.match(/^Tenant (?:will|must) pay for ((?:(?:electricity|gas|internet|water|trash|sewer|cable)(?:, | and |, and )?)+)\.$/i);
   if (utilities) return "You pay for " + utilities[1] + ".";
   if (/^If any amount owed under this Lease is unpaid, Landlord may disconnect or suspend any utility service to the Premises until the balance is paid\.$/i.test(line))
