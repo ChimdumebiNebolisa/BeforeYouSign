@@ -193,6 +193,18 @@ describe("plain-language review of a multi-clause lease", () => {
     expect(buildReview(noTrigger).priority.some(row => /pay back/i.test(row.meaning))).toBe(false);
   });
 
+  it("keeps the rent obligation visible if only the built-in reading covers early termination", async () => {
+    const text = "Early termination fee of $1,200 may be charged if Tenant moves out before the lease term ends without a written agreement. Tenant may also remain responsible for rent until the unit is re-rented, subject to Landlord's ordinary efforts to find a replacement renter.";
+    const receipt = await analyze("TX", text);
+    if (!receipt.ok || !receipt.report) throw Error("Expected a review");
+    const [id] = Object.entries(receipt.evidenceIndex!).find(([, r]) => r.quote === text)!;
+    const reading = "You may also owe rent until someone else rents the place.";
+    const review = buildReview({ ...receipt, groundingSummary: { ...receipt.groundingSummary!, coverage: [
+      { id, name: "Early termination", page: 1, status: "built_in", reading, required: [], missing: [] },
+    ] } });
+    expect(topicsFor(review).map(t => t.text).join(" ")).toContain(reading);
+  });
+
   it("shows the address and refund deadline once but keeps extra conditions", async () => {
     const receipt = await analyze("TX", lease);
     if (!receipt.ok || !receipt.report) throw Error("Expected a review");
