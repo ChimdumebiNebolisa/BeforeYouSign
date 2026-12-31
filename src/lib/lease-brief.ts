@@ -77,7 +77,7 @@ export function quickCosts(model: Review) {
     .sort((a, b) => Number(a.title === "Lease end") - Number(b.title === "Lease end"));
   const milestones = deadlines.filter(i =>
     (i.title === "Rent due" && i.fact?.condition !== "The due dates disagree.") ||
-    (/^(Renewal notice|Move-out notice|Termination notice)$/.test(i.title) && !model.priority.includes(i) &&
+    (/^(Renewal notice|Move-out notice|Termination notice|Rent increase notice)$/.test(i.title) && !model.priority.includes(i) &&
       !(i.title === "Renewal notice" && model.priority.length > 3 &&
         model.priority.some(r => /renew/i.test(r.title) && shortWarning(r)?.includes(i.fact!.value)))));
   for (const item of [...dates, ...milestones]) {
@@ -85,6 +85,9 @@ export function quickCosts(model: Review) {
     let note = [item.fact!.condition, item.title === "Renewal notice" && item.impact].filter(Boolean).join(" ");
     if (landlordNotice && item.refs.some(r => /month-to-month.*less than \d+ days where permitted/i.test(r.quote.replace(/\s+/g, " ")))) {
       note = "For month-to-month leases, where permitted. A longer notice period may apply.";
+    }
+    if (item.title === "Rent increase notice" && item.refs.some(r => /increase rent with not less than \d+ days['’] written notice prior to the effective date/i.test(r.quote.replace(/\s+/g, " ")))) {
+      note = "Your landlord must give written notice before the increase takes effect.";
     }
     if (item.title === "Move-out notice" && item.refs.some(r => /written notice before the intended move-out date/i.test(r.quote))) {
       note = "Give written notice before you move out.";
@@ -120,10 +123,11 @@ function category(item: ReviewItem) {
 export function shortWarning(item: ReviewItem) {
   if (item.id.startsWith("required-")) return item.meaning;
   const quote = item.refs.map(r => r.quote).join(" ").replace(/\s+/g, " ");
-  if (item.id.startsWith("interpretation-") && /renew|giving notice|notice before moving|move.out notice/i.test(item.title)) {
+  if (item.id.startsWith("interpretation-") && /renew|notice/i.test(item.title + " " + item.meaning)) {
     const end = quote.match(/unless either party gives at least (\d+) days['’] written notice before the end of the initial term, this lease automatically renews on a month-to-month basis\. After renewal, rent may be adjusted with written notice\./i);
-    const leave = quote.match(/Tenant must provide (\d+) days['’] written notice before moving out or choosing not to renew\. Text messages, hallway conversations, and verbal statements are not enough unless Landlord confirms in writing that notice was received\.$/i);
-    if (end && leave && end[1] === leave[1] && !/fee|penalt|forfeit|\$|evict|certified|except|additional|waive|unless (?!either party|Landlord confirms)/i.test(quote)) {
+    const leave = quote.match(/Tenant must provide (\d+) days['’] written notice before moving out or choosing not to renew\. Text messages, hallway conversations, and verbal statements are not enough unless Landlord confirms in writing that notice was received\./i);
+    if (end && leave && end[1] === leave[1] && !quote.replace(end[0], "").replace(leave[0], "")
+      .replace(/\d+\. Renewal and Notice|Automatic renewal:|Notice period:|\s+/gi, "")) {
       return "Give " + end[1] + " days’ written notice to leave or stop renewal. Otherwise it rolls over monthly and rent can change with written notice. Texts or spoken notice need written confirmation from your landlord.";
     }
   }
@@ -216,7 +220,10 @@ export function topicsFor(model: Review, brief?: LeaseBrief) {
   }
   const dense = model.priority.length > 3;
   function original(item: ReviewItem) {
-    add(dense ? category(item) : item.title, shortWarning(item) ?? [item.meaning, item.impact].filter(Boolean).join(" "), [item]);
+    const text = shortWarning(item);
+    const title = text && item.refs.some(r => /written notice before moving out or choosing not to renew/i.test(r.quote))
+      ? "Moving out" : dense ? category(item) : item.title;
+    add(title, text ?? [item.meaning, item.impact].filter(Boolean).join(" "), [item]);
   }
   for (const item of remaining.values()) {
     if (!needsExplanation(item, model)) original(item);

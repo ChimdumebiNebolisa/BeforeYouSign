@@ -76,6 +76,26 @@ describe("plain-language review of a multi-clause lease", () => {
     ]);
     const rows = quickCosts(review);
     expect(rows.find(row => row.label === "Landlord’s termination notice")?.value).toBe("30 days");
+    expect(rows.find(row => row.label === "Rent increase notice")).toMatchObject({ value: "45 days", note: expect.stringContaining("written notice") });
+    const evidence = Object.entries(receipt.evidenceIndex!).filter(([, r]) => /^(Renewal|Rent increases):.*\.$/.test(r.quote))
+      .map(([evidenceId, r]) => ({ evidenceId, ...r, supportStatus: "grounded" as const }));
+    expect(evidence).toHaveLength(2);
+    receipt.report.review = { clauses: [{ title: "Renewal and rent", meaning: "Renewal needs 90 days. Rent can change with 45 days’ notice.",
+      priority: "high", impact: "", question: "", evidence }], reviewed: 1, total: 1, incompletePages: [] };
+    expect(buildReview(receipt).priority.map(row => row.title)).not.toContain("Renewal and rent");
+  });
+
+  it("explains a repeated notice paragraph once even when the second title changes", async () => {
+    const text = "Automatic renewal: Unless either party gives at least 60 days' written notice before the end of the initial term, this lease automatically renews on a month-to-month basis. After renewal, rent may be adjusted with written notice. Notice period: Tenant must provide 60 days' written notice before moving out or choosing not to renew. Text messages, hallway conversations, and verbal statements are not enough unless Landlord confirms in writing that notice was received.";
+    const receipt = await analyze("TX", text);
+    if (!receipt.ok || !receipt.report) throw Error("Expected a review");
+    const [evidenceId, source] = Object.entries(receipt.evidenceIndex!).find(([, r]) => r.quote === text)!;
+    const clauses = ["Renewal", "Leaving"].map(title => ({ title, meaning: "Give 60 days' written notice.", impact: "", question: "",
+      priority: "high" as const, evidence: [{ evidenceId, ...source, supportStatus: "grounded" as const }] }));
+    receipt.report.review = { clauses, reviewed: 2, total: 2, incompletePages: [] };
+    const explanation = topicsFor(buildReview(receipt)).map(row => row.text).join(" ");
+    expect(explanation.match(/written confirmation/g)).toHaveLength(1);
+    expect(explanation.match(/60 days/g)).toHaveLength(1);
   });
 
   it("keeps separate costs, ranks risks and links every responsibility", async () => {

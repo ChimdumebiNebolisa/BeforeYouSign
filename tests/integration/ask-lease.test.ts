@@ -129,7 +129,6 @@ describe("lease follow-ups", () => {
   it("answers a lockout question without attaching a separate deadline to leave", async () => {
     const text = "If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry.\n\nThe notice to vacate period is 24 hours.";
     const token = signedLease(JSON.stringify([[1, text]]), "TX");
-    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "They can lock you out, but you have 24 hours to vacate.", refs: [1, 2], laws: [] });
     const result = await question({ state: "TX", token, pages: [{ page: 1, text }], question: "Can my landlord lock me out if I break a rule?" });
     const data = await result.json();
     expect(data.answer).toMatch(/lease.*lock you out.*without further notice/i);
@@ -138,12 +137,16 @@ describe("lease follow-ups", () => {
     expect(data.refs[0].quote).toContain("door locks");
     expect(data.notes[0].summary).toContain("Texas");
     expect(data.notes[0].summary).not.toContain("The landlord says");
-    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "Texas generally requires a court process.", refs: [1], laws: [1] });
     const missed = await question({ state: "TX", token, pages: [{ page: 1, text }], question: "If I miss rent, can my landlord change the locks and keep me out?" });
     const response = await missed.json();
     expect(response.answer).toMatch(/lease says.*lock you out/);
     expect(response.answer).not.toContain("Texas");
     expect(response.notes[0].summary).toContain("Texas");
+    expect(fetchModel).not.toHaveBeenCalled();
+    const amended = text + "\n\nAddendum: The landlord cannot change the locks for unpaid rent.";
+    const blocked = await question({ state: "TX", token: signedLease(JSON.stringify([[1, amended]]), "TX"),
+      pages: [{ page: 1, text: amended }], question: "Can my landlord lock me out if I miss rent?" });
+    expect(blocked.status).toBe(503);
     const both = "The 24 hours apply to the notice to vacate. The lockout clause says without further notice.";
     for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: both, refs: [1, 2], laws: [] });
     const comparison = await question({ state: "TX", token, pages: [{ page: 1, text }], question: "If I break a rule, do the 24 hours to vacate apply to a lockout?" });
