@@ -324,7 +324,9 @@ export function buildReview(input: ReviewInput) {
     if (/Tenant waives all duties of Landlord and all remedies of Tenant under Subchapter B/i.test(text))
       add("Repair rights", "You give up repair protections.");
     const fallback = input.groundingSummary?.coverage?.find(c => c.id === id && c.status === "built_in");
-    if (fallback?.reading) {
+    if (fallback?.reading && /may also remain responsible for rent until the unit is re-rented/i.test(text)) {
+      add("Moving out early", fallback.reading);
+    } else if (fallback?.reading) {
       const refs = verified([{ ...entry, evidenceId: id, supportStatus: "grounded" }]);
       if (refs.length) required.push({
         id: "reading-" + id, title: /^passage \d+$/.test(fallback.name) ? "Page " + entry.page : fallback.name,
@@ -368,6 +370,7 @@ export function buildReview(input: ReviewInput) {
       refs.every(r => conflictSource(r) || pets[0].refs.some(a => samePassage(a, r)));
     const repeat = !extraCost && !/evict(?!ion (?:judg|appeal))|penalt|(?:pay|owe) double|court order|liquidated damages/i.test(content) && (petConflict || anchored.some(item => {
       switch (item.title) {
+        case "Moving out early": return refs.length === 1 && span(item.refs[0]) === span(refs[0]);
         case "Automatic renewal": return /renew/i.test(content);
         case "Challenging an eviction": return /jury|appeal/i.test(content);
         case "Your landlord’s legal bills": return /legal (?:costs|bills|fees)|attorney|lawyer/i.test(content);

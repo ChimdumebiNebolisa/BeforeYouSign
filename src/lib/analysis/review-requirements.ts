@@ -55,13 +55,19 @@ export function directReading(text: string) {
   if (/^Some other administrative fees may apply for services or lease violations not listed above, including document replacement, lock changes, package handling, or account review\. Amounts for these items may be updated by Landlord from time to time\. Tenant should ask Landlord to identify every required monthly charge, every one-time move-in charge, and every fee that could be charged at move-out before signing\.$/i.test(feeNotice)) {
     return "Your landlord can change fees for things like replacing documents, changing locks, handling packages and reviewing your account. The lease suggests asking for a list of monthly, move-in and move-out charges before signing.";
   }
-  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes|changes to this lease|general provisions|smoking and quiet hours)\r?\n/i, "").replace(/\s+/g, " ").trim();
+  const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|early move-out or termination|landlord access|disputes|changes to this lease|general provisions|smoking and quiet hours)\r?\n/i, "").replace(/\s+/g, " ").trim();
   const parts = line.split(/(?<=\.)\s+(?=[A-Z])/);
   const readings = parts.map(readSentence);
   if (readings.length && readings.every(Boolean)) return readings.join(" ");
 }
 
 function readSentence(line: string) {
+  const exitFee = line.match(/^Early termination fee of (\$\d+(?:,\d{3})*(?:\.\d{2})?) may be charged if Tenant moves out before the lease term ends without a written agreement\.$/i);
+  if (exitFee) return "Moving out early without a written agreement could cost you " + exitFee[1] + ".";
+  if (/^Tenant may also remain responsible for rent until the unit is re-rented, subject to Landlord['’]s ordinary efforts to find a replacement renter\.$/i.test(line))
+    return "You may also owe rent until someone else rents the place, provided your landlord makes ordinary efforts to find a renter.";
+  if (/^Tenant should request any early move-out agreement in writing before returning keys\.$/i.test(line))
+    return "The lease suggests asking for a written agreement before returning your keys.";
   const smoking = line.match(/^Smoking and vaping are prohibited inside the Premises and within (\d+) feet of any building entrance\.$/i);
   if (smoking) return "No smoking or vaping inside or within " + smoking[1] + " feet of any building entrance.";
   const hours = line.match(/^Quiet hours are (\d{1,2}:\d\d [ap]\.m\.) to (\d{1,2}:\d\d [ap]\.m\.)$/i);

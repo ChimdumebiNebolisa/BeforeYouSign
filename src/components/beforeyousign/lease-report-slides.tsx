@@ -89,7 +89,7 @@ export function Overview({ model, onOpen, limited, brief, sample }: {
   return (
     <>
       <h2 id="main-takeaway" className="font-heading text-3xl font-extrabold tracking-tight text-primary">{sample ? "Sample lease review" : "Your lease, explained"}</h2>
-      {!model.priority.length && !limited && hasRent && !model.questions.length &&
+      {!model.priority.length && !limited && hasRent && !model.questions.length && !rows.some(row => row.label === "Renewal notice") &&
         <p className="mt-3 text-lg">Nothing major stood out</p>}
       <section id="costs" className="mt-4">
         {!hasRent && <p className="mb-2 text-warning">We couldn’t verify the monthly rent in this text.</p>}
