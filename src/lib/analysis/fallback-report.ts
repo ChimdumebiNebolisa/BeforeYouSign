@@ -281,6 +281,10 @@ function explicitFacts(
     for (const match of text.matchAll(/\bRent not received by (\d{1,2}:\d\d\s*[ap]\.?m\.?) on the (\d{1,2}(?:st|nd|rd|th)) is late\b/gi)) {
       deadlines.push({ label: "Late payment cutoff", value: match[1] + " on the " + match[2], evidence: cite(match) });
     }
+    for (const match of text.matchAll(/\bAn overnight guest may stay (three|\d+) nights free each month\. Each additional night costs (\$[\d,]+(?:\.\d{2})?)\./gi)) {
+      money.push({ label: "Extra guest nights", value: match[2] + " per night", timing: "conditional",
+        condition: "The first " + match[1] + " nights each month are free.", evidence: cite(match) });
+    }
     for (const match of text.matchAll(/\bA guest who stays more than (\d+) nights? in (?:any|a) calendar month[^.;\n]{0,85}\btenant (?:will|must|shall) pay (\$[\d,]+(?:\.\d{2})?) per night\b/gi)) {
       money.push({ label: "Overnight guest charge", value: match[2] + " per night", timing: "conditional",
         condition: "If a guest stays more than " + match[1] + " nights in a calendar month", evidence: cite(match) });

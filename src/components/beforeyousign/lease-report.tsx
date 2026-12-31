@@ -53,12 +53,12 @@ export function ReviewWorkspace({ receipt, onNewReview, onReplace, sample }: {
           {(partial || !report) && <button className="min-h-11 font-bold underline" onClick={onReplace}>Upload a clearer PDF or paste the full lease</button>}
         </div>}
         {report ? (
-          <Overview model={model} brief={receipt.brief} onOpen={openSource} limited={warnings.length > 0} />
+          <Overview sample={sample} model={model} brief={receipt.brief} onOpen={openSource} limited={warnings.length > 0} />
         ) : <p role="alert">We couldn’t prepare a review. Check the lease text or try another copy.</p>}
-        {report && <AskLease receipt={receipt} model={model} sample={sample} onOpen={openSource} value={question} setValue={setQuestion} />}
-        <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
-          {receipt.stateCode === "TX" ? "Selected Texas laws only." : "We didn’t check state laws."} Save before closing.
-        </p>
+        {report && <AskLease receipt={receipt} model={model} onStartReview={sample ? onNewReview : undefined} onOpen={openSource} value={question} setValue={setQuestion} />}
+        {!sample && <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
+          {receipt.stateCode === "TX" ? "We checked selected Texas laws only." : "We didn’t check state laws."} Download your report before closing this page.
+        </p>}
       </div>
       <ReviewSource open={open} pages={extractedPages ?? []} fileName={receipt.fileName}
         extractedFromPdf={receipt.document?.extraction.method === "embedded_text"} evidenceIndex={receipt.evidenceIndex}

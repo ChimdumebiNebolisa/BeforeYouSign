@@ -16,7 +16,7 @@ export function UploadLeaseCta({ onStartUpload }: { onStartUpload: (file: File) 
     if (!file) return;
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     if (!isPdf) {
-      setErrorMessage("We only accept PDF files. Please upload a PDF version of your lease.");
+      setErrorMessage("Choose a PDF or paste the lease text instead.");
       return;
     }
     if (file.size > ANALYSIS_LIMITS.maxPdfBytes) {
@@ -81,15 +81,15 @@ export function UploadLeaseCta({ onStartUpload }: { onStartUpload: (file: File) 
           <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground transition-transform hover:scale-105">
             <Upload className="h-5 w-5" strokeWidth={2} aria-hidden />
           </span>
-          <span className="mt-2 block text-sm font-semibold text-foreground">Click to upload or drag &amp; drop</span>
-          <span className="mt-0.5 block text-xs text-muted-foreground">PDF lease document</span>
-          <span className="mt-3 flex h-9 w-full items-center justify-center rounded-lg bys-primary-action text-sm font-bold shadow-sm transition active:scale-[0.99]">
+          <span className="mt-2 hidden text-sm font-semibold text-foreground sm:block">Drop your lease here</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">PDF up to 4 MB</span>
+          <span className="mt-3 flex h-11 w-full items-center justify-center rounded-lg bys-primary-action text-sm font-bold shadow-sm transition active:scale-[0.99]">
             Choose PDF
           </span>
         </button>
       </div>
 
-      <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{OCR_WARNING}</p>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{OCR_WARNING}</p>
 
       {errorMessage ? (
         <p className="mt-3 text-sm font-medium text-destructive" role="alert">

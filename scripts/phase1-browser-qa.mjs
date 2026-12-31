@@ -45,12 +45,12 @@ try {
     await expect(page.getByRole("button", { name: "BeforeYouSign" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "FAQ" })).toBeVisible();
     await capture("landing-" + name);
-    await page.getByRole("button", { name: "Try a sample" }).click();
+    await page.getByRole("button", { name: "Preview a report" }).click();
     await expect(page.getByRole("heading", { name: "Your lease review" })).toBeFocused();
     await expect(page.getByRole("tablist")).toHaveCount(0);
     await expect(page.locator("#costs")).toContainText("$1,250");
     await expect(page.locator("#costs")).toContainText("60 days");
-    await expect(page.locator("#ask")).toContainText("Ask about your lease");
+    await expect(page.locator("#ask")).toContainText("Can my partner stay for a week?");
     const body = await page.locator("body").innerText();
     for (const re of BANNED) expect(body).not.toMatch(re);
     await capture("review-" + name);

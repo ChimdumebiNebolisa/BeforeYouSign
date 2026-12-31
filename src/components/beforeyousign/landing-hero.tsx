@@ -26,7 +26,7 @@ export function LandingHero({ onReviewLease, onRunSample }: LandingHeroProps) {
           onClick={onRunSample}
           className="h-11 rounded-lg border border-control-border bg-card px-8 text-sm font-semibold text-primary transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          Try a sample
+          Preview a report
         </button>}
       </div>
     </div>

@@ -21,6 +21,7 @@ export function SourceLink({ item, onOpen, prefix, index = 0 }: {
     <button id={id} className={action} title={"View in lease · Page " + item.refs[index].page} aria-label={"View in lease: " + item.title + ", page " + item.refs[index].page}
       onClick={() => onOpen({ findingId: item.id, returnFocusId: id, index, refs: item.refs, originLabel: item.title })}>
       <BookOpen size={17} aria-hidden />
+      {prefix === "answer" && <span>Page {item.refs[index].page}</span>}
     </button>
   );
 }
@@ -68,7 +69,8 @@ function Finding({ item, onOpen, serious = false }: { item: ReviewItem; onOpen: 
   );
 }
 
-export function Overview({ model, onOpen, limited, brief }: {
+export function Overview({ model, onOpen, limited, brief, sample }: {
+  sample?: boolean;
   model: Model; onOpen: OpenSource; limited: boolean; brief?: LeaseBrief;
 }) {
   const groups = topicsFor(model, brief);
@@ -86,7 +88,7 @@ export function Overview({ model, onOpen, limited, brief }: {
   const hasRent = model.costs.some(item => item.title === "Monthly rent");
   return (
     <>
-      <h2 id="main-takeaway" className="font-heading text-3xl font-extrabold tracking-tight text-primary">Your lease, explained</h2>
+      <h2 id="main-takeaway" className="font-heading text-3xl font-extrabold tracking-tight text-primary">{sample ? "Sample lease review" : "Your lease, explained"}</h2>
       {!model.priority.length && !limited && hasRent && !model.questions.length &&
         <p className="mt-3 text-lg">Nothing major stood out</p>}
       <section id="costs" className="mt-4">
@@ -108,9 +110,9 @@ export function Overview({ model, onOpen, limited, brief }: {
         </div>}
       </section>
       {!!groups.length && <section id="concerns" className="pt-6">
-        <h2 className={title}>What the lease says</h2>
+        <h2 className={title}>What to watch for</h2>
         {groups.some(g => g.items.some(i => i.law)) &&
-          <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-destructive">
+          <p id="law-warning" className="mt-1 flex items-center gap-2 text-sm font-semibold text-destructive">
             <TriangleAlert size={16} aria-hidden /> May conflict with law
           </p>}
         <ul className="mt-1 divide-y divide-border">
@@ -118,8 +120,8 @@ export function Overview({ model, onOpen, limited, brief }: {
             const law = items.find(item => item.law)?.law;
             const refs = [...new Map(items.flatMap(i => i.refs).map(r => [r.evidenceId, r])).values()];
             const item = { ...items[0], title, meaning: text, refs, law };
-            return <li key={item.id} className="relative py-4" data-finding={item.id} aria-description={law ? "May conflict with law" : undefined}>
-              <h3 className="flex min-h-7 items-center gap-2 pr-12 font-heading text-lg font-extrabold">
+            return <li key={item.id} className="relative py-4" data-finding={item.id}>
+              <h3 aria-describedby={law ? "law-warning" : undefined} className="flex min-h-7 items-center gap-2 pr-12 font-heading text-lg font-extrabold">
                 {law && <TriangleAlert size={16} className="shrink-0 text-destructive" aria-hidden />}
                 {title}
               </h3>

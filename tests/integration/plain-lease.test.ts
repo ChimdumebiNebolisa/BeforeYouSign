@@ -39,6 +39,24 @@ describe("plain-language review of a multi-clause lease", () => {
     expect((await analyze("VA", "Mail rent to 10 Main St, Austin, TX 78701. Rent is $800.")).ok).toBe(true);
   });
 
+  it("keeps both utility bills, the renewal consequence and the guest rate in a short download", async () => {
+    const receipt = await analyze("US", [
+      "The term begins July 1, 2027 and ends June 30, 2028. Monthly rent is $950.",
+      "This lease renews automatically for another year unless the tenant gives written notice of non-renewal at least 60 days before the term ends.",
+      "An overnight guest may stay three nights free each month. Each additional night costs $25.",
+      "Tenant pays for electricity and internet. The landlord pays for water.",
+    ].join("\n"));
+    if (!receipt.ok || !receipt.report) throw new Error("Expected a report");
+    const md = buildReportMarkdown({ ...receipt, report: receipt.report, questions: [] });
+    expect(md.match(/\*\*Utility bills\*\*/g)).toHaveLength(1);
+    expect(md).toContain("You pay for electricity and internet");
+    expect(md).toContain("The landlord pays for water");
+    expect(md).toContain("your lease may renew");
+    expect(md).toContain("$25 per night");
+    expect(md).toContain("The first three nights each month are free.");
+    expect(md).not.toContain("May conflict with law");
+  });
+
   it("keeps separate costs, ranks risks and links every responsibility", async () => {
     const receipt = await analyze("TX");
     if (!receipt.ok || !receipt.report) throw new Error("Expected a report");
@@ -74,6 +92,10 @@ describe("plain-language review of a multi-clause lease", () => {
     expect(review.questions.every(q => q.refs.length > 0)).toBe(true);
     expect(receipt.stateLawFindings!.find(f => f.topic === "repairs")?.excerpt).toContain("all repairs");
     expect(receipt.stateLawFindings!.find(f => f.topic === "late_fees")?.summary).toMatch(/two full days/);
+    const download = buildReportMarkdown({ ...receipt, report, questions: [] });
+    expect(download).toMatch(/Monthly rent:\*\* .*1,375.*1,300.*75/);
+    expect(download).toMatch(/Pet rent:\*\* .*40.*350.*free/);
+    expect(download).toContain("1st or 5th");
     const warnings = receipt.stateLawFindings!.filter(f => f.outcome === "potential_mismatch");
     expect(warnings.map(f => f.topic)).toEqual(expect.arrayContaining([
       "lockouts", "personal_property", "repairs", "early_exit", "families", "assistance_animals", "security_deposits",

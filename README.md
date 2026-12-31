@@ -21,7 +21,7 @@ Open the URL printed by Next.js, usually [http://localhost:3000](http://localhos
 
 ## Try a sample
 
-Select **Try a sample** to open a fictional report without sending a lease to the provider. To try the five-page Alder Bend PDF, select **Sample** in the review form and choose **Conflicting terms**. Select **Use this example** to load the PDF, then **Review my lease** to analyze it. For your own lease, upload a PDF or paste the text. Check the Texas selection and read the processing notice before choosing **Review my lease**.
+Select **Preview a report** to open a fictional report without sending a lease to the provider. To try the five-page Alder Bend PDF, select **Sample** in the review form and choose **Conflicting terms**. Select **Use this example** to load the PDF, then **Review my lease** to analyze it. For your own lease, upload a PDF or paste the text. Check the Texas selection and read the processing notice before choosing **Review my lease**.
 
 The report groups related consequences and keeps their evidence one click away. Use **Ask about your lease** to describe a scenario, follow up or request a message draft. **Download full report** saves the review and source appendix without the conversation. Closing or refreshing the page clears the review.
 

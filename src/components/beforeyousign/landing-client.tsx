@@ -8,7 +8,6 @@ import { AnalysisInProgressView } from "./analysis-in-progress";
 import { LandingHero } from "./landing-hero";
 import { LandingFooter } from "./landing-footer";
 import { LandingFaq } from "./landing-faq";
-import { LandingHowItWorks } from "./landing-how-it-works";
 import { LandingIntakeCard, type IntakeTab } from "./landing-intake-card";
 import { LandingPreviewSection } from "./landing-preview-section";
 import { parseBeforeYouSignReportJson } from "@/lib/analysis/schema";
@@ -55,6 +54,8 @@ async function fetchAnalysis(
       }
     }
   } catch (error) {
+    if (error instanceof TypeError && !timedOut) throw new Error("We lost the connection. Your lease is still here. Try again.");
+    if (error instanceof SyntaxError && !timedOut) throw new Error("We couldn’t read the review. Try again.");
     if (timedOut) {
       throw new Error("Analysis took too long to finish. Please retry or paste the lease text instead.");
     }
@@ -83,6 +84,7 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
   const [receipt, setReceipt] = useState<AnalysisSuccessResponse | null>(null);
   const [replacing, setReplacing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
   const [intakeTab, setIntakeTab] = useState<IntakeTab>("upload");
   const [isSubmitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -128,6 +130,7 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
   function choose(next: Intake) {
     const code = next.kind === "paste" ? propertyState(next.text)?.code : null;
     setIntake(next);
+    if (next.kind === "paste") setDraft(next.text);
     setSuggestion(code ?? null);
     setStateCode(code === "TX" ? "TX" : null);
     setPageCount(undefined);
@@ -145,6 +148,7 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
     const controller = new AbortController();
     request.current = controller;
     setSubmitting(true);
+    window.scrollTo(0, 0);
     setError("");
     const useAi = aiAvailable;
     try {
@@ -200,7 +204,13 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
         window.scrollTo(0, 0);
       }}
       onNewReview={() => {
-        if (receipt !== example && !window.confirm("Start over? Save your review first if you want to keep it.")) return;
+        if (receipt === example) {
+          setReceipt(null);
+          requestAnimationFrame(scrollToIntake);
+          return;
+        }
+        if (!window.confirm("Start over? Download your report and copy any chat answers you want to keep first.")) return;
+        setDraft("");
         setReceipt(null);
         setStateCode(null);
         setSuggestion(null);
@@ -238,7 +248,7 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
         </p>
         {mismatch && <p role="alert" className="mt-2 text-sm text-destructive">The rental address says {getStateName(suggestion)}. Uncheck Texas or change the file.</p>}
         <p className="mt-5 rounded-xl bg-secondary p-4 text-sm leading-relaxed text-muted-foreground">
-          {aiAvailable ? AI_PROCESSING_NOTICE : "AI is unavailable. We’ll use built-in checks to review your lease."}
+          {aiAvailable ? AI_PROCESSING_NOTICE : "AI and chat are unavailable. You can still check costs, deadlines and common lease terms."}
         </p>
         {error && <p role="alert" className="mt-4 rounded-xl bg-warning-surface p-3 text-sm text-warning">{error}</p>}
         <button className="mt-6 min-h-12 w-full rounded-xl bg-primary px-4 font-bold text-white disabled:bg-muted disabled:text-muted-foreground"
@@ -254,14 +264,14 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
     </LandingShell>
   );
 
-  const scrollToIntake = () => {
+  function scrollToIntake() {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.getElementById("lease-intake-tab-" + intakeTab)?.focus({ preventScroll: true });
     document.getElementById("review-intake")?.scrollIntoView({
       behavior: reduceMotion ? "auto" : "smooth",
       block: "start",
     });
-  };
+  }
 
   return (
     <LandingShell contentClassName="bys-landing w-full font-sans" footer={<LandingFooter />}>
@@ -280,7 +290,8 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
                 choose({ kind: "paste", text });
                 setStateCode("TX");
               }}
-              initialText={intake?.kind === "paste" ? intake.text : ""}
+              draft={draft}
+              setDraft={setDraft}
               activeTab={intakeTab}
               onTabChange={setIntakeTab}
             />
@@ -289,7 +300,6 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
       </section>
 
       <LandingPreviewSection />
-      <LandingHowItWorks />
       <LandingFaq />
     </LandingShell>
   );
