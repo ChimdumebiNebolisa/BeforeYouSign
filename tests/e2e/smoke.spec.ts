@@ -75,6 +75,16 @@ test.describe("landing smoke", () => {
     expect(markdown).not.toContain("Texas Property Code");
   });
 
+  test("only preselects Texas for samples with a Texas location", async ({ page }) => {
+    for (const [label, texas] of [["My first apartment", false], ["Moving out after graduation", true]] as const) {
+      await page.goto("/");
+      await page.getByRole("tab", { name: "Sample" }).click();
+      await page.getByRole("combobox").selectOption({ label });
+      await page.getByRole("button", { name: "Use this example" }).click();
+      await expect(page.getByRole("checkbox", { name: "This rental property is in Texas" })).toBeChecked({ checked: texas });
+    }
+  });
+
   test("loads the five-page Alder Bend sample as a PDF and waits for confirmation", async ({ page }) => {
     let submitted = false;
     page.on("request", r => { if (r.url().endsWith("/api/analyze")) submitted = true; });

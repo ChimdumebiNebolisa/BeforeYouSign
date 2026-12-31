@@ -56,6 +56,16 @@ describe("AI interpretation and evidence", () => {
     expect(result.groundingSummary?.recovery?.grouped.map(g => g.passage)).toEqual([14]);
   });
 
+  it("covers an omitted administrative fee disclosure without ignoring extra charges", async () => {
+    const fees = "12. Questions and Unclear Clauses\nSome other administrative fees may apply for services or lease violations not listed above, including document replacement, lock changes, package handling, or account review. Amounts for these items may be updated by\nLandlord from time to time. Tenant should ask Landlord to identify every required monthly charge, every one-time move-in charge, and every fee that could be charged at move-out before signing.";
+    const result = await run(["Rent is $900.", fees, fees + " Each key costs $85."], ({ drafts, focused }) =>
+      drafts ? { accepted: [1], nonTerms: [] } : { clauses: focused ? [] : [term] });
+    const coverage = result.groundingSummary!.coverage!;
+    expect(coverage[1]).toMatchObject({ status: "built_in", reading: expect.stringMatching(/change fees.*packages/) });
+    expect(coverage[2].status).toBe("unresolved");
+    expect(result.report?.review?.incompletePages).toEqual([3]);
+  });
+
   it("uses a separate source-backed reading only for a complete known clause", async () => {
     const pets = "No animals of any kind are permitted without payment of a $320 non-refundable animal fee and $28 monthly animal rent.";
     const result = await run(["Rent is $900.", pets, pets + " Except for cats."], ({ drafts, focused }) =>

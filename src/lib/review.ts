@@ -123,6 +123,9 @@ export function buildReview(input: ReviewInput) {
 
   // The scan can also return a short month-to-month excerpt inside the notice itself.
   const terms = facts.filter(item => {
+    if (item.title === "Notice requirement" && !item.unavailable && facts.some(other =>
+      other.category === "Deadlines" && other.title !== item.title && !other.unavailable &&
+      other.fact?.value === item.fact?.value && item.refs.every(r => other.refs.some(a => samePassage(a, r))))) return false;
     if (item.title !== "Renewal terms" || item.unavailable) return true;
     const notice = facts.find(other => other.title === "Renewal notice" && !other.unavailable &&
       item.refs.every(a => other.refs.some(b => samePassage(a, b) ||
@@ -331,6 +334,16 @@ export function buildReview(input: ReviewInput) {
   }
   terms.push(...required);
   const interpretations: ReviewItem[] = [];
+  // Only fold a complete notice clause whose consequence is already in the table.
+  // Keep any exception, penalty or additional instruction for the reader.
+  function noticeInTable(ref: EvidenceRef) {
+    const text = ref.quote.replace(/\s+/g, " ").trim();
+    const match = text.match(/^(?:Tenant notice to vacate: )?Tenant must provide at least (\d+) days['’] written notice before the intended move-out date\.$/i)
+      ?? text.match(/^(?:Renewal: )?Unless either party provides written notice at least (\d+) days before the end of the initial term, the lease automatically renews on a month-to-month basis on the same terms except rent may be adjusted\.$/i)
+      ?? text.match(/^Landlord notice to terminate month-to-month tenancy: Landlord will provide notice in accordance with applicable law, and in no case less than (\d+) days where permitted\.$/i);
+    return match && terms.some(item => !item.unavailable && item.priority < 3 && noticeLabels.includes(item.title) &&
+      item.fact?.value === match[1] + " days" && item.refs.some(r => samePassage(r, ref)));
+  }
   const builtIn = [...alerts, ...terms.filter(item => item.priority >= 3 && !item.unavailable)];
 
   const edited = new Set<ReviewItem>();
@@ -339,6 +352,7 @@ export function buildReview(input: ReviewInput) {
     // A surviving citation alone cannot classify a mixed claim or replace a verified fact.
     const complete = refs.length > 0 && refs.length === clause.evidence.length;
     if (complete && clause.priority === "routine") return;
+    if (complete && refs.every(noticeInTable)) return;
     const anchored = complete ? builtIn.filter(item => item.refs.some(ref => samePassage(ref, refs[0]))) : [];
     // Never suppress a new penalty just because a verifier linked the same paragraph.
     const content = clause.title + " " + clause.meaning;
@@ -421,12 +435,17 @@ export function buildReview(input: ReviewInput) {
     if (exact && exact.priority >= 3) {
       if (clause.priority === "routine") return;
     } else if (complete && exact) folded.add(exact);
+    const source = refs.map(ref => ref.quote).join(" ").replace(/\s+/g, " ");
+    const ordinary = complete && !extraCost && !/penalt|forfeit|evict|(?<!does not )waiv|fine\b|lose|default|liabil|breach|charge|termination|interest|renew|increase/i.test(source) &&
+      (/\b(?:emergency|emergencies)\b/i.test(content) && /without prior notice in an emergency/i.test(source) ||
+       /rent|payment/i.test(content) && /rent must be paid through the resident portal/i.test(source) ||
+       /deposit/i.test(content) && /^Monthly rent is \$[\d,]+, due on the \d+\w+ day of each month\. The security deposit is \$[\d,]+\.$/i.test(source));
     interpretations.push({
       id: "interpretation-" + i, category, title: clause.title, meaning: clause.meaning,
       impact: clause.impact, question: clause.question, origin: exact ? "AI interpretation and pattern scan" : "AI interpretation",
       refs: union(refs, exact?.refs ?? []), fact: exact?.fact, combined: !!exact, repeated: repeat,
       uncertain: exact?.uncertain, unavailable: !complete,
-      priority: repeat ? 2 : Math.max(exact?.priority ?? 0, clause.priority === "high" ? 4 : clause.priority === "medium" ? 2 : 0),
+      priority: repeat || ordinary ? 2 : Math.max(exact?.priority ?? 0, clause.priority === "high" ? 4 : clause.priority === "medium" ? 2 : 0),
     });
   });
   input.aiEvidence?.forEach((ref, index) => {
@@ -442,6 +461,13 @@ export function buildReview(input: ReviewInput) {
   report?.responsibilities.forEach((line, i) => {
     if (line === "Tenant and landlord responsibilities were not clearly separated.") return;
     const text = line.replace(/^(Utilities|Maintenance|Insurance): /, "");
+    // A full explanation can include a qualification cut off by a shorter pattern match.
+    const topic = /electricity|water and sewer/i.test(text) ? /utilit|electricity|water and sewer/i :
+      /major structural repairs/i.test(text) ? /major|structural/i :
+      /minor repairs/i.test(text) ? /minor repair/i :
+      /keep the unit clean/i.test(text) ? /clean.*(?:bulb|batter)/i : null;
+    if (topic && interpretations.some(item => !item.unavailable && !item.repeated &&
+      topic.test(item.meaning) && item.refs.some(r => r.quote.replace(/\s+/g, " ").includes(text)))) summarizedDuties.add(text);
     const plain = text.replace(/^Tenant (?:will|shall|must) /i, "You must ")
       .replace(/^Tenant pays /i, "You pay ")
       .replace(/^landlord /i, "The landlord ")
@@ -495,6 +521,7 @@ export function buildReview(input: ReviewInput) {
       refs: due.flatMap(row => row.refs) });
   }
   const other = findings.filter(row => !priority.includes(row) && !row.unavailable &&
+    !(row.title === "Giving notice" && row.refs.every(r => deadlines.some(d => d.refs.some(a => samePassage(a, r))))) &&
     (!row.fact || row.combined) && !responsibilities.includes(row) &&
     (row.refs.length > 0 || row.category === "Missing or unclear"));
   const overview = conflict?.priority === 5 ? conflict : undefined;

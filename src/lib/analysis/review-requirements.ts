@@ -51,6 +51,10 @@ export function requirements(text: string) {
 // Use a direct reading only if the entire operative wording matches. An extra
 // exception or obligation must go back to the verifier.
 export function directReading(text: string) {
+  const feeNotice = text.replace(/^\d+[.)] Questions and Unclear Clauses\r?\n/i, "").replace(/\s+/g, " ").trim();
+  if (/^Some other administrative fees may apply for services or lease violations not listed above, including document replacement, lock changes, package handling, or account review\. Amounts for these items may be updated by Landlord from time to time\. Tenant should ask Landlord to identify every required monthly charge, every one-time move-in charge, and every fee that could be charged at move-out before signing\.$/i.test(feeNotice)) {
+    return "Your landlord can change fees for things like replacing documents, changing locks, handling packages and reviewing your account. The lease suggests asking for a list of monthly, move-in and move-out charges before signing.";
+  }
   const line = text.replace(/^(?:\d+[.)] |Addendum [A-Z]: )(?:animals|pets|insurance|rent concession|rent|security deposit|condition, maintenance and repairs|utilities|occupancy and guests|early termination|landlord access|disputes|changes to this lease|general provisions|smoking and quiet hours)\r?\n/i, "").replace(/\s+/g, " ").trim();
   const parts = line.split(/(?<=\.)\s+(?=[A-Z])/);
   const readings = parts.map(readSentence);

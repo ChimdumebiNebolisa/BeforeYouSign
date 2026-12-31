@@ -108,6 +108,24 @@ describe("lease follow-ups", () => {
       question: "What if she only stays two nights?" });
     expect((await result.json()).answer).toContain("wouldn’t apply");
   });
+  it("checks both the individual stay and rolling guest limit on a follow-up", async () => {
+    const text = "Guests may stay no more than 7\nconsecutive nights and no more than 14 total nights in any 60-day period without written approval.";
+    const token = signedLease(JSON.stringify([[1, text]]), "US");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "Yes, if under 14 nights.", refs: [1], laws: [] });
+    const result = await question({ token, pages: [{ page: 1, text }], history: [["Can a guest stay eight nights?", "Only with approval."]],
+      question: "What if they stay seven nights now and eight more next month?" });
+    expect((await result.json()).answer).toMatch(/need written approval.*8-night.*7-night.*60 days.*15 nights.*14/);
+  });
+  it("includes the earlier non-renewal deadline even if the model cites only move-out", async () => {
+    const text = "Renewal: Unless either party provides written notice at least 80 days before the end of the initial term, the lease automatically renews on a month-to-month basis on the same terms except rent may be adjusted.\nTenant notice to vacate: Tenant must provide at least 50 days' written notice before the intended move-out date.";
+    const token = signedLease(JSON.stringify([[1, text]]), "US");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "Give 50 days' notice.", refs: [2], laws: [] });
+    const result = await question({ token, pages: [{ page: 1, text }], history: [],
+      question: "I'm leaving when my lease ends on July 31. How much notice do I need to give?" });
+    const data = await result.json();
+    expect(data.answer).toMatch(/automatic renewal.*80 days.*move-out.*50 days/);
+    expect(data.refs).toHaveLength(2);
+  });
   it("answers a lockout question without attaching a separate deadline to leave", async () => {
     const text = "If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry.\n\nThe notice to vacate period is 24 hours.";
     const token = signedLease(JSON.stringify([[1, text]]), "TX");
@@ -120,6 +138,12 @@ describe("lease follow-ups", () => {
     expect(data.refs[0].quote).toContain("door locks");
     expect(data.notes[0].summary).toContain("Texas");
     expect(data.notes[0].summary).not.toContain("The landlord says");
+    for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: "Texas generally requires a court process.", refs: [1], laws: [1] });
+    const missed = await question({ state: "TX", token, pages: [{ page: 1, text }], question: "If I miss rent, can my landlord change the locks and keep me out?" });
+    const response = await missed.json();
+    expect(response.answer).toMatch(/lease says.*lock you out/);
+    expect(response.answer).not.toContain("Texas");
+    expect(response.notes[0].summary).toContain("Texas");
     const both = "The 24 hours apply to the notice to vacate. The lockout clause says without further notice.";
     for (let i = 0; i < 2; i++) respond({ kind: "answer", answer: both, refs: [1, 2], laws: [] });
     const comparison = await question({ state: "TX", token, pages: [{ page: 1, text }], question: "If I break a rule, do the 24 hours to vacate apply to a lockout?" });

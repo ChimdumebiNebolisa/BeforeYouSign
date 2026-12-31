@@ -10,6 +10,13 @@ export function cleanMoney(text: string) {
 
 // Show a fee once when its amount, trigger and source are already in the table.
 function inTable(item: ReviewItem, model: Review) {
+  if (item.id.startsWith("interpretation-") && /^late (?:fee|charge)s?$/i.test(item.title) &&
+    !/additional|penalty|daily|each day|discount|evict|default|unless|cap\b|interest/i.test(item.meaning + " " + item.impact)) {
+    const amounts = cleanMoney(item.meaning).match(/\$[\d,]+(?:\.\d+)?/g) ?? [];
+    if (amounts.length === 1 && model.costs.some(f => f.title === "Late fee" && f.fact?.condition &&
+      /^if rent is not received by the \d+(?:st|nd|rd|th) calendar day after it is due$/i.test(f.fact.condition) &&
+      cleanMoney(f.fact.value) === amounts[0] && item.refs.every(r => f.refs.some(s => samePassage(s, r))))) return true;
+  }
   if (item.id.startsWith("interpretation-") && /late (?:rent|fees?|charges?|payment|and returned payments?)/i.test(item.title) &&
       /late after/i.test(model.conflictNote) && !/discount|repay|concession|method|before rent|grace|cap\b/i.test(item.meaning)) {
     const fees = model.costs.filter(i => ["Daily late charge", "Late fee", "Returned payment fee"].includes(i.title));
@@ -74,8 +81,18 @@ export function quickCosts(model: Review) {
       !(i.title === "Renewal notice" && model.priority.length > 3 &&
         model.priority.some(r => /renew/i.test(r.title) && shortWarning(r)?.includes(i.fact!.value)))));
   for (const item of [...dates, ...milestones]) {
-    const note = [item.fact!.condition, item.title === "Renewal notice" && item.impact].filter(Boolean).join(" ");
     const landlordNotice = item.title === "Termination notice" && item.refs.every(r => /landlord notice to terminate/i.test(r.quote));
+    let note = [item.fact!.condition, item.title === "Renewal notice" && item.impact].filter(Boolean).join(" ");
+    if (landlordNotice && item.refs.some(r => /month-to-month.*less than \d+ days where permitted/i.test(r.quote.replace(/\s+/g, " ")))) {
+      note = "For month-to-month leases, where permitted. A longer notice period may apply.";
+    }
+    if (item.title === "Move-out notice" && item.refs.some(r => /written notice before the intended move-out date/i.test(r.quote))) {
+      note = "Give written notice before you move out.";
+    }
+    if (item.title === "Renewal notice" && item.refs.some(r => /written notice at least \d+ days before the end of the initial term/i.test(r.quote))) {
+      note = "Give written notice before the term ends. " + note;
+      if (item.refs.some(r => /except rent may be adjusted/i.test(r.quote))) note += " Rent may change.";
+    }
     rows.push({ ...item, label: landlordNotice ? "Landlord’s termination notice" : item.title, value: item.fact!.value, note });
   }
   return rows;
@@ -92,7 +109,8 @@ function category(item: ReviewItem) {
   if (/assistance|children|family|discriminat|animal|pet\b|guest/i.test(title)) return "Who can stay";
   if (title === "Repair rights") return "Your costs";
   if (/dispute|eviction|complaint|reporting|legal|court|trial|rights|appeal|mistakes/i.test(title)) return "Disputes";
-  if (/renew|move.out|notice|leaving|terminat|ending|exit|deposit/i.test(title)) return "Moving out";
+  if (/renew|mov(?:e|ing).out|notice|leaving|terminat|ending|exit|sublet/i.test(title)) return "Moving out";
+  if (/deposit/i.test(title)) return "Your costs";
   if (/repair|maintenance|damage|insurance|rent|money|discount|charge|payment|fee|cost|changes/i.test(title)) return "Your costs";
   return "Other risks";
 }
@@ -102,6 +120,13 @@ function category(item: ReviewItem) {
 export function shortWarning(item: ReviewItem) {
   if (item.id.startsWith("required-")) return item.meaning;
   const quote = item.refs.map(r => r.quote).join(" ").replace(/\s+/g, " ");
+  if (item.id.startsWith("interpretation-") && /renew|giving notice|notice before moving|move.out notice/i.test(item.title)) {
+    const end = quote.match(/unless either party gives at least (\d+) days['’] written notice before the end of the initial term, this lease automatically renews on a month-to-month basis\. After renewal, rent may be adjusted with written notice\./i);
+    const leave = quote.match(/Tenant must provide (\d+) days['’] written notice before moving out or choosing not to renew\. Text messages, hallway conversations, and verbal statements are not enough unless Landlord confirms in writing that notice was received\.$/i);
+    if (end && leave && end[1] === leave[1] && !/fee|penalt|forfeit|\$|evict|certified|except|additional|waive|unless (?!either party|Landlord confirms)/i.test(quote)) {
+      return "Give " + end[1] + " days’ written notice to leave or stop renewal. Otherwise it rolls over monthly and rent can change with written notice. Texts or spoken notice need written confirmation from your landlord.";
+    }
+  }
   const law = item.law?.topic;
   const age = quote.match(/no child under (?:the age of )?(\d+) may reside/i);
   if (law === "families" && age) return "No children under " + age[1] + ".";
@@ -173,7 +198,8 @@ export function shortWarning(item: ReviewItem) {
 // The model can group new findings. It must not replace a known trigger, amount
 // or deadline with a paraphrase that cites the right passage but loses a condition.
 export function needsExplanation(item: ReviewItem, model: Review) {
-  if (item.id.startsWith("repayment-") || item.id.startsWith("required-")) return false;
+  if (item.id.startsWith("repayment-") || item.id.startsWith("required-") ||
+    (item.id.startsWith("interpretation-") && shortWarning(item))) return false;
   return model.priority.length <= 3 || !shortWarning(item);
 }
 

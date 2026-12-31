@@ -153,13 +153,16 @@ function OtherFindings({ model, rows, onOpen }: { model: Model; rows: ReviewItem
   const dates = model.deadlines.filter(item => !shown.has(item.id) &&
     item.title !== "Rent due" && item.title !== "Renewal notice" &&
     !explainsPaymentChange(item) &&
-    !(item.title === "Entry notice" && coveredBy(item, duties)) &&
+    !(item.title === "Entry notice" && (coveredBy(item, duties) || coveredBy(item, model.other.filter(o =>
+      !o.repeated && /enter|entry/i.test(o.meaning) && o.meaning.includes(item.fact!.value))))) &&
+    !(item.title === "Rent increase notice" && coveredBy(item, [...model.priority, ...model.other].filter(o =>
+      !o.repeated && /rent/i.test(o.meaning) && o.meaning.includes(item.fact!.value)))) &&
     !(item.title === "Notice requirement" && coveredBy(item, rows.filter(row =>
       row.category === "Deadlines" && row.fact?.value === item.fact?.value))));
   const other = model.other.filter(item => {
     if (shown.has(item.id) || item.repeated) return false;
     if (!item.id.startsWith("rule-flag-")) return true;
-    if (item.title === "Repairs and upkeep") return !coveredBy(item, duties);
+    if (item.title === "Repairs and upkeep") return !coveredBy(item, model.responsibilities);
     if (item.title === "Who pays for repairs") return !coveredBy(item, model.priority.filter(r => r.law?.topic === "repairs"));
     if (item.title === "Moving out early" && !item.impact.includes("rent through the end")) {
       return !coveredBy(item, rows.filter(row => row.title === "Early termination fee"));

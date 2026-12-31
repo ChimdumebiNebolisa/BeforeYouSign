@@ -57,6 +57,27 @@ describe("plain-language review of a multi-clause lease", () => {
     expect(md).not.toContain("May conflict with law");
   });
 
+  it("distinguishes landlord and renter deadlines even across PDF line breaks", async () => {
+    const receipt = await analyze("TX", [
+      "Monthly rent is $1,075, due on the 1st day of each month. The security deposit is $900.",
+      "Renewal: Unless either party provides written notice at least 90 days before the end of the initial term, the lease automatically renews on a month-to-month basis on the same terms except rent may be adjusted.",
+      "Rent increases: The landlord may increase rent with not less than 45 days' written notice prior to the effective date of the increase.",
+      "Tenant notice to vacate: Tenant must provide at least 60 days' written notice before the intended move-out date.",
+      "Landlord notice to terminate month-to-month tenancy: Landlord will provide notice in accordance with applicable law,\nand in no case less than 30 days where permitted.",
+      "Entry: Landlord may enter with 24 hours' notice for maintenance, inspections, or showing the unit to prospective tenants after notice of non-renewal.",
+    ].join("\n"));
+    if (!receipt.ok || !receipt.report) throw new Error("Expected a report");
+    const review = buildReview(receipt);
+    expect(review.responsibilities.map(item => item.meaning).join(" ")).not.toContain("may enter");
+    expect(receipt.stateLawFindings?.some(f => f.topic === "repairs")).toBe(false);
+    expect(review.deadlines.map(item => [item.title, item.fact!.value]).sort()).toEqual([
+      ["Entry notice", "24 hours"], ["Move-out notice", "60 days"], ["Renewal notice", "90 days"],
+      ["Rent due", "1st day of each month"], ["Rent increase notice", "45 days"], ["Termination notice", "30 days"],
+    ]);
+    const rows = quickCosts(review);
+    expect(rows.find(row => row.label === "Landlord’s termination notice")?.value).toBe("30 days");
+  });
+
   it("keeps separate costs, ranks risks and links every responsibility", async () => {
     const receipt = await analyze("TX");
     if (!receipt.ok || !receipt.report) throw new Error("Expected a report");

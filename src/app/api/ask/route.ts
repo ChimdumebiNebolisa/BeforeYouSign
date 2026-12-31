@@ -29,6 +29,8 @@ Use the numbered passages as the only source of lease facts. Consider exceptions
 If the question involves a listed conflict, explicitly explain BOTH terms, even when one is in an addendum. Don’t choose a winner even if another clause favors one party.
 If a rule favors the landlord over conflicting terms, cite it too. Do not quote an unqualified price when prices conflict.
 Keep lockouts separate from notices to vacate. Only mention a move-out deadline if asked about it or the lease explicitly ties it to a lockout.
+When leaving at term end, check BOTH the non-renewal and move-out clauses. Cite both and distinguish the deadlines.
+For guest stays, check each consecutive stay and the combined nights in the rolling window. A new month does not reset a rolling limit.
 For questions about a landlord's powers, select the relevant supplied Texas notes even when the question doesn't use the word law.
 Start with the answer to their specific question. Use one short sentence when possible, usually under 25 words. Use plain words, contractions and "you".
 Skip recaps, jargon and advice. Never mention supplied notes or passages in the reply.
@@ -146,12 +148,30 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
       : summary;
     return { summary: text, sources };
   });
-  if (result.kind === "answer" && lockout && /break|breach|rule|without notice/i.test(question) &&
+  if (result.kind === "answer" && lockout && /break|breach|rule|without notice|miss(?:ed)? (?:a |my )?rent|unpaid rent|late (?:on |with )?rent/i.test(question) &&
     !/vacate|move out|evict|belongings|remove.*door|keys?|hours?|days?/i.test(question)) {
     const clause = refs.find(r => /If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry/i.test(r!.quote.replace(/\s+/g, " ")));
     if (clause && !/unless|except|provided that/i.test(clause.quote) &&
       refs.every(r => r === clause || (/notice to vacate/i.test(r!.quote) && !/lock|entry/i.test(r!.quote)))) {
       return reply({ answer: "The lease says your landlord can lock you out without further notice if you break any rule.", refs: [clause], notes });
+    }
+  }
+  // An answer about leaving at term end can be accurate about one deadline and still miss the earlier one.
+  if (result.kind === "answer" && /notice|renew/i.test(question) && /leav|move|moving|renew|lease ends?|term ends?/i.test(question) &&
+    !/early|landlord|after renewal|month.to.month|rent increase|deliver|send|what date|calendar|address/i.test(question)) {
+    const renewal = model.deadlines.filter(d => d.title === "Renewal notice");
+    const move = model.deadlines.filter(d => d.title === "Move-out notice");
+    const stop = renewal[0]?.refs.find(r => /unless either party (?:gives|provides) written notice at least \d+ days before the end of the initial term, the lease automatically renews/i.test(r.quote.replace(/\s+/g, " ")));
+    const leave = move[0]?.refs.find(r => /\d+ days['’] written notice before the intended move-out date/i.test(r.quote.replace(/\s+/g, " ")));
+    const ends = model.deadlines.filter(d => d.title === "Lease end").flatMap(d => d.refs);
+    if (renewal.length === 1 && move.length === 1 && stop && leave &&
+      refs.every(ref => ref && [stop, leave, ...ends].some(r => ref.page === r.page && ref.quote.includes(r.quote)))) {
+      const first = renewal[0].fact!.value;
+      const second = move[0].fact!.value;
+      if (parseInt(first) > parseInt(second)) return reply({
+        answer: "To stop automatic renewal, give written notice at least " + first + " before the term ends. The separate move-out rule requires written notice at least " + second + " before you leave.",
+        refs: [stop, leave], notes,
+      });
     }
   }
   // A transfer of repair costs and a waiver can point in the same direction.
@@ -170,13 +190,26 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   // Calculate only a single stay from a cited clause with no explicit counting rule.
   const guestFollowUp = /^(?:what (?:about|if)|and if|how about)/i.test(question.trim()) &&
     /guest|stay|nights?/i.test(history.at(-1)?.[0] ?? "");
-  const stays = [...question.matchAll(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten) nights?\b/gi)];
+  const stays = [...question.matchAll(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten) (?:(?:consecutive |more )?nights?\b|more\b(?= next month))/gi)];
+  const nightsIn = (stay: RegExpMatchArray) => Number(stay[1]) || "zero one two three four five six seven eight nine ten".split(" ").indexOf(stay[1].toLowerCase());
+  if (result.kind === "answer" && refs.length === 1 && stays.length === 2 && /\b(?:and|plus|then)\b/i.test(question) &&
+    (guestFollowUp || /guests?|stay/i.test(question)) && !/fee|pay|cost|split|different (?:friends?|guests?)|except/i.test(question)) {
+    const limits = refs[0]!.quote.replace(/\s+/g, " ").match(/\bguests may stay no more than (\d+) consecutive nights and no more than (\d+) total nights in any (\d+)-day period without written approval\./i);
+    if (limits) {
+      const [a, b] = stays.map(nightsIn);
+      const longest = Math.max(a, b);
+      if (longest > Number(limits[1]) && a + b > Number(limits[2])) return reply({
+        answer: "You need written approval. The " + longest + "-night stay exceeds the " + limits[1] + "-night limit. If both visits fall within " +
+          limits[3] + " days, that’s " + (a + b) + " nights in total, over the limit of " + limits[2] + ".",
+        refs, notes,
+      });
+    }
+  }
   const guestFees = model.costs.filter(i => i.title === "Overnight guest charge");
   if (result.kind === "answer" && stays.length === 1 && guestFees.length === 1 &&
       (/\b(cost|charge|pay|fee|how much)\b/i.test(question) || guestFollowUp) && !/\b(already|previous|another|additional|extra|split|different months)\b/i.test(question)) {
     const guest = guestFees[0];
-    const stay = stays[0][1].toLowerCase();
-    const nights = Number(stay) || "zero one two three four five six seven eight nine ten".split(" ").indexOf(stay);
+    const nights = nightsIn(stays[0]);
     const limit = Number(guest.fact?.condition?.match(/more than (\d+) nights/i)?.[1]);
     const cents = Math.round(100 * Number(guest.fact?.value.split(" ")[0].replace(/[$,]/g, "")));
     const cited = refs.some(r => guest.refs.some(g => r?.page === g.page && r?.quote.includes(g.quote)));

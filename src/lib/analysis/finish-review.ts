@@ -13,7 +13,7 @@ The screen fits about 100 words split across all topics. Each topic gets one lin
 Example tone: "Pay late once and you owe every past discount ($300 after six months)." Never use example facts.
 Name each serious consequence and trigger. Preserve deadlines, key exceptions and repayment examples. Prefer "you" and everyday words.
 Skip advice, general warnings, citations and any cost or conflict already in the table. No semicolons or legal opinions.
-Assign every risk number to exactly one topic. Include 3 suggested questions of 3-5 words about real scenarios.`;
+Assign every risk number to exactly one topic. Include 3 short, complete questions a renter would ask about real scenarios.`;
 
 const check = `Verify the draft using the numbered passages. Return the shortest accurate version of each topic.
 Your entire explanation must fit on a phone. Each topic gets 1 short heading and one line, aim for 16 words.
