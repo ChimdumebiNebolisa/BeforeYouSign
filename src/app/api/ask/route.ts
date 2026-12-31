@@ -83,11 +83,33 @@ export async function POST(request: Request) {
   }
 }
 
+function lockoutNote(summary: string) {
+  return summary.replace(/^The landlord says they can change the locks and keep you out\. /, "");
+}
+
 async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: string, history: string[][], signal: AbortSignal) {
   const documentId = computeContentIntegrityKey(pages);
   const registry = createEvidenceRegistry(documentId, pages);
   const deterministic = runDeterministicAnalysis(pages, state);
   const laws = deterministic.stateLawFindings.filter(f => f.outcome === "potential_mismatch");
+  const lockout = /\b(?:lockouts?|lock(?:s|ed|ing)? (?:\w+ ){0,3}out|chang(?:e|es|ing|ed) (?:the |my )?locks)\b/i.test(question);
+  // A direct question with a single, explicit answer needs no model to select the passage.
+  const direct = /^(?:if I (?:miss (?:my )?rent|break a rule),? )?can (?:my |the )?landlord (?:lock me out|change the locks(?: and keep me out)?)(?: if I (?:miss (?:my )?rent|break a rule))?\??$/i;
+  if (lockout && direct.test(question.trim())) {
+    const candidates = registry.chunks.filter(c => !nonContractText(c.text) &&
+      /\blockouts?\b|(?:lock|keep).*out|chang\w* .*locks|deny .*entry|regain .*access/i.test(c.text.replace(/\s+/g, " ")));
+    const clause = candidates.length === 1 && hydrateEvidence(registry, candidates[0].id);
+    const law = laws.find(l => l.topic === "lockouts");
+    if (clause && law && law.page === clause.page && clause.quote.includes(law.excerpt) &&
+      /^(?:\d+\. Default and remedies )?If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry[.;]/i.test(clause.quote.replace(/\s+/g, " ")) &&
+      !/unless|except|provided that/i.test(clause.quote)) {
+      return reply({
+        answer: "The lease says your landlord can lock you out without further notice if you " +
+          (/rent/i.test(question) ? "miss rent." : "break a lease rule."),
+        refs: [clause], notes: [{ summary: lockoutNote(law.summary), sources: law.sources }],
+      });
+    }
+  }
   const evidenceRegistry = createEvidenceRegistry(documentId, pages);
   const report = buildRuleOnlyFallbackReport({
     pages, documentId, evidenceRegistry, deterministicRisk: deterministic.deterministicRisk, ruleBasedFindings: deterministic.ruleBasedFindings,
@@ -132,7 +154,6 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   const refs = [...new Set(result.refs)].map(n => hydrateEvidence(registry, passages[n - 1].chunk.id));
   if (refs.some(r => !r)) return unavailable();
   const selected = new Set(result.laws);
-  const lockout = /\b(?:lockouts?|lock(?:s|ed|ing)? (?:\w+ ){0,3}out|chang(?:e|es|ing|ed) (?:the |my )?locks)\b/i.test(question);
   if (lockout) {
     laws.forEach((law, i) => { if (law.topic === "lockouts") selected.add(i + 1); });
   }
@@ -144,18 +165,10 @@ async function answer(pages: ExtractedTextPage[], state: "TX" | "US", question: 
   const notes = [...selected].map(n => {
     const { summary, sources, topic } = laws[n - 1];
     const text = lockout && topic === "lockouts"
-      ? summary.replace(/^The landlord says they can change the locks and keep you out\. /, "")
+      ? lockoutNote(summary)
       : summary;
     return { summary: text, sources };
   });
-  if (result.kind === "answer" && lockout && /break|breach|rule|without notice|miss(?:ed)? (?:a |my )?rent|unpaid rent|late (?:on |with )?rent/i.test(question) &&
-    !/vacate|move out|evict|belongings|remove.*door|keys?|hours?|days?/i.test(question)) {
-    const clause = refs.find(r => /If Tenant breaches any provision, Landlord may, without further notice: change the door locks and deny Tenant entry/i.test(r!.quote.replace(/\s+/g, " ")));
-    if (clause && !/unless|except|provided that/i.test(clause.quote) &&
-      refs.every(r => r === clause || (/notice to vacate/i.test(r!.quote) && !/lock|entry/i.test(r!.quote)))) {
-      return reply({ answer: "The lease says your landlord can lock you out without further notice if you break any rule.", refs: [clause], notes });
-    }
-  }
   // An answer about leaving at term end can be accurate about one deadline and still miss the earlier one.
   if (result.kind === "answer" && /notice|renew/i.test(question) && /leav|move|moving|renew|lease ends?|term ends?/i.test(question) &&
     !/early|landlord|after renewal|month.to.month|rent increase|deliver|send|what date|calendar|address/i.test(question)) {

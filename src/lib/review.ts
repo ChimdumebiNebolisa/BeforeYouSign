@@ -58,7 +58,7 @@ export function stateEvidence(finding: StateLawFinding | TexasRenterFinding): Ev
   };
 }
 
-const noticeLabels = ["Move-out notice", "Notice to vacate", "Renewal notice", "Termination notice"];
+const noticeLabels = ["Move-out notice", "Notice to vacate", "Renewal notice", "Termination notice", "Rent increase notice"];
 
 export function factValue(fact: LeaseFact) {
   return fact.value === "See lease clause" ? "Amount unclear" : fact.value;
@@ -340,6 +340,7 @@ export function buildReview(input: ReviewInput) {
     const text = ref.quote.replace(/\s+/g, " ").trim();
     const match = text.match(/^(?:Tenant notice to vacate: )?Tenant must provide at least (\d+) days['’] written notice before the intended move-out date\.$/i)
       ?? text.match(/^(?:Renewal: )?Unless either party provides written notice at least (\d+) days before the end of the initial term, the lease automatically renews on a month-to-month basis on the same terms except rent may be adjusted\.$/i)
+      ?? text.match(/^(?:Rent increases: )?The landlord may increase rent with not less than (\d+) days['’] written notice prior to the effective date of the increase\.$/i)
       ?? text.match(/^Landlord notice to terminate month-to-month tenancy: Landlord will provide notice in accordance with applicable law, and in no case less than (\d+) days where permitted\.$/i);
     return match && terms.some(item => !item.unavailable && item.priority < 3 && noticeLabels.includes(item.title) &&
       item.fact?.value === match[1] + " days" && item.refs.some(r => samePassage(r, ref)));
