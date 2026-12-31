@@ -226,7 +226,7 @@ export function findNoticeSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
 export function findRenewalSnippets(pages: ExtractedTextPage[]): RentSnippet[] {
   const patterns: RegExp[] = [
     /\bautomatic\s+renewal\b[^.\n]{0,200}/gi,
-    /\b(?:(?:landlord )?notice to terminate )?month-?to-?month\b[^.\n]{0,200}/gi,
+    /\b(?:(?:landlord )?notice to terminate )?month-?to-?month\b[^.\n]{0,200}(?:\r?\n(?=and (?:in no case |not |at )?(?:less than |least )?\d+ days?\b)[^.\n]{1,90})?/gi,
     /\b(?:landlord may change the rent for a )?(?:(?:automatically|auto-?)\s*)?renew(?:s|al|ed)?\b[^.\n]{0,200}\b(?:terms?|lease|agreement)\b(?: begins(?=\s*(?:[.]|$)))?/gi,
     /\b(?:extends?|extension)\b[^.\n]{0,160}\b(?:automatically|unless)\b/gi,
   ];
@@ -274,6 +274,7 @@ export function findMaintenanceSnippets(pages: ExtractedTextPage[]): RentSnippet
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(text)) !== null) {
         const quote = match[0].replace(/\s+/g, " ").trim();
+        if (isEntryForMaintenance(quote)) continue;
         if (quote.length < 18 || /^maintenance and repairs?$/i.test(quote) || quote.endsWith(",")) continue;
         if (/\bmaintain (?:[\w’']+ ){0,3}insurance\b/i.test(quote)) continue;
         if (/\bmaintain (?:in (?:strict )?confidence|confidentiality)\b|\bmaintenance of (?:reasonable )?(?:overall )?quiet\b/i.test(quote)) continue;
@@ -287,6 +288,11 @@ export function findMaintenanceSnippets(pages: ExtractedTextPage[]): RentSnippet
   }
 
   return dedupeSnippets(matches);
+}
+
+export function isEntryForMaintenance(quote: string) {
+  return /\b(?:landlord|owner) may enter\b[^.]*\bfor (?:maintenance|repairs?)\b/i.test(quote) &&
+    !/\b(?:responsible|pay|reimburse|liable|cost|must|shall)\b/i.test(quote);
 }
 
 export function findUtilitiesSnippets(pages: ExtractedTextPage[]): RentSnippet[] {

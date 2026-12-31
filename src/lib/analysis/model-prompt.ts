@@ -69,6 +69,9 @@ Cover deposits, fees, renewals, exit, repairs, privacy, restrictions, duties, li
 Identify who acts and under what conditions. Preserve may vs must and landlord vs renter.
 Use high for serious cost, lock-in, loss of housing or broad liability, medium for actionable limits or uncertainty,
 routine for ordinary provisions. In meaning explain what this lease says.
+Rent, deposit amounts, normal entry with notice, emergency access and payment instructions alone are routine.
+An automatic renewal deadline and a move-out deadline serve different purposes. Explain both, once each.
+Do not restate other clauses in a deadline explanation. Do not list unrelated missing terms.
 Use "" for question by default. Only ask about a real unresolved choice, in words you could text the landlord. Never ask to confirm a clear rule.
 Do not call a blank form completed, paid or agreed. Describe unselected options as alternatives.
 Use ordinary language. Say "The form leaves the rent blank" instead of "you owe the blank rent".

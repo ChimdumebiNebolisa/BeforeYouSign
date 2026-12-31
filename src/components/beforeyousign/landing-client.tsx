@@ -288,7 +288,7 @@ export function LandingClient({ aiAvailable, example }: { aiAvailable: boolean; 
               onStartPaste={text => choose({ kind: "paste", text })}
               onStartSample={replacing ? undefined : text => {
                 choose({ kind: "paste", text });
-                setStateCode("TX");
+                if (/\blease in [^.,]+, Texas\b/i.test(text.split("\n")[0])) setStateCode("TX");
               }}
               draft={draft}
               setDraft={setDraft}

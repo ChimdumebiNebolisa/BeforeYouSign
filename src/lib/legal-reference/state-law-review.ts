@@ -1,3 +1,4 @@
+import { isEntryForMaintenance } from "@/lib/analysis/rules";
 import type { StateCode } from "@/lib/jurisdiction/states";
 import { STATE_LAW_RECORDS } from "@/lib/legal-reference/state-law-records";
 import {
@@ -133,6 +134,7 @@ export function scanStateLaw(state: StateCode, pages: ExtractedTextPage[], now =
       const normalized = excerpt.replace(/\s+/g, " ");
       if (/^(?:\d+\.\s*)?(?:condition,? )?(?:maintenance and repairs|repairs|landlord access|security deposit|late fees?|utilities)\s*:?$/i.test(normalized)) continue;
       for (const record of records) {
+        if (record.topic === "repairs" && isEntryForMaintenance(normalized)) continue;
         if (record.topic === "repairs" && /\brepair (?:charges?|fees?)\b/i.test(normalized) &&
           !/\b(?:responsible|perform|make|maintain)\b/i.test(normalized)) continue;
         if (!topicPatterns[record.topic].test(normalized)) continue;
