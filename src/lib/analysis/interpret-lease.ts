@@ -103,8 +103,11 @@ export async function interpretLease(input: {
   const inventory = catalog.map(({ text }) => ({ terms: materialTerms(text), checks: requirements(text) }));
   const missing = new Map<number, string[]>();
   // A detached list label has no operative wording. Keep the original citation IDs stable.
-  catalog.forEach(({ text }, i) => {
-    if (nonContractText(text)) {
+  catalog.forEach(({ text, page }, i) => {
+    const next = catalog[i + 1];
+    const detachedHeading = /^\d+[.)] (?:automatic )?renewal(?: and notice)?$/i.test(text.trim()) &&
+      next?.page === page + 1 && /\brenews?\b|\brenewal\b/i.test(next.text);
+    if (nonContractText(text) || detachedHeading) {
       nonTerms.add(i + 1);
       reviewed.add(i + 1);
     }

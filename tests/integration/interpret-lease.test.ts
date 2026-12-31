@@ -56,6 +56,16 @@ describe("AI interpretation and evidence", () => {
     expect(result.groundingSummary?.recovery?.grouped.map(g => g.passage)).toEqual([14]);
   });
 
+  it("skips a renewal heading at a page break but still checks the next page and any deadline in a heading", async () => {
+    const texts = ["Rent is $900.", "9. Renewal and Notice", "Automatic renewal: Give 60 days' written notice before moving out.",
+      "10. Renewal and Notice: 30 days", "This lease renews monthly."];
+    const result = await run(texts, ({ drafts, focused }) =>
+      drafts ? { accepted: [1], nonTerms: [] } : { clauses: focused ? [] : [term] });
+    expect(result.groundingSummary?.coverage?.map(c => c.status)).toEqual(
+      ["verified", "ignored", "unresolved", "unresolved", "unresolved"]);
+    expect(result.report?.review?.incompletePages).toEqual([3, 4, 5]);
+  });
+
   it("checks each early exit condition when a retry omits the fee and keeps unknown exceptions unresolved", async () => {
     const exit = "11. Early Move-Out or Termination\nEarly termination fee of $925.50 may be charged if Tenant moves out before the lease term ends without a written agreement. Tenant may also remain responsible for rent until the unit is re-rented, subject to Landlord's ordinary efforts to find a replacement renter. Tenant should request any early move-out agreement in writing before returning keys.";
     const result = await run(["Rent is $900.", exit, exit + " This fee doubles in June."], ({ drafts, focused }) =>
